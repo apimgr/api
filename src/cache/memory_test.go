@@ -8,14 +8,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// SlidingWindow must count hits within the window, roll old hits out once
-// the window elapses, and track distinct keys independently.
-func TestMemoryStoreSlidingWindow(t *testing.T) {
+// SlidingWindow must weight the current and previous fixed windows and track
+// distinct keys independently.
+func TestMemoryStoreWeightedWindow(t *testing.T) {
 	m := newMemoryStore()
 	ctx := context.Background()
 	window := time.Second
 
-	base := time.Now()
+	base := time.Unix(100, 0).UTC()
 
 	count, resetAt, err := m.SlidingWindow(ctx, "client-a", base, window)
 	assert.NoError(t, err)
@@ -31,10 +31,10 @@ func TestMemoryStoreSlidingWindow(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 1, count)
 
-	// Past the window, the earlier hits for client-a must be dropped.
+	// The previous fixed window contributes its linearly weighted count.
 	count, _, err = m.SlidingWindow(ctx, "client-a", base.Add(1100*time.Millisecond), window)
 	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
+	assert.Equal(t, 3, count)
 }
 
 // Close must be a safe no-op.
@@ -48,8 +48,8 @@ func TestMemoryStoreClose(t *testing.T) {
 func TestMemoryStoreSweepStaleKeys(t *testing.T) {
 	m := &memoryStore{windows: make(map[string]*window)}
 
-	m.windows["stale"] = &window{timestamps: []time.Time{time.Now().Add(-2 * staleAfter)}}
-	m.windows["fresh"] = &window{timestamps: []time.Time{time.Now()}}
+	m.windows["stale"] = &window{count: 1, updatedAt: time.Now().Add(-2 * staleAfter)}
+	m.windows["fresh"] = &window{count: 1, updatedAt: time.Now()}
 
 	m.sweep(time.Now())
 

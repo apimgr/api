@@ -14,12 +14,11 @@ import (
 	"github.com/apimgr/api/src/config"
 )
 
-// Store is a sliding-window counter backend.
+// Store is a weighted sliding-window counter backend.
 type Store interface {
 	// SlidingWindow records a hit for key at now and returns the number of
-	// hits still inside the window (now-window, now], plus the time at
-	// which the oldest hit currently counted will fall out of the window
-	// (used for the Retry-After / X-RateLimit-Reset calculation).
+	// weighted hit count from the current and previous fixed windows, plus
+	// the counter reset time used for Retry-After / X-RateLimit-Reset.
 	SlidingWindow(ctx context.Context, key string, now time.Time, window time.Duration) (count int, resetAt time.Time, err error)
 
 	// CountWindow reads a sliding window without recording a hit.

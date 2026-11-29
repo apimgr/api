@@ -29,7 +29,7 @@ var (
 	ErrInvalidKey    = errors.New("cache key must contain 1 to 1024 bytes")
 )
 
-// memoryStore keeps sliding-window timestamps and bounded TTL values in
+// memoryStore keeps weighted rate-limit counters and bounded TTL values in
 // process memory. Both are lost on restart and not shared across instances,
 // the documented tradeoff of server.cache.type: memory (or none) versus
 // valkey/redis. Rate-limit counters remain in the database for memory mode.
@@ -51,10 +51,13 @@ type memoryValue struct {
 	lastUsed  time.Time
 }
 
-// window tracks the recent hit timestamps for a single key.
+// window tracks weighted counters for one key.
 type window struct {
-	mu         sync.Mutex
-	timestamps []time.Time
+	mu        sync.Mutex
+	count     int64
+	previous  int64
+	start     time.Time
+	updatedAt time.Time
 }
 
 // staleAfter bounds how long an idle key's window is kept before the
@@ -81,7 +84,7 @@ func newMemoryStore(configs ...config.CacheConfig) *memoryStore {
 	return m
 }
 
-// sweepLoop periodically removes keys with no timestamps inside staleAfter,
+// sweepLoop periodically removes keys not updated within staleAfter,
 // mirroring the pre-cache.Store cleanup behaviour of the in-process limiter.
 func (m *memoryStore) sweepLoop() {
 	ticker := time.NewTicker(1 * time.Minute)
@@ -116,8 +119,8 @@ func (m *memoryStore) sweep(now time.Time) {
 	}
 	for key, w := range m.windows {
 		w.mu.Lock()
-		held := len(w.timestamps)
-		stale := held == 0 || w.timestamps[held-1].Before(cutoff)
+		stale := w.updatedAt.IsZero() || w.updatedAt.Before(cutoff)
+		held := int(w.count + w.previous)
 		w.mu.Unlock()
 		if stale {
 			evicted += held
@@ -143,7 +146,7 @@ func (m *memoryStore) SlidingWindow(_ context.Context, key string, now time.Time
 	m.mu.Lock()
 	w, ok := m.windows[key]
 	if !ok {
-		w = &window{timestamps: make([]time.Time, 0, 4)}
+		w = &window{}
 		m.windows[key] = w
 	}
 	size := len(m.windows)
@@ -152,26 +155,13 @@ func (m *memoryStore) SlidingWindow(_ context.Context, key string, now time.Time
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	windowStart := now.Add(-dur)
-	held := len(w.timestamps)
-	valid := w.timestamps[:0]
-	for _, ts := range w.timestamps {
-		if ts.After(windowStart) {
-			valid = append(valid, ts)
-		}
-	}
-	// Timestamps that fell outside the window are expired entries; entries
-	// still inside it make this lookup a hit, an empty window a miss.
-	expired := held - len(valid)
-	hit := len(valid) > 0
-
-	valid = append(valid, now)
-	w.timestamps = valid
-
-	m.recordLookup(hit, expired, size)
-
-	resetAt := valid[0].Add(dur)
-	return len(valid), resetAt, nil
+	advanceWindow(&w.count, &w.previous, &w.start, now, dur)
+	hit := w.count+w.previous > 0
+	w.count++
+	w.updatedAt = now
+	count, resetAt := weightedCount(w.count, w.previous, w.start, now, dur)
+	m.recordLookup(hit, 0, size)
+	return count, resetAt, nil
 }
 
 // CountWindow reads and prunes a window without recording a hit.
@@ -184,18 +174,9 @@ func (m *memoryStore) CountWindow(_ context.Context, key string, now time.Time, 
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	windowStart := now.Add(-dur)
-	valid := w.timestamps[:0]
-	for _, ts := range w.timestamps {
-		if ts.After(windowStart) {
-			valid = append(valid, ts)
-		}
-	}
-	w.timestamps = valid
-	if len(valid) == 0 {
-		return 0, time.Time{}, nil
-	}
-	return len(valid), valid[0].Add(dur), nil
+	advanceWindow(&w.count, &w.previous, &w.start, now, dur)
+	count, resetAt := weightedCount(w.count, w.previous, w.start, now, dur)
+	return count, resetAt, nil
 }
 
 // recordLookup reports one sliding-window lookup to the PART 20 cache metrics.

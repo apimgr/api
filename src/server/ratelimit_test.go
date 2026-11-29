@@ -18,7 +18,7 @@ import (
 
 // classLimiter.allow must allow up to limit requests within the window,
 // block the next one with remaining=0 and the class limit echoed back,
-// and allow again once the window has elapsed.
+// and allow again once both weighted windows have elapsed.
 func TestClassLimiterAllow(t *testing.T) {
 	cl := newClassLimiter(cache.New(config.CacheConfig{Type: "memory"}), "test", 2, 1) // 2 requests per 1 second
 
@@ -38,7 +38,7 @@ func TestClassLimiterAllow(t *testing.T) {
 	assert.Equal(t, 2, limit)
 	assert.False(t, resetTime.IsZero())
 
-	time.Sleep(1100 * time.Millisecond)
+	time.Sleep(2100 * time.Millisecond)
 
 	allowed, _, _, _ = cl.allow("1.2.3.4")
 	assert.True(t, allowed, "request should be allowed again after window elapses")
@@ -68,6 +68,8 @@ func TestReportsRateLimiterSharesEndpointBudgetAndBurst(t *testing.T) {
 	require.False(t, allowed)
 	require.True(t, reset.After(now))
 	allowed, _ = burst.allow("192.0.2.10", now.Add(11*time.Second))
+	assert.False(t, allowed, "the previous fixed window remains weighted during the next window")
+	allowed, _ = burst.allow("192.0.2.10", now.Add(21*time.Second))
 	require.True(t, allowed)
 }
 

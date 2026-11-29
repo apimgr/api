@@ -112,60 +112,91 @@ func redisOptions(cfg config.CacheConfig, timeout time.Duration) (*redis.Options
 	return opts, nil
 }
 
-// SlidingWindow implements Store using a per-key sorted set: each hit is
-// added scored by its Unix-nanosecond timestamp, entries older than the
-// window are trimmed, and the remaining cardinality is the count. TTL is
-// refreshed to the window on every call so idle keys expire naturally.
+var weightedWindowScript = redis.NewScript(`
+local window = tonumber(ARGV[1])
+local now = tonumber(ARGV[2])
+local hit = tonumber(ARGV[3])
+local start = tonumber(redis.call('HGET', KEYS[1], 'start'))
+local count = tonumber(redis.call('HGET', KEYS[1], 'count')) or 0
+local previous = tonumber(redis.call('HGET', KEYS[1], 'previous')) or 0
+local currentStart
+if not start then
+  start = math.floor(now)
+else
+  local elapsed = now - start
+  currentStart = start + math.floor(elapsed / window) * window
+end
+if currentStart and currentStart > start then
+  local passed = math.floor((currentStart - start) / window)
+  previous = (passed == 1) and count or 0
+  count = 0
+  start = currentStart
+end
+if hit == 1 then count = count + 1 end
+local elapsed = now - start
+local effective = math.ceil(count + previous * (1 - elapsed / window))
+redis.call('HSET', KEYS[1], 'start', start, 'count', count, 'previous', previous, 'updated', now)
+redis.call('PEXPIRE', KEYS[1], math.ceil(window * 2000))
+return {effective, start + 2 * window, count + previous}
+`)
+
+// SlidingWindow records one hit in a weighted current/previous fixed-window
+// counter. Redis executes the transition atomically across server instances.
 func (r *redisStore) SlidingWindow(ctx context.Context, key string, now time.Time, window time.Duration) (int, time.Time, error) {
-	ctx, cancel := context.WithTimeout(ctx, r.timeout)
-	defer cancel()
-
-	fullKey := r.prefix + key
-	windowStart := now.Add(-window)
-	member := fmt.Sprintf("%d.%d", now.UnixNano(), now.Nanosecond())
-
-	pipe := r.client.TxPipeline()
-	trimmed := pipe.ZRemRangeByScore(ctx, fullKey, "-inf", fmt.Sprintf("%d", windowStart.UnixNano()))
-	pipe.ZAdd(ctx, fullKey, redis.Z{Score: float64(now.UnixNano()), Member: member})
-	card := pipe.ZCard(ctx, fullKey)
-	pipe.Expire(ctx, fullKey, window)
-	oldest := pipe.ZRangeWithScores(ctx, fullKey, 0, 0)
-
-	if _, err := pipe.Exec(ctx); err != nil {
-		return 0, time.Time{}, fmt.Errorf("cache sliding window: %w", err)
-	}
-
-	resetAt := now.Add(window)
-	if scores, err := oldest.Result(); err == nil && len(scores) > 0 {
-		resetAt = time.Unix(0, int64(scores[0].Score)).Add(window)
-	}
-
-	r.recordLookup(card.Val(), trimmed.Val())
-
-	return int(card.Val()), resetAt, nil
+	return r.weightedWindow(ctx, key, now, window, true)
 }
 
 // CountWindow reads and prunes a window without recording a hit.
 func (r *redisStore) CountWindow(ctx context.Context, key string, now time.Time, window time.Duration) (int, time.Time, error) {
+	return r.weightedWindow(ctx, key, now, window, false)
+}
+
+func (r *redisStore) weightedWindow(ctx context.Context, key string, now time.Time, window time.Duration, hit bool) (int, time.Time, error) {
+	if window < time.Second {
+		return 0, time.Time{}, fmt.Errorf("cache weighted window must be at least one second")
+	}
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	fullKey := r.prefix + key
-	windowStart := now.Add(-window)
-	pipe := r.client.TxPipeline()
-	pipe.ZRemRangeByScore(ctx, fullKey, "-inf", fmt.Sprintf("%d", windowStart.UnixNano()))
-	card := pipe.ZCard(ctx, fullKey)
-	oldest := pipe.ZRangeWithScores(ctx, fullKey, 0, 0)
-	if _, err := pipe.Exec(ctx); err != nil {
-		return 0, time.Time{}, fmt.Errorf("cache count sliding window: %w", err)
+	increment := int64(0)
+	if hit {
+		increment = 1
 	}
-	if card.Val() == 0 {
-		return 0, time.Time{}, nil
+	result, err := weightedWindowScript.Run(ctx, r.client, []string{r.prefix + key}, window.Seconds(), float64(now.UnixNano())/float64(time.Second), increment).Slice()
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("cache weighted window: %w", err)
 	}
-	resetAt := now.Add(window)
-	if scores, err := oldest.Result(); err == nil && len(scores) > 0 {
-		resetAt = time.Unix(0, int64(scores[0].Score)).Add(window)
+	if len(result) != 3 {
+		return 0, time.Time{}, fmt.Errorf("cache weighted window returned an invalid result")
 	}
-	return int(card.Val()), resetAt, nil
+	count, err := redisInt64(result[0])
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	reset, err := redisInt64(result[1])
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	current, _ := redisInt64(result[2])
+	if hit {
+		r.recordLookup(current, 0)
+	}
+	if reset == 0 {
+		return int(count), time.Time{}, nil
+	}
+	return int(count), time.Unix(reset, 0).UTC(), nil
+}
+
+func redisInt64(value interface{}) (int64, error) {
+	switch number := value.(type) {
+	case int64:
+		return number, nil
+	case string:
+		var parsed int64
+		_, err := fmt.Sscan(number, &parsed)
+		return parsed, err
+	default:
+		return 0, fmt.Errorf("cache weighted window returned %T", value)
+	}
 }
 
 // recordLookup reports one sliding-window lookup to the PART 20 cache metrics.
