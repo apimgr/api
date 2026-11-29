@@ -63,7 +63,7 @@ type window struct {
 // staleAfter bounds how long an idle key's window is kept before the
 // background sweep reclaims it, preventing unbounded growth of the
 // in-process map for clients that stop sending requests.
-const staleAfter = 10 * time.Minute
+const staleAfter = 48 * time.Hour
 
 // newMemoryStore creates an empty in-process store and starts its
 // background sweep of stale, idle keys.

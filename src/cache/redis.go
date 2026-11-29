@@ -134,6 +134,7 @@ if currentStart and currentStart > start then
 end
 if hit == 1 then count = count + 1 end
 local elapsed = now - start
+if elapsed < 0 then elapsed = 0 end
 local effective = math.ceil(count + previous * (1 - elapsed / window))
 redis.call('HSET', KEYS[1], 'start', start, 'count', count, 'previous', previous, 'updated', now)
 redis.call('PEXPIRE', KEYS[1], math.ceil(window * 2000))
