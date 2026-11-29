@@ -478,7 +478,7 @@ func countLinkHrefInFooter(body, href string) int {
 	walk = func(node *nethtml.Node, inFooter bool) {
 		if node.Type == nethtml.ElementNode {
 			attrs := htmlAttributes(node)
-			inFooter = inFooter || strings.Contains(" "+attrs["class"]+" ", " footer ")
+			inFooter = inFooter || strings.Contains(" "+attrs["class"]+" ", " site-footer ")
 			if inFooter && node.Data == "a" && attrs["href"] == href {
 				count++
 			}
@@ -516,7 +516,7 @@ func assertHeaderConformance(t *testing.T, doc *nethtml.Node, pagePath string, h
 	var header *nethtml.Node
 	var findHeader func(*nethtml.Node)
 	findHeader = func(node *nethtml.Node) {
-		if node.Type == nethtml.ElementNode && node.Data == "header" && strings.Contains(" "+htmlAttributes(node)["class"]+" ", " header ") {
+		if node.Type == nethtml.ElementNode && node.Data == "header" && strings.Contains(" "+htmlAttributes(node)["class"]+" ", " site-header ") {
 			header = node
 			return
 		}
@@ -546,7 +546,7 @@ func assertHeaderConformance(t *testing.T, doc *nethtml.Node, pagePath string, h
 	assert.Equal(t, "label", children[2].Data, pagePath)
 	assert.True(t, strings.Contains(" "+htmlAttributes(children[2])["class"]+" ", " nav-toggle "), pagePath)
 	assert.Equal(t, "div", children[3].Data, pagePath)
-	assert.True(t, strings.Contains(" "+htmlAttributes(children[3])["class"]+" ", " header-actions "), pagePath)
+	assert.True(t, strings.Contains(" "+htmlAttributes(children[3])["class"]+" ", " site-header-actions "), pagePath)
 	actions := elementChildren(children[3])
 	wantActions := 2
 	if pagePath == "/server/preferences" {
@@ -599,7 +599,7 @@ func headerBody(t *testing.T, body string) string {
 }
 
 func findSharedHeader(doc *nethtml.Node) *nethtml.Node {
-	if doc.Type == nethtml.ElementNode && doc.Data == "header" && strings.Contains(" "+htmlAttributes(doc)["class"]+" ", " header ") {
+	if doc.Type == nethtml.ElementNode && doc.Data == "header" && strings.Contains(" "+htmlAttributes(doc)["class"]+" ", " site-header ") {
 		return doc
 	}
 	for child := doc.FirstChild; child != nil; child = child.NextSibling {

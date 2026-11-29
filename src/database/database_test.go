@@ -119,7 +119,7 @@ func TestInitUnsupportedDriver(t *testing.T) {
 // and config lives solely in server.yml (config-rules.md), so there is no
 // config/config_meta/sessions/admins/users table.
 func TestServerSchemaTables(t *testing.T) {
-	want := []string{"rate_limits", "audit_log", "scheduler_tasks", "scheduler_history", "backups", "server_stats", "server_request_hours"}
+	want := []string{"rate_limits", "audit_log", "scheduler_tasks", "scheduler_history", "backups", "server_stats", "server_request_hours", "server_state"}
 	assertTablesExist(t, GetServerDB(), want)
 }
 
@@ -153,6 +153,8 @@ func TestSchedulerSchemaMigratesLegacyColumnsAndTimestamps(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, taskColumns["id"])
 	assert.True(t, taskColumns["name"])
+	assert.True(t, taskColumns["locked_by"])
+	assert.True(t, taskColumns["locked_at"])
 	assert.False(t, taskColumns["task_id"])
 	assert.False(t, taskColumns["task_name"])
 	historyColumns, err := databaseColumns(context.Background(), db, "scheduler_history")
@@ -177,6 +179,41 @@ func TestSchedulerSchemaMigratesLegacyColumnsAndTimestamps(t *testing.T) {
 	assert.Equal(t, "opaque-history-id", opaqueID)
 	assert.Equal(t, lastRun.Unix(), gotStarted)
 	assert.Equal(t, finishedAt.Unix(), gotFinished)
+}
+
+func TestSecurityReportsSchemaBackfillsLegacyWindow(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "legacy-reports.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.Exec(`CREATE TABLE security_reports (
+		tracking_id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL
+	);
+	INSERT INTO security_reports (tracking_id, status, created_at) VALUES ('sec_legacy', 'received', '2026-01-03 00:00:00');`)
+	require.NoError(t, err)
+	require.NoError(t, createSchema(db, "sqlite"))
+	var window int64
+	require.NoError(t, db.QueryRow(`SELECT id_window FROM security_reports WHERE tracking_id = 'sec_legacy'`).Scan(&window))
+	require.Equal(t, time.Date(2026, time.January, 3, 0, 0, 0, 0, time.UTC).Unix()/172800, window)
+}
+
+func TestSecurityReportsSchemaRollsBackUnparseableBackfill(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "invalid-legacy-reports.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.Exec(`CREATE TABLE security_reports (
+		tracking_id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL
+	);
+	INSERT INTO security_reports (tracking_id, status, created_at) VALUES
+		('sec_valid', 'received', '2026-01-03 00:00:00'),
+		('sec_invalid', 'received', 'not-a-date');`)
+	require.NoError(t, err)
+	tx, err := db.Begin()
+	require.NoError(t, err)
+	require.Error(t, createSchema(tx, "sqlite"))
+	require.NoError(t, tx.Rollback())
+	columns, err := databaseColumns(context.Background(), db, "security_reports")
+	require.NoError(t, err)
+	require.False(t, columns["id_window"], "failed backfill must roll back its schema change")
 }
 
 // normalizeDriver must map every documented config alias to its Go

@@ -2,11 +2,15 @@ name: Docker Build
 
 on:
   push:
-    # ALL branches
-    branches: ['**']
+    branches:
+      - main
     tags:
       - 'v*'
-      - '*.*.*'
+      - '*-beta'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:

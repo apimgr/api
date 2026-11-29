@@ -1,16 +1,16 @@
 /* public.css - Public layout styles per PART 16 */
 
-/* Header: one row, four zones - brand | centered links | preferences | theme.
+/* Header: one row, three zones - brand | centered links | actions.
    Nav is NOT a second row; splitting them pushes the links flush right with no
    centering, which is the layout bug PART 16 "Header Layout" calls out. */
-.header {
+.site-header {
   background-color: var(--bg-color);
   border-bottom: var(--border-width) solid var(--border-color);
   padding: var(--spacing-md) 0;
   position: relative;
 }
 
-.header .container {
+.site-header .container {
   display: flex;
   align-items: center;
   gap: var(--spacing-md);
@@ -36,7 +36,7 @@
 }
 
 /* Actions stay right-aligned without pushing .nav-links off-center */
-.header-actions {
+.site-header-actions {
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
@@ -44,7 +44,7 @@
 }
 
 /* 44x44 minimum tap target per PART 16 "Mobile Responsive Rules" */
-.header-link,
+.site-header-link,
 .theme-button {
   display: inline-flex;
   align-items: center;
@@ -61,7 +61,7 @@
   transition: background-color var(--transition-fast);
 }
 
-.header-link:hover,
+.site-header-link:hover,
 .theme-button:hover {
   background-color: var(--light-color);
   text-decoration: none;
@@ -150,7 +150,7 @@
 
 /* The clipped checkbox cannot show its own ring, so the visible focus
    indicator is drawn on the hamburger label it controls. */
-.nav-checkbox:focus-visible ~ .header .nav-toggle {
+.nav-checkbox:focus-visible ~ .site-header .nav-toggle {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
   border-radius: var(--border-radius);

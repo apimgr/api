@@ -438,8 +438,8 @@ func TestInteractiveDocsUseSharedShellAndLocalAssets(t *testing.T) {
 			srv.Handler.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code)
 			body := rec.Body.String()
-			assert.Contains(t, body, `class="header"`)
-			assert.Contains(t, body, `class="footer"`)
+			assert.Contains(t, body, `class="site-header"`)
+			assert.Contains(t, body, `class="site-footer"`)
 			assert.Contains(t, body, `class="page-title"`)
 			assert.Contains(t, body, tt.mountID)
 			assert.Contains(t, body, tt.localAsset)
@@ -476,8 +476,8 @@ func TestBrowserNotFoundUsesThemedSharedLayout(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
-	assert.Contains(t, rec.Body.String(), `class="header"`)
-	assert.Contains(t, rec.Body.String(), `class="footer"`)
+	assert.Contains(t, rec.Body.String(), `class="site-header"`)
+	assert.Contains(t, rec.Body.String(), `class="site-footer"`)
 	assert.Contains(t, rec.Body.String(), `class="error-title page-title"`)
 	assert.Contains(t, rec.Body.String(), "/static/css/common.css")
 }

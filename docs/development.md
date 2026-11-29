@@ -7,21 +7,20 @@ The server is Go software and the companion client is part of the same repositor
 Go builds and tests run in the project's Docker toolchain with `CGO_ENABLED=0`. Use the Makefile targets for normal development and release builds; the Makefile invokes the required containerized Go toolchain.
 
 ```bash
-make dev
-make local
 make build
 make test
+make release
 ```
 
-`make dev` builds the server and client into an isolated temporary directory for quick iteration. `make local` creates production-style local binaries, and `make build` builds the local pair plus all eight server and client platform targets. Build products are written to the ignored `binaries/` directory. All builds run in one bounded Docker toolchain container with `CGO_ENABLED=0`.
+The Makefile exposes exactly six targets: `build`, `test`, `release`, `docker`, `clean`, and `help`; `help` is the default. `make build` creates debug server and client binaries for the local platform and all eight distribution targets under the ignored `binaries/` directory. All builds run in the bounded Docker toolchain container with `CGO_ENABLED=0`.
 
-`make test` runs the complete Go package suite with coverage in Docker. `make release` is for manual, local stable releases only: set the version in `release.txt` to a stable `X.Y.Z`; it rejects devel and prerelease versions, builds all targets, prepares checksums and a source archive, and publishes the `vX.Y.Z` GitHub release. `make beta` must run on a clean `main` branch; it creates and pushes a UTC `YYYYMMDDHHMMSS-beta` tag for CI to publish. Devel releases are produced by CI. `make docker` builds and checks a local image for the host platform and never pushes it; CI/CD handles publication.
+`make test` runs the Go quality gates and unit tests with coverage in Docker, then runs the basic binary checks through `tests/run_tests.sh`. `make release` writes optimized production binaries for all supported platforms, a version file, source archive, and checksums to `releases/`; it never tags or publishes. CI/CD handles stable, beta, and devel releases. `make docker` builds and checks a local image for the host platform and never pushes it; CI/CD handles publication.
 
 ## Tests and lint
 
 Run the repository's documented test and lint targets through the project validation workflow before submitting changes. Go commands must run in Docker and use `CGO_ENABLED=0`. The tests cover API behavior, server-rendered pages, generated API descriptions, clients, and platform-specific behavior where applicable. Do not rely on a documentation-only edit to justify claims about runtime behavior; compare the relevant requirement in `AI.md` and implementation first.
 
-`make test` runs the Go test suite. For the basic binary-validation tier, run `tests/run_tests.sh`; it requires Docker and runs `tests/docker.sh` without falling back to Incus. That script uses `make build` to place server and client binaries in `binaries/`, then runs command-line, HTTP, owner-token, Tor, and I2P checks in a resource-limited Alpine container. All runtime data stays in a project-prefixed OS temporary directory inside that container. Overlay bootstrap checks may print `SKIP` when outbound networking is unavailable; `REQUIRE_OVERLAY=1` makes healthy overlay services mandatory.
+`make test` runs the basic binary-validation tier through `tests/run_tests.sh`; that script requires Docker and runs `tests/docker.sh` without falling back to Incus. It builds server and client binaries in `binaries/`, then runs command-line, HTTP, owner-token, Tor, and I2P checks in a resource-limited Alpine container. All runtime data stays in a project-prefixed OS temporary directory inside that container. Overlay bootstrap checks may print `SKIP` when outbound networking is unavailable; `REQUIRE_OVERLAY=1` makes healthy overlay services mandatory.
 
 Run `tests/incus.sh [systemd|openrc|all]` explicitly for the full service lifecycle under systemd and OpenRC; the default `all` mode runs both, one after the other. Each run builds with the Docker Go toolchain, starts a disposable resource-limited Incus container, installs the native service, checks start/stop/restart and persistence across a container restart, and verifies the server's Tor and I2P behavior. `INCUS_CPUS`, `INCUS_MEM`, and `INCUS_CPU_PRIORITY` set the container limits; `INCUS_OP_TIMEOUT`, `INCUS_INSTALL_TIMEOUT`, and `INCUS_RUN_TIMEOUT` bound Incus operations. `REQUIRE_OVERLAY=1` makes Tor and I2P bootstrap mandatory instead of allowing a network-dependent skip.
 

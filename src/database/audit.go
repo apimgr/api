@@ -191,7 +191,7 @@ func sanitizeAuditValue(value any) any {
 
 func normalizeAuditSource(source, actor, ipAddress string) string {
 	switch strings.ToLower(strings.TrimSpace(source)) {
-	case "web", "api", "mcp", "cli", "scheduler":
+	case "web", "api", "mcp", "cli", "scheduler", "config_file":
 		return strings.ToLower(strings.TrimSpace(source))
 	case "startup", "system":
 		return ""

@@ -47,7 +47,7 @@ func TestClassLimiterAllow(t *testing.T) {
 func TestReportsRateLimiterSharesEndpointBudgetAndBurst(t *testing.T) {
 	store := cache.New(config.CacheConfig{Type: "memory"})
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
-	limiter := newReportsRateLimiter(store, 2, 2)
+	limiter := newReportsRateLimiter(store, 2, 2, []byte("test-installation-secret"))
 	now := time.Unix(1000, 0)
 	allowed, _ := limiter.allow("192.0.2.9", now)
 	require.True(t, allowed)
@@ -59,7 +59,7 @@ func TestReportsRateLimiterSharesEndpointBudgetAndBurst(t *testing.T) {
 
 	burstStore := cache.New(config.CacheConfig{Type: "memory"})
 	t.Cleanup(func() { require.NoError(t, burstStore.Close()) })
-	burst := newReportsRateLimiter(burstStore, 60, 2)
+	burst := newReportsRateLimiter(burstStore, 60, 2, []byte("test-installation-secret"))
 	allowed, _ = burst.allow("192.0.2.10", now)
 	require.True(t, allowed)
 	allowed, _ = burst.allow("192.0.2.10", now)
@@ -67,8 +67,17 @@ func TestReportsRateLimiterSharesEndpointBudgetAndBurst(t *testing.T) {
 	allowed, reset = burst.allow("192.0.2.10", now)
 	require.False(t, allowed)
 	require.True(t, reset.After(now))
-	allowed, _ = burst.allow("192.0.2.10", now.Add(time.Second))
+	allowed, _ = burst.allow("192.0.2.10", now.Add(11*time.Second))
 	require.True(t, allowed)
+}
+
+func TestReportRateLimitExceededHasEmptyBody(t *testing.T) {
+	response := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/server/reports/default", nil)
+	writeReportRateLimitExceeded(response, req, time.Now().Add(10*time.Second))
+	assert.Equal(t, http.StatusTooManyRequests, response.Code)
+	assert.Equal(t, "10", response.Header().Get("Retry-After"))
+	assert.Empty(t, response.Body.String())
 }
 
 func TestReportEndpointClassificationCoversAllReportTypes(t *testing.T) {

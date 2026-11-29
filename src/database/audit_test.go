@@ -176,3 +176,22 @@ func TestWriteAuditEventWithSourceStoresTopLevelSource(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT source FROM audit_log WHERE event = 'mcp.dispatched'`).Scan(&source))
 	require.Equal(t, "mcp", source)
 }
+
+func TestConfigFileAuditSourceUsesSystemActorAndKeyOnlyDetails(t *testing.T) {
+	record, err := buildAuditRecord("config.file_changed", "system", "", "config_file", "success", map[string]any{
+		"changed_keys": []string{"server.port"},
+	})
+	require.NoError(t, err)
+	if record.Source != "config_file" || record.Actor.Type != "system" || record.Actor.ID != "" || record.Actor.IP != "" {
+		t.Fatalf("unexpected config audit metadata: %#v", record)
+	}
+	require.Equal(t, []string{"server.port"}, record.Details["changed_keys"])
+	require.Equal(t, "config_file", normalizeAuditSource("config_file", "system", ""))
+
+	rejected, err := buildAuditRecord("config.reload_rejected", "system", "", "config_file", "failure", map[string]any{
+		"rejected_keys": []string{"configuration"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "failure", rejected.Result)
+	require.Equal(t, "warn", rejected.Severity)
+}

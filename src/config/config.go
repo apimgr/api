@@ -2034,9 +2034,23 @@ func (c *ServerConfig) GetWebSecurity() SecurityConfig {
 type ConfigWatcher struct {
 	path         string
 	callback     func(*ServerConfig)
+	reloadAudit  func(changedKeys []string)
+	rejectAudit  func(err error, rejectedKeys []string)
 	stopCh       chan struct{}
 	lastSnapshot string
 	mu           sync.Mutex
+}
+
+// NewConfigWatcherWithAuditCallbacks creates a watcher that reports successful
+// and rejected reloads without exposing configuration values to its caller.
+func NewConfigWatcherWithAuditCallbacks(callback func(*ServerConfig), reloaded func(changedKeys []string), rejected func(error, []string)) *ConfigWatcher {
+	return &ConfigWatcher{
+		path:        GetConfigPath(),
+		callback:    callback,
+		reloadAudit: reloaded,
+		rejectAudit: rejected,
+		stopCh:      make(chan struct{}),
+	}
 }
 
 // NewConfigWatcher creates a new config file watcher
@@ -2081,17 +2095,123 @@ func (w *ConfigWatcher) checkForChanges() {
 	defer w.mu.Unlock()
 	if snapshot != w.lastSnapshot {
 		w.lastSnapshot = snapshot
-		// Reload config
-		cfg, err := Load(nil)
-		if err != nil {
+		previous := Get()
+		if err := validateConfigSourceYAML(); err != nil {
+			if w.rejectAudit != nil {
+				w.rejectAudit(err, rejectedConfigKeys(err))
+			}
 			return
 		}
+		cfg, err := Load(nil)
+		if err != nil {
+			if w.rejectAudit != nil {
+				w.rejectAudit(err, rejectedConfigKeys(err))
+			}
+			return
+		}
+		changedKeys := changedConfigKeys(previous, cfg)
+		if w.reloadAudit != nil {
+			w.reloadAudit(changedKeys)
+		}
 
-		// Call callback with new config
+		// Call the legacy callback with the validated config.
 		if w.callback != nil {
 			w.callback(cfg)
 		}
 	}
+}
+
+func validateConfigSourceYAML() error {
+	for _, path := range configSourceFiles(paths.ConfigDir()) {
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("cannot read configuration file %s", filepath.Base(path))
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("cannot read configuration file %s", filepath.Base(path))
+		}
+		var values map[string]interface{}
+		if err := yaml.Unmarshal(data, &values); err != nil {
+			return fmt.Errorf("invalid YAML in configuration file %s", filepath.Base(path))
+		}
+	}
+	return nil
+}
+
+// changedConfigKeys returns sorted dotted paths whose effective values differ.
+func changedConfigKeys(previous, current *ServerConfig) []string {
+	flatten := func(cfg *ServerConfig) map[string]any {
+		data, err := yaml.Marshal(cfg)
+		if err != nil {
+			return nil
+		}
+		var tree map[string]any
+		if yaml.Unmarshal(data, &tree) != nil {
+			return nil
+		}
+		values := make(map[string]any)
+		var walk func(string, any)
+		walk = func(prefix string, value any) {
+			switch node := value.(type) {
+			case map[string]any:
+				for key, child := range node {
+					path := key
+					if prefix != "" {
+						path = prefix + "." + key
+					}
+					walk(path, child)
+				}
+			default:
+				values[prefix] = node
+			}
+		}
+		walk("", tree)
+		return values
+	}
+	before, after := flatten(previous), flatten(current)
+	keys := make([]string, 0)
+	for key, value := range after {
+		if old, ok := before[key]; !ok || fmt.Sprint(old) != fmt.Sprint(value) {
+			keys = append(keys, key)
+		}
+	}
+	for key := range before {
+		if _, ok := after[key]; !ok {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// rejectedConfigKeys reports field paths when the decoder exposes them and
+// falls back to the generic configuration key for parser/schema failures.
+func rejectedConfigKeys(err error) []string {
+	if err == nil {
+		return nil
+	}
+	message := err.Error()
+	for _, marker := range []string{"field ", "server."} {
+		if index := strings.Index(message, marker); index >= 0 {
+			candidateText := message[index:]
+			if marker == "field " {
+				candidateText = strings.TrimPrefix(candidateText, marker)
+			}
+			candidate := strings.Fields(candidateText)[0]
+			candidate = strings.Trim(candidate, "`'\".,:;")
+			if candidate != "" {
+				return []string{candidate}
+			}
+		}
+	}
+	return []string{"configuration"}
 }
 
 // configTreeSnapshot covers the complete watched configuration tree, including

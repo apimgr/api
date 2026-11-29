@@ -562,6 +562,13 @@ func createServerSchema(db interface {
 		auto_blocked BOOLEAN NOT NULL DEFAULT TRUE
 	);
 	CREATE INDEX IF NOT EXISTS idx_ip_blocks_expiry ON ip_blocks(expires_at);
+
+	-- Persistent, non-secret state that must survive process restarts.
+	CREATE TABLE IF NOT EXISTS server_state (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL,
+		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
 	CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);
 	CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor);
 
@@ -576,7 +583,9 @@ func createServerSchema(db interface {
 		next_run INTEGER,
 		run_count INTEGER DEFAULT 0,
 		fail_count INTEGER DEFAULT 0,
-		enabled INTEGER NOT NULL DEFAULT 1
+		enabled INTEGER NOT NULL DEFAULT 1,
+		locked_by TEXT,
+		locked_at INTEGER
 	);
 
 	-- Scheduler history
@@ -667,6 +676,9 @@ func createServerSchema(db interface {
 	if err := migrateSchedulerSchema(ctx, db, driver); err != nil {
 		return fmt.Errorf("failed to migrate scheduler schema: %w", err)
 	}
+	if err := migrateSecurityReportsSchema(ctx, db, driver); err != nil {
+		return fmt.Errorf("failed to migrate security reports schema: %w", err)
+	}
 	schedulerTasksTable := tableNameForDriver(driver, "scheduler_tasks")
 	schedulerHistoryTable := tableNameForDriver(driver, "scheduler_history")
 	indexes := fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s(next_run, enabled);
@@ -685,7 +697,7 @@ func createServerSchema(db interface {
 
 func prefixServerSchema(schema string) string {
 	objects := []string{
-		"config", "config_meta", "app_secrets", "owners", "api_tokens", "audit_log", "server_stats", "server_request_hours",
+		"config", "config_meta", "app_secrets", "owners", "api_tokens", "audit_log", "server_stats", "server_request_hours", "server_state",
 		"scheduler_tasks", "scheduler_history", "backups", "security_reports", "security_thanks",
 		"idx_config_key_prefix", "config_version_bump_insert", "config_version_bump_update", "config_version_bump_delete",
 		"idx_audit_timestamp", "idx_audit_actor", "idx_scheduler_next_run",
@@ -870,6 +882,8 @@ func migrateSchedulerSchema(ctx context.Context, db interface {
 		{tasks, "run_count", "INTEGER NOT NULL DEFAULT 0"},
 		{tasks, "fail_count", "INTEGER NOT NULL DEFAULT 0"},
 		{tasks, "enabled", "INTEGER NOT NULL DEFAULT 1"},
+		{tasks, "locked_by", "TEXT"},
+		{tasks, "locked_at", "INTEGER"},
 		{history, "task_id", "TEXT NOT NULL DEFAULT ''"},
 		{history, "started_at", "INTEGER NOT NULL DEFAULT 0"},
 		{history, "finished_at", "INTEGER"},
@@ -897,6 +911,63 @@ func migrateSchedulerSchema(ctx context.Context, db interface {
 		}
 	}
 	return nil
+}
+
+func migrateSecurityReportsSchema(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, driver string) error {
+	table := tableNameForDriver(driver, "security_reports")
+	columns, err := databaseColumns(ctx, db, table)
+	if err != nil {
+		return err
+	}
+	if !columns["id_window"] {
+		if _, err := execContext(ctx, db, "ALTER TABLE "+table+" ADD COLUMN id_window BIGINT"); err != nil {
+			return fmt.Errorf("add %s.id_window: %w", table, err)
+		}
+	}
+	rows, err := queryContext(ctx, db, "SELECT tracking_id, created_at FROM "+table+" WHERE id_window IS NULL")
+	if err != nil {
+		return err
+	}
+	type legacyWindow struct {
+		trackingID string
+		createdAt  string
+	}
+	var pending []legacyWindow
+	for rows.Next() {
+		var row legacyWindow
+		if err := rows.Scan(&row.trackingID, &row.createdAt); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+		pending = append(pending, row)
+	}
+	if err := rows.Err(); err != nil {
+		return errors.Join(err, rows.Close())
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, row := range pending {
+		createdAt, err := parseSecurityReportTimestamp(row.createdAt)
+		if err != nil {
+			return fmt.Errorf("cannot backfill %s.id_window for tracking_id %q: invalid created_at", table, row.trackingID)
+		}
+		if _, err := execContext(ctx, db, "UPDATE "+table+" SET id_window = ? WHERE tracking_id = ? AND id_window IS NULL", createdAt.Unix()/172800, row.trackingID); err != nil {
+			return fmt.Errorf("backfill %s.id_window: %w", table, err)
+		}
+	}
+	return nil
+}
+
+func parseSecurityReportTimestamp(value string) (time.Time, error) {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02 15:04:05.999999999"} {
+		if parsed, err := time.ParseInLocation(layout, value, time.UTC); err == nil {
+			return parsed.UTC(), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("invalid timestamp")
 }
 
 func databaseColumns(ctx context.Context, db interface {

@@ -776,6 +776,10 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 			mcp.ServeHTTP(w, request)
 			return
 		}
+		if strings.HasPrefix(request.URL.Path, APIBasePath(cfg)+"/server/reports/") {
+			reportsMethodNotAllowed(w, request)
+			return
+		}
 		frontendMethodNotAllowedHandler(cfg)(w, request)
 	})
 

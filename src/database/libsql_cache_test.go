@@ -162,7 +162,7 @@ func TestLibSQLSchemaUsesPrefixedTablesAndMigrations(t *testing.T) {
 	assertTablesExist(t, db, []string{
 		"srv_config", "srv_config_meta", "srv_app_secrets", "srv_owners", "srv_api_tokens",
 		"srv_audit_log", "srv_scheduler_tasks", "srv_scheduler_history", "srv_backups",
-		"srv_security_reports", "srv_security_thanks", "srv_rate_limits", "srv_server_stats", "srv_server_request_hours",
+		"srv_security_reports", "srv_security_thanks", "srv_rate_limits", "srv_server_stats", "srv_server_request_hours", "srv_server_state",
 	})
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM srv_config_meta`).Scan(&count))

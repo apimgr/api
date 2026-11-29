@@ -536,6 +536,38 @@ func TestConfigWatcherDetectsChanges(t *testing.T) {
 	assert.Equal(t, "Watcher Detected Me", received.Server.Branding.Title)
 }
 
+func TestConfigWatcherAuditsChangedKeysAndRejectsInvalidReload(t *testing.T) {
+	_, _ = initTestPaths(t)
+	resetGlobalConfig(t)
+	initial := defaultConfig()
+	initial.Server.Branding.Title = "Last Known Good"
+	require.NoError(t, Save(initial))
+	Set(initial)
+
+	var changedKeys, rejectedKeys []string
+	var rejection error
+	watcher := NewConfigWatcherWithAuditCallbacks(func(cfg *ServerConfig) { Set(cfg) }, func(keys []string) {
+		changedKeys = keys
+	}, func(err error, keys []string) {
+		rejection = err
+		rejectedKeys = keys
+	})
+	watcher.lastSnapshot = configTreeSnapshot()
+
+	updated := defaultConfig()
+	updated.Server.Branding.Title = "Accepted Change"
+	require.NoError(t, Save(updated))
+	watcher.checkForChanges()
+	require.Contains(t, changedKeys, "server.branding.title")
+
+	// A malformed edit is rejected without replacing the in-memory config.
+	require.NoError(t, os.WriteFile(GetConfigPath(), []byte("server: ["), 0600))
+	watcher.checkForChanges()
+	require.Error(t, rejection)
+	require.NotEmpty(t, rejectedKeys)
+	assert.Equal(t, "Accepted Change", Get().Server.Branding.Title)
+}
+
 // TestConfigWatcherStartStop verifies Start/Stop don't panic and Stop
 // actually terminates the watch goroutine (a second Stop on an already
 // closed channel would panic, so we don't call it twice here - that

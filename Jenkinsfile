@@ -506,7 +506,7 @@ pipeline {
                 '''
                 sh '''
                     cd ${RELDIR}
-                    FILES="$(ls)"
+                    FILES="$(find . -maxdepth 1 -type f ! -name sha256.txt ! -name sha512.txt -printf '%f\n' | sort)"
                     sha256sum $FILES > sha256.txt
                     sha512sum $FILES > sha512.txt
                 '''
@@ -543,7 +543,7 @@ pipeline {
                 '''
                 sh '''
                     cd ${RELDIR}
-                    FILES="$(ls)"
+                    FILES="$(find . -maxdepth 1 -type f ! -name sha256.txt ! -name sha512.txt -printf '%f\n' | sort)"
                     sha256sum $FILES > sha256.txt
                     sha512sum $FILES > sha512.txt
                 '''
@@ -583,7 +583,7 @@ pipeline {
                 '''
                 sh '''
                     cd ${RELDIR}
-                    FILES="$(ls)"
+                    FILES="$(find . -maxdepth 1 -type f ! -name sha256.txt ! -name sha512.txt -printf '%f\n' | sort)"
                     sha256sum $FILES > sha256.txt
                     sha512sum $FILES > sha512.txt
                 '''
@@ -591,9 +591,18 @@ pipeline {
             }
         }
 
-        // Docker - matches docker.yml (ALL branches and tags)
+        // Docker - matches docker.yml (main branch and version/beta tags)
         stage('Docker') {
             agent { label 'amd64' }
+            when {
+                anyOf {
+                    branch 'main'
+                    expression {
+                        def tag = env.TAG_NAME ?: ''
+                        tag ==~ /^v\d+\.\d+\.\d+$/ || tag ==~ /^\d{14}-beta$/
+                    }
+                }
+            }
             steps {
                 script {
                     def tags = "-t ${REGISTRY}:${COMMIT_ID}"
@@ -668,9 +677,12 @@ pipeline {
             }
         }
 
-        // Docker Devel - matches docker.yml build-devel job (every push + daily cron, never the main Docker stage)
+        // Docker Devel - matches docker.yml build-devel job (main pushes and daily cron)
         stage('Docker: Devel') {
             agent { label 'amd64' }
+            when {
+                branch 'main'
+            }
             steps {
                 script {
                     // Runs on every push (this pipeline's global cron trigger above

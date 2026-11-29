@@ -1,15 +1,14 @@
-# IDEA.md project variables win; use the remote and then directory only when a variable is absent.
+# PROJECT_NAME and PROJECT_ORG: IDEA.md project variables first (the same source as {project_name}), then the git remote, then the directory path (NEVER hardcode)
 PROJECT_NAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECT_NAME),)
-PROJECT_NAME := $(shell remote=$$(git remote get-url origin 2>/dev/null || true); if [ -n "$$remote" ]; then printf '%s\n' "$$remote" | sed -E 's|.*/([^/]+)(\.git)?$$|\1|'; else basename "$$(pwd)"; fi)
+PROJECT_NAME := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)$$|\1|; s|\.git$$||' || basename "$$(pwd)")
 endif
 PROJECT_ORG := $(shell sed -n 's/^project_org:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECT_ORG),)
-PROJECT_ORG := $(shell remote=$$(git remote get-url origin 2>/dev/null || true); if [ -n "$$remote" ]; then printf '%s\n' "$$remote" | sed -E 's|.*[:/]([^/:]+)/[^/]+(\.git)?$$|\1|'; else basename "$$(dirname "$$(pwd)")"; fi)
+PROJECT_ORG := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+(\.git)?$$|\1|' || basename "$$(dirname "$$(pwd)")")
 endif
 
-# INTERNAL_NAME is the frozen identity from IDEA.md (internal_name); fall back
-# to the project name only before IDEA.md has established that identity.
+# INTERNAL_NAME: the frozen identity from IDEA.md (internal_name), PROJECT_NAME on first run (PART 0)
 INTERNAL_NAME := $(shell sed -n 's/^internal_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(INTERNAL_NAME),)
 INTERNAL_NAME := $(PROJECT_NAME)
@@ -43,6 +42,15 @@ LDFLAGS := -s -w \
 	-X 'main.BuildEpoch=$(BUILD_EPOCH)' \
 	-X 'main.OfficialSite=$(OFFICIAL_SITE)'
 
+# Debug builds (make build): keep symbols and DWARF, same embedded build info
+DEBUG_LDFLAGS := \
+	-X 'main.Version=$(VERSION)' \
+	-X 'main.CommitID=$(COMMIT_ID)' \
+	-X 'main.BuildEpoch=$(BUILD_EPOCH)' \
+	-X 'main.OfficialSite=$(OFFICIAL_SITE)'
+# Debug builds: no optimization and no inlining
+DEBUG_GCFLAGS := all=-N -l
+
 # Directories
 BINDIR := binaries
 RELDIR := releases
@@ -66,9 +74,6 @@ DOCKER_CPUS ?= 2
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
 
-# Normalize the local Docker daemon platform to OCI/BuildKit architecture names.
-DOCKER_HOST_PLATFORM ?= $(shell docker info --format '{{.OSType}}/{{.Architecture}}' 2>/dev/null | sed -e 's|/x86_64$$|/amd64|' -e 's|/aarch64$$|/arm64|' -e 's|/armv7l$$|/arm/v7|')
-
 # Hard ceiling in seconds for ONE container run, so a hung step can never hold a container for hours (raise it for a very long cross-compile)
 DOCKER_TIMEOUT ?= 3600
 
@@ -76,38 +81,39 @@ DOCKER_TIMEOUT ?= 3600
 # --rm: never leave an exited container behind; --no-healthcheck: the toolchain image's service HEALTHCHECK must not poll a one-shot build container;
 # timeout: a hung run is stopped after DOCKER_TIMEOUT seconds (the signal is forwarded to the container, which stops)
 GO_DOCKER_RUN := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
-	--name $(PROJECT_NAME)-$$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n') \
+	--name $(PROJECT_NAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
 	-v $(PWD):/app \
 	-v $(GO_CACHE):/usr/local/share/go/pkg/mod \
 	-v $(GO_BUILD):/usr/local/share/go/cache \
 	-w /app \
 	-e CGO_ENABLED=0 \
-	-e XDG_CACHE_HOME=/usr/local/share/go/cache \
+	-e XDG_CACHE_HOME=/usr/local/share/go/cache/xdg \
 	-e GOFLAGS=-buildvcs=false
 GO_DOCKER := $(GO_DOCKER_RUN) casjaysdev/go:latest
 # CGO_ENABLED=0 and GOFLAGS=-buildvcs=false are casjaysdev/go:latest defaults; set explicitly for clarity
 
-.PHONY: build local release release-check docker test dev clean
+.DEFAULT_GOAL := help
+.PHONY: build release docker test clean help
 
 # =============================================================================
-# BUILD - Build all platforms + local binary (via Docker with cached modules)
+# BUILD - Debug binaries for all platforms (via Docker with cached modules)
 # =============================================================================
+# Debug build: symbols and DWARF kept, optimizer and inlining off (-N -l), no -trimpath, so a debugger or a stack trace shows real source lines
 build: clean
 	@mkdir -p $(BINDIR) $(GO_CACHE) $(GO_BUILD)
-	@echo "Building version $(VERSION)..."
+	@echo "Building debug binaries, version $(VERSION)..."
 
 	# Tidy, download, local build and every platform in ONE container (one sh -c loop, never a container per platform)
-	@$(GO_DOCKER_RUN) -v $(abspath $(BINDIR)):/build -e BUILD_LDFLAGS="$(LDFLAGS)" casjaysdev/go:latest sh -c ' \
+	@$(GO_DOCKER_RUN) -v $(abspath $(BINDIR)):/build -e BUILD_LDFLAGS="$(DEBUG_LDFLAGS)" -e BUILD_GCFLAGS="$(DEBUG_GCFLAGS)" casjaysdev/go:latest sh -c ' \
 		set -e; \
 		go mod tidy; \
 		go mod download; \
-		go generate ./src/swagger; \
 		echo "Building $(PROJECT_NAME) (local platform)..."; \
-		GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME) ./src; \
+		GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go build -buildvcs=false -gcflags "$$BUILD_GCFLAGS" -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME) ./src; \
 		if [ -d src/client ]; then \
 			echo "Building $(PROJECT_NAME)-cli (local platform)..."; \
-			GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME)-cli ./src/client; \
+			GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go build -buildvcs=false -gcflags "$$BUILD_GCFLAGS" -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME)-cli ./src/client; \
 		fi; \
 		for platform in $$(echo "$(PLATFORMS)" | tr "," " "); do \
 			OS=$${platform%/*}; \
@@ -115,104 +121,74 @@ build: clean
 			EXT=""; \
 			if [ "$$OS" = "windows" ]; then EXT=".exe"; fi; \
 			echo "Building server $$OS/$$ARCH..."; \
-			GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME)-$$OS-$$ARCH$$EXT ./src; \
+			GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -gcflags "$$BUILD_GCFLAGS" -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME)-$$OS-$$ARCH$$EXT ./src; \
 			if [ -d src/client ]; then \
 				echo "Building CLI $$OS/$$ARCH..."; \
-				GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME)-cli-$$OS-$$ARCH$$EXT ./src/client; \
+				GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -gcflags "$$BUILD_GCFLAGS" -ldflags "$$BUILD_LDFLAGS" -o /build/$(PROJECT_NAME)-cli-$$OS-$$ARCH$$EXT ./src/client; \
 			fi; \
 		done'
 
 	@echo "Build complete: $(BINDIR)/"
 
 # =============================================================================
-# LOCAL - Build local binaries only (fast development builds)
+# RELEASE - Production binaries for all platforms, source archive and checksums
 # =============================================================================
-local: clean
-	@mkdir -p $(BINDIR) $(GO_CACHE) $(GO_BUILD)
-	@echo "Building local binaries version $(VERSION)..."
+# Builds only: it never tags, pushes or publishes (CI/CD tags, builds and publishes the release)
+# Production build: stripped (-s -w), -trimpath, optimized, version info embedded
+release:
+	@mkdir -p $(RELDIR) $(GO_CACHE) $(GO_BUILD)
+	@rm -rf $(RELDIR)/*
+	@echo "Building production binaries, version $(VERSION)..."
 
-	# Tidy, download and build every local binary in ONE container
-	@$(GO_DOCKER_RUN) -e BUILD_LDFLAGS="$(LDFLAGS)" casjaysdev/go:latest sh -c ' \
+	# Tidy, download and every platform in ONE container
+	@$(GO_DOCKER_RUN) -v $(abspath $(RELDIR)):/release -e BUILD_LDFLAGS="$(LDFLAGS)" casjaysdev/go:latest sh -c ' \
 		set -e; \
 		go mod tidy; \
 		go mod download; \
-		go generate ./src/swagger; \
-		echo "Building $(PROJECT_NAME)..."; \
-		GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o $(BINDIR)/$(PROJECT_NAME) ./src; \
-		if [ -d src/client ]; then \
-			echo "Building $(PROJECT_NAME)-cli..."; \
-			GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o $(BINDIR)/$(PROJECT_NAME)-cli ./src/client; \
-		fi'
+		for platform in $$(echo "$(PLATFORMS)" | tr "," " "); do \
+			OS=$${platform%/*}; \
+			ARCH=$${platform#*/}; \
+			EXT=""; \
+			if [ "$$OS" = "windows" ]; then EXT=".exe"; fi; \
+			echo "Building server $$OS/$$ARCH..."; \
+			GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o /release/$(PROJECT_NAME)-$$OS-$$ARCH$$EXT ./src; \
+			if [ -d src/client ]; then \
+				echo "Building CLI $$OS/$$ARCH..."; \
+				GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o /release/$(PROJECT_NAME)-cli-$$OS-$$ARCH$$EXT ./src/client; \
+			fi; \
+		done'
 
-	@echo "Local build complete: $(BINDIR)/"
-
-# =============================================================================
-# RELEASE - Manual local release (stable only)
-# =============================================================================
-# Stable SemVer only: a devel version (short commit id or "devel") and any prerelease (-beta, -rc) are published by CI, never by this target
-release-check:
-	@echo "$(VERSION)" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$$' >/dev/null || { echo "ERROR: make release needs a stable SemVer X.Y.Z in release.txt (got '$(VERSION)')" >&2; exit 78; }
-
-# beta tags the current main commit YYYYMMDDHHMMSS-beta and pushes the tag; CI builds and publishes the beta. It never creates a branch
-# and is run by the maintainer, like release (gitcommit has no tag operation)
-beta:
-	@[ "$$(git branch --show-current)" = main ] || { echo "beta: run it on main"; exit 1; }
-	@[ -z "$$(git status --porcelain)" ] || { echo "beta: the working tree is not clean"; exit 1; }
-	@TAG=$$(date -u +%Y%m%d%H%M%S)-beta; git tag "$$TAG" && git push origin "refs/tags/$$TAG" && echo "Pushed $$TAG"
-
-release: release-check build
-	@mkdir -p $(RELDIR)
-	@echo "Preparing release $(VERSION)..."
-
-	# Create version.txt
+	# version.txt stays unprefixed (numeric SemVer or the devel commit id)
 	@echo "$(VERSION)" > $(RELDIR)/version.txt
 
-	# Copy binaries to releases (strip if needed)
-	@for f in $(BINDIR)/$(PROJECT_NAME)-*; do \
-		[ -f "$$f" ] || continue; \
-		strip "$$f" 2>/dev/null || true; \
-		cp "$$f" $(RELDIR)/; \
-	done
-
-	# Create source archive (exclude VCS and build artifacts)
+	# Source archive (exclude VCS and build artifacts)
 	@tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
 		--exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
 		-czf $(RELDIR)/$(PROJECT_NAME)-$(VERSION)-source.tar.gz .
 
-	# Generate checksums for every staged server and CLI binary only
-	@cd $(RELDIR) && \
-		FILES="$$(find . -maxdepth 1 -type f -regextype posix-extended -regex './$(PROJECT_NAME)(-cli)?-(linux|darwin|windows|freebsd)-(amd64|arm64)(\.exe)?' -printf '%f\n' | sort)" && \
-		test -n "$$FILES" && \
-		printf '%s\n' "$$FILES" | xargs sha256sum > sha256.txt && \
-		printf '%s\n' "$$FILES" | xargs sha512sum > sha512.txt
+	# Checksums
+	@cd $(RELDIR) && FILES="$$(ls)" && sha256sum $$FILES > sha256.txt && sha512sum $$FILES > sha512.txt
 
-	# Delete existing release/tag if exists
-	# Tag and release name are v{version}; version.txt stays unprefixed (numeric SemVer)
-	@gh release delete v$(VERSION) --yes 2>/dev/null || true
-	@git tag -d v$(VERSION) 2>/dev/null || true
-	@git push origin :refs/tags/v$(VERSION) 2>/dev/null || true
-
-	# Create new release (stable)
-	@gh release create v$(VERSION) $(RELDIR)/* \
-		--title "v$(VERSION)" \
-		--notes "Release v$(VERSION)" \
-		--latest
-
-	@echo "Release complete: v$(VERSION)"
+	@echo "Release build complete: $(RELDIR)/"
 
 # =============================================================================
-# DOCKER - Build the host-platform image locally (CI/CD handles publishing)
+# DOCKER - Build the host-platform container image locally (no push: CI/CD publishes; set REGISTRY env var for the tag)
 # =============================================================================
 # Uses multi-stage Dockerfile - Go compilation happens inside Docker
 # No pre-built binaries needed
 docker:
 	@echo "Building Docker image $(VERSION)..."
-	@test -n "$(DOCKER_HOST_PLATFORM)" || { echo "Unable to determine the local Docker platform" >&2; exit 1; }
 
-	# Build one local host-platform image so check_image can run it; do not push.
+	# Ensure buildx is available
+	@docker buildx version > /dev/null 2>&1 || (echo "docker buildx required" && exit 1)
+
+	# Create/use the ONE shared builder (never one per project: every builder is a long-lived buildkit container)
+	@docker buildx create --name multiarch-builder --use 2>/dev/null || \
+		docker buildx use multiarch-builder
+
+	# Build the host platform and load it into the local image store (no push and no multi-arch: both are CI/CD's responsibility)
 	@docker buildx build \
 		-f docker/Dockerfile \
-		--platform "$(DOCKER_HOST_PLATFORM)" \
 		--load \
 		--build-arg VERSION="$(VERSION)" \
 		--build-arg BUILD_DATE="$(BUILD_DATE)" \
@@ -251,7 +227,7 @@ test:
 			echo \"ERROR: Coverage is \$$COVERAGE%, must be >= 60%\"; exit 1; \
 		fi && \
 		echo \"Tests complete - Coverage: \$$COVERAGE% (>= 60% required) ✓\""
-	@echo "Running binary validation (Phase 2 basic tier)..."
+	@echo "Running the binary checks (start, --help, --version, CLI)..."
 	@./tests/run_tests.sh
 
 # =============================================================================
@@ -260,32 +236,24 @@ test:
 #   - Override upward in IDEA.md (## Project variables -> coverage_minimum: 80)
 #     when higher coverage is appropriate. Never override downward.
 #   - CLI tools and libraries: same 60% floor.
-# Coverage runs in CI on every push and in `make test` locally.
+# Coverage runs in CI on every eligible code-changing push and in `make test` locally.
 # Never skip with -short or -count=0. No //go:coverage ignore workarounds.
 # =============================================================================
-
-# =============================================================================
-# DEV - Quick build for local development/testing (to random temp dir)
-# =============================================================================
-# Fast: local platform only, no ldflags, random temp dir for isolation
-# Builds server + CLI (if they exist)
-dev:
-	@mkdir -p $(GO_CACHE) $(GO_BUILD)
-	@mkdir -p "$${TMPDIR:-/tmp}/$(PROJECT_ORG)" && \
-		BUILD_DIR=$$(mktemp -d "$${TMPDIR:-/tmp}/$(PROJECT_ORG)/$(INTERNAL_NAME)-XXXXXX") && \
-		echo "Quick dev build to $$BUILD_DIR..." && \
-		$(GO_DOCKER_RUN) -v $$BUILD_DIR:/build casjaysdev/go:latest sh -c ' \
-			set -e; \
-			go mod tidy; \
-			go generate ./src/swagger; \
-			go build -buildvcs=false -o /build/$(PROJECT_NAME) ./src; \
-			if [ -d src/client ]; then go build -buildvcs=false -o /build/$(PROJECT_NAME)-cli ./src/client; fi' && \
-		echo "Built: $$BUILD_DIR/$(PROJECT_NAME)" && \
-		if [ -d "src/client" ]; then echo "Built: $$BUILD_DIR/$(PROJECT_NAME)-cli"; fi && \
-		echo "Test:  timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck --name $(PROJECT_NAME)-$$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n') --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) -v $$BUILD_DIR:/app alpine:latest /app/$(PROJECT_NAME) --help"
 
 # =============================================================================
 # CLEAN - Remove build artifacts
 # =============================================================================
 clean:
 	@rm -rf $(BINDIR) $(RELDIR)
+
+# =============================================================================
+# HELP - List the targets (the default goal)
+# =============================================================================
+help:
+	@echo "Targets:"
+	@echo "  build    Debug binaries for all platforms to $(BINDIR)/"
+	@echo "  test     Lint, vulnerability scan, unit tests, then the binary checks (start, --help, --version, CLI)"
+	@echo "  release  Production binaries for all platforms, source archive and checksums to $(RELDIR)/"
+	@echo "  docker   Container image for the host platform (no push)"
+	@echo "  clean    Remove $(BINDIR)/ and $(RELDIR)/"
+	@echo "  help     This list"

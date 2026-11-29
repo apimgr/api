@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -26,17 +29,23 @@ type classLimiter struct {
 	prefix string
 	limit  int
 	window time.Duration
+	secret []byte
 }
 
 // newClassLimiter creates a sliding-window limiter for one rate limit
 // class, keying its counters in store under a class-specific prefix so
 // read/write/health/global don't collide on a shared cache instance.
-func newClassLimiter(store cache.Store, class string, limit int, windowSeconds int) *classLimiter {
+func newClassLimiter(store cache.Store, class string, limit int, windowSeconds int, secret ...[]byte) *classLimiter {
+	var key []byte
+	if len(secret) > 0 {
+		key = append([]byte(nil), secret[0]...)
+	}
 	return &classLimiter{
 		store:  store,
 		prefix: class + ":",
 		limit:  limit,
 		window: time.Duration(windowSeconds) * time.Second,
+		secret: key,
 	}
 }
 
@@ -58,7 +67,9 @@ func (cl *classLimiter) allow(clientIP string) (bool, int, int, time.Time) {
 }
 
 func (cl *classLimiter) hit(identity string) (int, time.Time, error) {
-	return cl.store.SlidingWindow(context.Background(), cl.prefix+identity, time.Now(), cl.window)
+	mac := hmac.New(sha256.New, cl.secret)
+	_, _ = mac.Write([]byte(cl.prefix + identity))
+	return cl.store.SlidingWindow(context.Background(), cl.prefix+fmt.Sprintf("%x", mac.Sum(nil)), time.Now(), cl.window)
 }
 
 // RateLimiter enforces the per-class (read/write/health) sliding window
@@ -97,6 +108,7 @@ func NewRateLimiter(cfg *config.ServerConfig) *RateLimiter {
 		slog.Warn(warning)
 	}
 	var store cache.Store
+	secret := installationSecret()
 	switch strings.ToLower(cfg.Server.Cache.Type) {
 	case "redis", "valkey":
 		fallback := cache.New(config.CacheConfig{Type: "memory"})
@@ -117,13 +129,13 @@ func NewRateLimiter(cfg *config.ServerConfig) *RateLimiter {
 	}
 
 	limiter := &RateLimiter{
-		read:         newClassLimiter(store, "read", rateLimits.Read.Requests, rateLimits.Read.Window),
-		write:        newClassLimiter(store, "write", rateLimits.Write.Requests, rateLimits.Write.Window),
-		health:       newClassLimiter(store, "health", rateLimits.Health.Requests, rateLimits.Health.Window),
-		global:       newClassLimiter(store, "global", rateLimits.GlobalBurst, globalBurstWindowSeconds),
-		strict:       newClassLimiter(store, "strict", rateLimits.Strict.Requests, rateLimits.Strict.Window),
-		authFailures: newClassLimiter(store, "auth_failures", rateLimits.AuthFailures.Requests, rateLimits.AuthFailures.Window),
-		reports:      newReportsRateLimiter(store, reportLimits.RateLimitPerMinute, reportLimits.RateLimitPerIPBurst),
+		read:         newClassLimiter(store, "read", rateLimits.Read.Requests, rateLimits.Read.Window, secret),
+		write:        newClassLimiter(store, "write", rateLimits.Write.Requests, rateLimits.Write.Window, secret),
+		health:       newClassLimiter(store, "health", rateLimits.Health.Requests, rateLimits.Health.Window, secret),
+		global:       newClassLimiter(store, "global", rateLimits.GlobalBurst, globalBurstWindowSeconds, secret),
+		strict:       newClassLimiter(store, "strict", rateLimits.Strict.Requests, rateLimits.Strict.Window, secret),
+		authFailures: newClassLimiter(store, "auth_failures", rateLimits.AuthFailures.Requests, rateLimits.AuthFailures.Window, secret),
+		reports:      newReportsRateLimiter(store, reportLimits.RateLimitPerMinute, reportLimits.RateLimitPerIPBurst, secret),
 	}
 	activeRateLimitersMu.Lock()
 	activeRateLimiters = append(activeRateLimiters, limiter)
@@ -288,78 +300,58 @@ func RateLimitMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handl
 	}
 }
 
-type reportsBurstState struct {
-	tokens   float64
-	lastSeen time.Time
-	updated  time.Time
-}
-
 type reportsRateLimiter struct {
-	mu    sync.Mutex
-	store cache.Store
-	limit int
-	burst int
-	perIP map[string]reportsBurstState
+	store  cache.Store
+	limit  int
+	burst  int
+	secret []byte
 }
 
-func newReportsRateLimiter(store cache.Store, perMinute, burst int) *reportsRateLimiter {
+func newReportsRateLimiter(store cache.Store, perMinute, burst int, secret []byte) *reportsRateLimiter {
 	if perMinute <= 0 {
 		perMinute = 60
 	}
 	if burst <= 0 {
 		burst = 10
 	}
-	return &reportsRateLimiter{store: store, limit: perMinute, burst: burst, perIP: make(map[string]reportsBurstState)}
+	return &reportsRateLimiter{store: store, limit: perMinute, burst: burst, secret: append([]byte(nil), secret...)}
 }
 
 func (limiter *reportsRateLimiter) allow(ip string, now time.Time) (bool, time.Time) {
-	count, reset, err := limiter.store.SlidingWindow(context.Background(), "reports:"+ip, now, time.Minute)
-	if err != nil {
+	if len(limiter.secret) == 0 {
 		return false, now.Add(time.Minute)
 	}
-	if count > limiter.limit {
-		return false, reset
+	minuteKey := limiter.identityKey("reports_minute", ip)
+	burstKey := limiter.identityKey("reports_burst", ip)
+	minuteCount, minuteReset, minuteErr := limiter.store.SlidingWindow(context.Background(), minuteKey, now, time.Minute)
+	burstCount, burstReset, burstErr := limiter.store.SlidingWindow(context.Background(), burstKey, now, 10*time.Second)
+	if minuteErr != nil || burstErr != nil {
+		return false, now.Add(time.Minute)
 	}
-	limiter.mu.Lock()
-	defer limiter.mu.Unlock()
-	state, ok := limiter.perIP[ip]
-	if !ok {
-		if len(limiter.perIP) >= 20000 {
-			limiter.evictOldestLocked()
-		}
-		state = reportsBurstState{tokens: float64(limiter.burst), updated: now, lastSeen: now}
-	} else {
-		elapsed := now.Sub(state.updated).Seconds()
-		if elapsed > 0 {
-			state.tokens += elapsed * float64(limiter.limit) / 60
-			if state.tokens > float64(limiter.burst) {
-				state.tokens = float64(limiter.burst)
-			}
-			state.updated = now
-		}
-		state.lastSeen = now
+	if minuteCount > limiter.limit {
+		return false, minuteReset
 	}
-	if state.tokens < 1 {
-		limiter.perIP[ip] = state
-		wait := time.Duration((1 - state.tokens) * 60 / float64(limiter.limit) * float64(time.Second))
-		return false, now.Add(wait)
+	if burstCount > limiter.burst {
+		return false, burstReset
 	}
-	state.tokens--
-	limiter.perIP[ip] = state
-	return true, reset
+	return true, minuteReset
 }
 
-func (limiter *reportsRateLimiter) evictOldestLocked() {
-	oldestIP := ""
-	var oldest time.Time
-	for ip, state := range limiter.perIP {
-		if oldestIP == "" || state.lastSeen.Before(oldest) {
-			oldestIP, oldest = ip, state.lastSeen
-		}
+func (limiter *reportsRateLimiter) identityKey(class, ip string) string {
+	mac := hmac.New(sha256.New, limiter.secret)
+	_, _ = mac.Write([]byte(class + "\x00" + ip))
+	return "reports:" + class + ":" + fmt.Sprintf("%x", mac.Sum(nil))
+}
+
+func installationSecret() []byte {
+	if database.GetServerDB() == nil {
+		return nil
 	}
-	if oldestIP != "" {
-		delete(limiter.perIP, oldestIP)
+	secret, err := database.LoadSecret(context.Background(), database.SecretInstallationSecret)
+	if err != nil {
+		return nil
 	}
+	return secret.Value
 }
 
 func isReportEndpoint(path string) bool {
@@ -372,7 +364,7 @@ func writeReportRateLimitExceeded(w http.ResponseWriter, r *http.Request, reset 
 		retryAfter = 1
 	}
 	w.Header().Set("Retry-After", intToString(retryAfter))
-	writeLocalizedAPIError(w, r, http.StatusTooManyRequests, "RATE_LIMITED")
+	w.WriteHeader(http.StatusTooManyRequests)
 }
 
 func isStrictRateLimitRequest(r *http.Request) bool {

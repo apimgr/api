@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -36,6 +37,8 @@ type Task struct {
 	Title string
 	// Schedule is the raw schedule expression as configured.
 	Schedule string
+	// Timeout bounds one execution and drives the cross-process lock lease.
+	Timeout time.Duration
 	// Func is the task body.
 	Func func() error
 	// LastRun is the completion time of the most recent execution.
@@ -153,10 +156,16 @@ func (s *Scheduler) register(task *Task) {
 	if task.Title == "" {
 		task.Title = task.Name
 	}
+	if task.Timeout <= 0 {
+		task.Timeout = time.Hour
+	}
 
 	if override, ok := s.opts.overrideFor(task.Name); ok {
 		if override.Schedule != "" {
 			task.Schedule = override.Schedule
+		}
+		if override.Timeout > 0 {
+			task.Timeout = override.Timeout
 		}
 		if override.Enabled != nil {
 			// A non-skippable task can never be turned off by config; the
@@ -438,7 +447,20 @@ func (s *Scheduler) runTask(t *Task) {
 // auditing it, applying the retry-with-backoff policy and dispatching the
 // failure notification. It returns the task's own error so the CLI's
 // `scheduler run <id>` can exit non-zero.
-func (s *Scheduler) execute(t *Task) error {
+func (s *Scheduler) execute(t *Task, requestedHolder ...string) error {
+	lockHolder := fmt.Sprintf("node:%d", os.Getpid())
+	if len(requestedHolder) > 0 && requestedHolder[0] != "" {
+		lockHolder = requestedHolder[0]
+	}
+	lease := 2 * t.Timeout
+	if lease < 10*time.Minute {
+		lease = 10 * time.Minute
+	}
+	if acquired, err := database.AcquireSchedulerTaskLock(t.Name, lockHolder, time.Now().UTC(), lease); err != nil {
+		return fmt.Errorf("acquire scheduler task lock: %w", err)
+	} else if !acquired {
+		return fmt.Errorf("scheduler task %q is already locked", t.Name)
+	}
 	s.mu.Lock()
 	t.running = true
 	s.mu.Unlock()
@@ -497,7 +519,7 @@ func (s *Scheduler) execute(t *Task) error {
 	taskTitle := t.Title
 	s.mu.Unlock()
 
-	database.RecordSchedulerRun(t.Name, started, completed, status, runErr, nextRun)
+	database.RecordSchedulerRunWithLock(t.Name, started, completed, status, runErr, nextRun, lockHolder)
 	s.audit(t.Name, taskTitle, status, started, completed, nextRun, runErr)
 
 	if runErr != nil {

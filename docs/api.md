@@ -30,7 +30,7 @@ Use the method shown in the route table. Path and query values are supplied in t
 - `GET /api/swagger` serves the generated OpenAPI JSON; the versioned server route is `/api/{api_version}/server/swagger`.
 - `GET` and `POST /api/graphql` and `/api/{api_version}/server/graphql` serve read-only GraphQL queries; `/server/docs/graphql` is the browser interface.
 - `/server/docs/swagger` is the browser interface for OpenAPI.
-- `POST /api/{api_version}/server/reports/{name}` accepts sanitized browser Reporting API reports. Supported report names include CSP, NEL, deprecation, intervention, crash, and `default`.
+- `POST /api/{api_version}/server/reports/{name}` accepts `csp` (`application/csp-report`), `nel` and `default` (`application/reports+json`). Default-group payloads may contain CSP, deprecation, intervention, crash, or other report types. Valid and malformed JSON with a supported media type return an empty 204; unsupported media types return 415, unknown names 404, unsupported methods 405, and rate-limited requests 429 with an empty body.
 - Metrics routes are mounted only when `server.metrics.enabled` is true. `/server/metrics[/{service}]`, `/api/{api_version}/server/metrics[/{service}]`, and `/api/metrics[/{service}]` are aliases; `/metrics[/{service}]` is also mounted when `server.metrics.root.enabled` is true. Services are `prometheus`, `grafana`, and `loki`; each requires its configured Bearer token unless unauthenticated access is explicitly enabled.
 - Prometheus includes `api_owner_tokens_active{kind="primary"|"linked"}` gauges for active, non-revoked, unexpired owner tokens. The Grafana dashboard covers scheduler, system, and owner-token metric categories alongside HTTP, database, and cache metrics.
 

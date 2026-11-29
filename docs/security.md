@@ -4,7 +4,7 @@ This page describes the security controls and reporting routes currently availab
 
 ## Request handling
 
-The server applies configured security headers, request-size limits, rate limits, origin checks for browser form posts, and trusted-proxy rules. Browser Reporting API requests are accepted at `/api/{api_version}/server/reports/{name}`. Bodies are size-capped, parsed as JSON, and reduced to an allowlist before security logging; report bodies are not returned.
+The server applies configured security headers, request-size limits, rate limits, origin checks for browser form posts, and trusted-proxy rules. Browser reports are accepted at `/api/{api_version}/server/reports/{name}` for `csp` (`application/csp-report`), `nel` and `default` (`application/reports+json`). They are capped at 64 KiB. Valid reports are counted; malformed report bodies are discarded. Logs contain the route name, media type, report count, and client IP, never the raw body or its URLs. Supported media types return 204 for valid or malformed bodies; unsupported media types return 415, unknown names return 404, and unsupported methods return 405.
 
 Permanent IP blocks are configured with `server.security.blocked_ips` entries containing a valid `cidr` and optional `description`. Bare IPv4 and IPv6 addresses are normalized to `/32` and `/128`; an invalid entry is skipped with one warning naming its index and `cidr` field, and does not prevent startup. Allowlisted addresses take precedence over permanent and temporary blocks.
 
@@ -48,7 +48,7 @@ The `show` command never prints report body content. `export` writes only encryp
 
 ## Owner tokens
 
-The API has no user accounts or passwords. An owner is an anonymous identity identified by its primary `own_` token. The token page at `/server/preferences/tokens` lists masked values, supports restoring an identity by pasting its primary token, and can reveal or rotate tokens on explicit request. The browser stores the primary token in an `HttpOnly`, `Secure`, `SameSite=Strict` `api_owner_token_suexgbvs` cookie so the management forms work without JavaScript. Primary-token rotation preserves the owner's resources and linked tokens. Revoking the primary token deletes the owner, all linked tokens, and all resources belonging to that owner.
+The API has no user accounts or passwords. An owner is an anonymous identity identified by its primary `own_` token. The token page at `/server/preferences/tokens` lists masked values, supports restoring an identity by pasting its primary token, and can reveal or rotate tokens on explicit request. The browser stores the primary token in an `HttpOnly`, `SameSite=Strict` `api_owner_token_suexgbvs` cookie. The `Secure` attribute follows the request's transport rules and is omitted on I2P requests so browsers can use the site over I2P's HTTP-only transport. Primary-token rotation preserves the owner's resources and linked tokens. Revoking the primary token deletes the owner, all linked tokens, and all resources belonging to that owner.
 
 Linked tokens are independently revocable credentials for automation and MCP clients. They have a unique name per owner, a `read` or `read-write` scope, and an optional expiry (`never`, `7d`, `30d`, `90d`, `1y`, or a UTC date). `read` permits GET, HEAD, and OPTIONS; `read-write` also permits POST, PUT, PATCH, and DELETE on the owner's resources. A linked token cannot reveal, rotate, create, update, or revoke tokens; insufficient scope returns 403 with `WWW-Authenticate: Bearer error="insufficient_scope"`. API token management requires a primary Bearer token; API routes ignore cookies. The token value is stored as a SHA-256 lookup hash plus an AES-256-GCM encrypted copy so it can be explicitly revealed. Raw values are never included in list responses, logs, or backups in plaintext. See [API Reference](api.md#owner-and-linked-token-management) for the route table.
 
@@ -67,7 +67,7 @@ The server currently exposes these public discovery paths: `/.well-known/securit
 | Endpoint | Behavior |
 |----------|----------|
 | `/.well-known/llms.txt` and `/llms.txt` | Generate route-derived API discovery documents. |
-| `/api/{api_version}/server/reports/{name}` | Accepts sanitized browser Reporting API reports. |
+| `/api/{api_version}/server/reports/{name}` | Accepts CSP, NEL, and default-group browser reports with route-specific media types and per-IP rate limits. |
 | `/api/{api_version}/server/mcp`, `/api/mcp`, `/mcp` | Streamable HTTP MCP endpoint using existing Bearer tokens and API authorization. Token-management routes are excluded from MCP tools. |
 | `/server/healthz` and `/api/{api_version}/server/healthz` | Return health and maintenance recovery guidance. During maintenance, reads remain available and write requests receive HTTP 503 with `Retry-After` and maintenance-reason headers. |
 

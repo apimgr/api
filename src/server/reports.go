@@ -3,7 +3,9 @@ package server
 import (
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -14,132 +16,76 @@ import (
 // avoid the endpoint being used as an amplification/flooding vector.
 const maxReportBodyBytes = 64 * 1024
 
-// reportsAllowedContentTypes are the two delivery formats browsers use for
-// this family of endpoints, per AI.md PART 11: the legacy single-object
-// `application/csp-report` body, and the modern `application/reports+json`
-// batch-array body (also accepted as `application/json` for tooling/tests
-// that omit the exact media type).
-var reportsAllowedContentTypes = map[string]bool{
-	"application/csp-report":   true,
-	"application/reports+json": true,
-	"application/json":         true,
+var reportContentTypes = map[string]string{
+	"csp":     "application/csp-report",
+	"nel":     "application/reports+json",
+	"default": "application/reports+json",
 }
 
-// reportsHandler receives browser-emitted reports (CSP violations, NEL
-// network errors, deprecation/intervention/crash reports, and the generic
-// "default" group) POSTed to /api/{api_version}/server/reports/{name}, per AI.md
-// PART 11 "Reporting API (Modern + Legacy)": "All report endpoints share
-// the same public reports rules — same rate limits [applied globally by
-// RateLimitMiddleware's write class], same Output Sanitization Pipeline,
-// same Tier 2 visibility (no PII echoed back)." One handler serves every
-// report name (default, csp, nel, deprecation, intervention, crash, ...)
-// since they share the same scope and shape, rather than one-off handlers
-// per report type.
+func reportsMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	if _, ok := reportContentTypes[name]; !ok {
+		writeLocalizedAPIError(w, r, http.StatusNotFound, "NOT_FOUND")
+		return
+	}
+	writeLocalizedAPIError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
+}
+
+// reportsHandler accepts browser reports at the three configured Reporting
+// API destinations. Report types such as deprecation and crash are payload
+// values sent to the default destination, not route names.
 func reportsHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := chi.URLParam(r, "name")
-		if name == "" {
-			name = "default"
+		expectedType, knownRoute := reportContentTypes[name]
+		if !knownRoute {
+			writeLocalizedAPIError(w, r, http.StatusNotFound, "NOT_FOUND")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeLocalizedAPIError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
+			return
 		}
 
-		contentType := r.Header.Get("Content-Type")
-		baseType := contentType
-		for i, c := range contentType {
-			if c == ';' {
-				baseType = contentType[:i]
-				break
-			}
+		baseType, _, parseErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		baseType = strings.ToLower(baseType)
+		if parseErr != nil || baseType != expectedType {
+			writeLocalizedAPIError(w, r, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE")
+			return
 		}
 
 		r.Body = http.MaxBytesReader(w, r.Body, maxReportBodyBytes)
 		body, err := io.ReadAll(r.Body)
 
-		details := map[string]interface{}{
-			"report_type":  name,
-			"content_type": baseType,
-			"path":         r.URL.Path,
-		}
+		count := 0
 
 		switch {
-		case err != nil:
-			details["parse_error"] = "body_too_large_or_unreadable"
-		case !reportsAllowedContentTypes[baseType]:
-			details["parse_error"] = "unsupported_content_type"
-		case len(body) == 0:
-			details["parse_error"] = "empty_body"
-		default:
+		case err == nil && len(body) != 0:
 			var payload interface{}
-			if jsonErr := json.Unmarshal(body, &payload); jsonErr != nil {
-				details["parse_error"] = "invalid_json"
-			} else {
-				summarizeReportPayload(name, payload, details)
+			if json.Unmarshal(body, &payload) == nil {
+				switch value := payload.(type) {
+				case []interface{}:
+					count = len(value)
+				case map[string]interface{}:
+					count = 1
+				}
 			}
 		}
 
-		event := "security.report_received"
+		event := "security.browser_report"
 		if name == "csp" {
 			event = "security.csp_violation"
 		}
 
 		if logger := GetLogger(); logger != nil {
-			logger.LogSecurity(event, getClientIP(r), details)
+			logger.LogSecurity(event, getClientIP(r), map[string]interface{}{
+				"route": name, "media_type": baseType, "count": count,
+			})
 		}
 
 		// Per AI.md PART 11: reports are fire-and-forget from the
-		// browser's perspective, no body is ever echoed back (Tier 2
-		// visibility - no PII in the response), and a malformed report
-		// is logged, not rejected, so browsers never retry-storm this
-		// endpoint.
+		// browser's perspective. The raw report body and its URLs are
+		// neither logged nor echoed.
 		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-// summarizeReportPayload extracts a small, known-safe set of fields from a
-// parsed report body into details for the security log, rather than
-// dumping the raw payload verbatim — keeps log entries bounded and
-// consistent across the "default" (array-of-objects, reports+json) and
-// legacy "csp" (single {"csp-report": {...}}) shapes.
-func summarizeReportPayload(name string, payload interface{}, details map[string]interface{}) {
-	switch v := payload.(type) {
-	case []interface{}:
-		details["count"] = len(v)
-		if len(v) > 0 {
-			if first, ok := v[0].(map[string]interface{}); ok {
-				copyReportFields(first, details)
-			}
-		}
-	case map[string]interface{}:
-		details["count"] = 1
-		if name == "csp" {
-			if report, ok := v["csp-report"].(map[string]interface{}); ok {
-				copyReportFields(report, details)
-				return
-			}
-		}
-		copyReportFields(v, details)
-	}
-}
-
-// reportFieldAllowlist are the report-body fields safe to persist to
-// security.log — CSP violation fields plus the generic Reporting API
-// envelope fields (type/age/url), never arbitrary/unbounded report bodies.
-var reportFieldAllowlist = []string{
-	"type", "age", "url",
-	"blocked-uri", "violated-directive", "document-uri", "effective-directive",
-	"disposition", "status-code",
-}
-
-func copyReportFields(m map[string]interface{}, details map[string]interface{}) {
-	for _, key := range reportFieldAllowlist {
-		if val, ok := m[key]; ok {
-			details[key] = val
-		}
-	}
-	if body, ok := m["body"].(map[string]interface{}); ok {
-		for _, key := range reportFieldAllowlist {
-			if val, ok := body[key]; ok {
-				details[key] = val
-			}
-		}
 	}
 }

@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"time"
 
@@ -102,7 +103,7 @@ func (s *Scheduler) RunTaskByID(id string) error {
 		return fmt.Errorf("%w: %s", ErrUnknownTask, id)
 	}
 
-	return s.execute(task)
+	return s.execute(task, fmt.Sprintf("cli:%d", os.Getpid()))
 }
 
 // SetTaskEnabled toggles a task, backing `scheduler enable|disable <id>`.

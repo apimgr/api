@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -89,6 +90,33 @@ func TestRecordSchedulerRun(t *testing.T) {
 	assert.Equal(t, started, entries[0].StartedAt)
 	assert.Equal(t, completed, entries[0].FinishedAt)
 	assert.IsType(t, int64(0), entries[0].ID)
+}
+
+func TestAcquireSchedulerTaskLockAndRecoverStaleLease(t *testing.T) {
+	taskID := "task-lock-recovery"
+	execTestWrite(t, `DELETE FROM scheduler_tasks WHERE id = ?`, taskID)
+	execTestWrite(t, `DELETE FROM scheduler_history WHERE task_id = ?`, taskID)
+	require.NoError(t, UpsertSchedulerTask(taskID, "Lock Task", "@hourly", time.Now().Add(time.Hour), true))
+	started := time.Unix(1_800_000_000, 0).UTC()
+	acquired, err := AcquireSchedulerTaskLock(taskID, "node:100", started, 10*time.Minute)
+	require.NoError(t, err)
+	require.True(t, acquired)
+	acquired, err = AcquireSchedulerTaskLock(taskID, "cli:200", started.Add(time.Minute), 10*time.Minute)
+	require.NoError(t, err)
+	require.False(t, acquired)
+	acquired, err = AcquireSchedulerTaskLock(taskID, "cli:200", started.Add(11*time.Minute), 10*time.Minute)
+	require.NoError(t, err)
+	require.True(t, acquired)
+	state, err := GetSchedulerTask(taskID)
+	require.NoError(t, err)
+	require.Equal(t, "interrupted", state.LastStatus)
+	var count int
+	require.NoError(t, GetServerDB().QueryRow(`SELECT COUNT(*) FROM scheduler_history WHERE task_id = ? AND status = 'interrupted'`, taskID).Scan(&count))
+	require.Equal(t, 1, count)
+	RecordSchedulerRunWithLock(taskID, started.Add(11*time.Minute), started.Add(12*time.Minute), "success", nil, started.Add(time.Hour), "cli:200")
+	var holder sql.NullString
+	require.NoError(t, GetServerDB().QueryRow(`SELECT locked_by FROM scheduler_tasks WHERE id = ?`, taskID).Scan(&holder))
+	require.False(t, holder.Valid)
 }
 
 // RecordSchedulerRun against a task_id with no scheduler_tasks row must not

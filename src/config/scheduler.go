@@ -87,6 +87,8 @@ type SchedulerTaskConfig struct {
 	// RetryDelay replaces the global retry ladder with a fixed delay for this
 	// task, e.g. "1h" for blocklist_update and cve_update.
 	RetryDelay string `yaml:"retry_delay"`
+	// Timeout bounds one task execution and determines the stale-lock lease.
+	Timeout string `yaml:"timeout"`
 	// RestartOnFail lets a health-check task restart the component it
 	// watches; PART 18 defines it for tor_health.
 	RestartOnFail OptionalBool `yaml:"restart_on_fail"`
@@ -248,6 +250,12 @@ func (s SchedulerConfig) Normalized() SchedulerConfig {
 		tasks[id] = task
 	}
 	for id, task := range s.Tasks {
+		if task.Timeout != "" {
+			if d, err := time.ParseDuration(task.Timeout); err != nil || d <= 0 {
+				log.Printf("Config: server.scheduler.tasks.%s.timeout %q is not a positive duration, using 1h", id, task.Timeout)
+				task.Timeout = ""
+			}
+		}
 		if task.RetryDelay != "" {
 			if d, err := time.ParseDuration(task.RetryDelay); err != nil || d <= 0 {
 				log.Printf("Config: server.scheduler.tasks.%s.retry_delay %q is not a positive duration, ignoring", id, task.RetryDelay)

@@ -86,7 +86,7 @@ func TestSiteBannerLayoutRendersConsentAndAnnouncementBeforeHeader(t *testing.T)
 	html := output.String()
 	assert.Less(t, strings.Index(html, `class="skip-link"`), strings.Index(html, `class="cookie-banner"`))
 	assert.Less(t, strings.Index(html, `class="cookie-banner"`), strings.Index(html, `class="site-banner site-banner-warning"`))
-	assert.Less(t, strings.Index(html, `class="site-banner site-banner-warning"`), strings.Index(html, `<header class="header"`))
+	assert.Less(t, strings.Index(html, `class="site-banner site-banner-warning"`), strings.Index(html, `<header class="site-header"`))
 	assert.Contains(t, html, `action="/server/consent"`)
 	assert.Contains(t, html, `action="/announcements/dismiss"`)
 

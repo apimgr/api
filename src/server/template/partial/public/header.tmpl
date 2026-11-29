@@ -1,11 +1,11 @@
 {{define "header"}}
-{{/* Single-row header with the four zones PART 16 "Header Layout" prescribes,
-     in order: brand, centered links, preferences, theme toggle. The nav partial
-     contributes the middle zone in place rather than rendering a second row
+{{/* Single-row header with the brand, navigation, and actions zones PART 16
+     "Header Layout" prescribes. The nav partial contributes the navigation
+     zone in place rather than rendering a second row
      underneath, which is the layout bug that section exists to fix.
      role="banner" is explicit so assistive tech maps the landmark even when
      <header> is not a direct child of <body>. */}}
-<header class="header" role="banner">
+<header class="site-header" role="banner">
   <div class="container">
     {{/* LogoURL is empty unless server.branding.logo is configured, in which
          case the brand renders that image instead of the title text. */}}
@@ -17,17 +17,17 @@
 
     {{/* Actions stay in the header on mobile too - never inside the slide-in
          menu (PART 16 "Mobile Responsive Rules"). */}}
-    <div class="header-actions">
+    <div class="site-header-actions">
       {{if .OwnerTokenCookieExists}}
       <details class="header-preferences">
-        <summary class="header-link" aria-label="{{t .Lang "common.preferences"}}" title="{{t .Lang "common.preferences"}}"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></summary>
+        <summary class="site-header-link" aria-label="{{t .Lang "common.preferences"}}" title="{{t .Lang "common.preferences"}}"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></summary>
         <div class="header-preferences-menu">
           <a href="{{path .BaseURL .OwnerTokensPath}}">{{t .Lang "page_text.text.owner.tokens.a5dc2b2bfe"}}</a>
           <a href="{{path .BaseURL .PreferencesHubPath}}">{{t .Lang "common.preferences"}}</a>
         </div>
       </details>
       {{else}}
-      <a href="{{path .BaseURL .PreferencesHubPath}}" class="header-link" aria-label="{{t .Lang "common.preferences"}}" title="{{t .Lang "common.preferences"}}"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></a>
+      <a href="{{path .BaseURL .PreferencesHubPath}}" class="site-header-link" aria-label="{{t .Lang "common.preferences"}}" title="{{t .Lang "common.preferences"}}"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></a>
       {{end}}
 
       {{/* A real form submit, so switching themes works with JavaScript

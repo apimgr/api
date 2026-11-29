@@ -95,6 +95,10 @@ func GetSchedulerTask(taskID string) (*SchedulerTaskState, error) {
 // task's last_run/next_run/status/counters and appends a scheduler_history
 // row, matching AI.md PART 18's "Database-backed state" requirement.
 func RecordSchedulerRun(taskID string, startedAt, finishedAt time.Time, status string, runErr error, nextRun time.Time) {
+	RecordSchedulerRunWithLock(taskID, startedAt, finishedAt, status, runErr, nextRun, "")
+}
+
+func RecordSchedulerRunWithLock(taskID string, startedAt, finishedAt time.Time, status string, runErr error, nextRun time.Time, holder string) {
 	db := serverWriteDB()
 	if db == nil {
 		return
@@ -113,25 +117,79 @@ func RecordSchedulerRun(taskID string, startedAt, finishedAt time.Time, status s
 	ctx, cancel := context.WithTimeout(context.Background(), timeoutWrite)
 	defer cancel()
 
-	if _, err := execContext(ctx, db, `
-		UPDATE scheduler_tasks
-		SET last_run = ?, last_status = ?, last_error = ?, next_run = ?,
-			run_count = run_count + 1, fail_count = fail_count + ?
-		WHERE id = ?
-	`, startedAt.Unix(), status, errText, nextRun.Unix(), failIncrement, taskID); err != nil {
-		log.Printf("Database: failed to update scheduler task '%s': %v", taskID, err)
-	}
-
 	durationMS := finishedAt.Sub(startedAt).Milliseconds()
-	historyCtx, cancelHistory := context.WithTimeout(context.Background(), timeoutWrite)
-	defer cancelHistory()
-
-	if _, err := execContext(historyCtx, db, `
-		INSERT INTO scheduler_history (task_id, started_at, finished_at, status, error, duration_ms)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, taskID, startedAt.Unix(), finishedAt.Unix(), status, errText, durationMS); err != nil {
-		log.Printf("Database: failed to record scheduler history for '%s': %v", taskID, err)
+	if err := withWriteTransaction(ctx, db, func(tx *sql.Tx) error {
+		query := `UPDATE scheduler_tasks
+			SET last_run = ?, last_status = ?, last_error = ?, next_run = ?,
+				run_count = run_count + 1, fail_count = fail_count + ?,
+				locked_by = NULL, locked_at = NULL
+			WHERE id = ?`
+		args := []any{startedAt.Unix(), status, errText, nextRun.Unix(), failIncrement, taskID}
+		if holder != "" {
+			query += " AND locked_by = ?"
+			args = append(args, holder)
+		}
+		if _, err := execTxContext(ctx, tx, query, args...); err != nil {
+			return err
+		}
+		_, err := execTxContext(ctx, tx, `
+			INSERT INTO scheduler_history (task_id, started_at, finished_at, status, error, duration_ms)
+			VALUES (?, ?, ?, ?, ?, ?)
+		`, taskID, startedAt.Unix(), finishedAt.Unix(), status, errText, durationMS)
+		return err
+	}); err != nil {
+		log.Printf("Database: failed to record scheduler task '%s': %v", taskID, err)
 	}
+}
+
+// AcquireSchedulerTaskLock atomically acquires an unlocked task or takes over
+// an expired lease. A stale run is recorded as interrupted in the same write.
+func AcquireSchedulerTaskLock(taskID, holder string, now time.Time, lease time.Duration) (bool, error) {
+	db := serverWriteDB()
+	if db == nil {
+		return true, nil
+	}
+	if taskID == "" || holder == "" || lease <= 0 {
+		return false, fmt.Errorf("invalid scheduler lock request")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeoutWrite)
+	defer cancel()
+	acquired := false
+	err := withWriteTransaction(ctx, db, func(tx *sql.Tx) error {
+		var oldHolder sql.NullString
+		var oldAt sql.NullInt64
+		err := queryRowTxContext(ctx, tx, `SELECT locked_by, locked_at FROM scheduler_tasks WHERE id = ?`, taskID).Scan(&oldHolder, &oldAt)
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		cutoff := now.Add(-lease).Unix()
+		if oldHolder.Valid && oldAt.Valid && oldAt.Int64 >= cutoff {
+			return nil
+		}
+		if oldHolder.Valid {
+			started := time.Unix(oldAt.Int64, 0).UTC()
+			if !oldAt.Valid {
+				started = now.UTC()
+			}
+			if _, err := execTxContext(ctx, tx, `UPDATE scheduler_tasks SET last_run = ?, last_status = 'interrupted', last_error = 'stale scheduler lock recovered', run_count = run_count + 1, fail_count = fail_count + 1 WHERE id = ?`, started.Unix(), taskID); err != nil {
+				return err
+			}
+			if _, err := execTxContext(ctx, tx, `INSERT INTO scheduler_history (task_id, started_at, finished_at, status, error, duration_ms) VALUES (?, ?, ?, 'interrupted', 'stale scheduler lock recovered', ?)`, taskID, started.Unix(), now.Unix(), now.Sub(started).Milliseconds()); err != nil {
+				return err
+			}
+		}
+		result, err := execTxContext(ctx, tx, `UPDATE scheduler_tasks SET locked_by = ?, locked_at = ? WHERE id = ? AND (locked_by IS NULL OR locked_at IS NULL OR locked_at < ?)`, holder, now.Unix(), taskID, cutoff)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
+		acquired = err == nil && changed == 1
+		return err
+	})
+	return acquired, err
 }
 
 // SchedulerHistoryEntry is one persisted execution of a scheduled task,

@@ -772,7 +772,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	log.Println("Scheduler started with default tasks")
 
 	// Start config file watcher for hot reload
-	configWatcher := config.NewConfigWatcher(func(newCfg *config.ServerConfig) {
+	configWatcher := config.NewConfigWatcherWithAuditCallbacks(func(newCfg *config.ServerConfig) {
 		log.Printf("Configuration reloaded")
 		previousCfg := config.Get()
 		if databaseReady {
@@ -806,7 +806,18 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 				log.Printf("Tor: configuration reload failed: %v", err)
 			}
 		}
-	})
+	},
+		func(changedKeys []string) {
+			if err := database.WriteAuditEventWithSource(context.Background(), "config.file_changed", "system", "", "config_file", map[string]any{"changed_keys": changedKeys}); err != nil {
+				log.Printf("Could not record configuration reload audit event: %v", err)
+			}
+		},
+		func(_ error, rejectedKeys []string) {
+			if err := database.WriteAuditEventWithSource(context.Background(), "config.reload_rejected", "system", "", "config_file", map[string]any{"rejected_keys": rejectedKeys}); err != nil {
+				log.Printf("Could not record rejected configuration reload audit event: %v", err)
+			}
+		},
+	)
 	configWatcher.Start()
 	defer configWatcher.Stop()
 
@@ -1360,8 +1371,19 @@ func checkStatus() {
 		os.Exit(1)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		cprintln("⚠️ Service is degraded or unhealthy")
+		os.Exit(1)
+	}
 
 	if resp.StatusCode == http.StatusOK {
+		var health struct {
+			Status string `json:"status"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&health) != nil || health.Status != "healthy" {
+			cprintf("⚠️ Service is degraded or unhealthy (status: %s)\n", health.Status)
+			os.Exit(1)
+		}
 		cprintln("✅ Service is running")
 		cprintf("   Port: %s\n", cfg.Server.Port)
 		cprintf("   Config: %s\n", config.GetConfigPath())

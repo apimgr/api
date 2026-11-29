@@ -1,8 +1,11 @@
 package i18n
 
 import (
+	"net/http"
+	"os"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"golang.org/x/text/currency"
 	"golang.org/x/text/language"
@@ -56,14 +59,37 @@ func FormatDate(lang string, t time.Time) string {
 	return localizeDigits(lang, t.Format(Translate(lang, "format.date")))
 }
 
-// FormatTime renders t's time-of-day portion using lang's conventional
-// clock layout (12-hour for English, 24-hour for every other supported
-// language).
-func FormatTime(lang string, t time.Time) string {
+// FormatTime renders a request-aware time. Tor requests use UTC so the
+// server's timezone does not disclose the operator's rough location.
+func FormatTime(r *http.Request, t time.Time, lang string) string {
+	zone := os.Getenv("TZ")
+	if zone == "" {
+		zone = "America/New_York"
+	}
+	if r != nil && isTorHost(r) {
+		zone = "UTC"
+	}
+	return FormatTimeInZone(t, lang, zone)
+}
+
+func FormatTimeInZone(t time.Time, lang, zone string) string {
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		location, _ = time.LoadLocation("America/New_York")
+	}
+	t = t.In(location)
 	value := t.Format(Translate(lang, "format.time"))
 	value = strings.ReplaceAll(value, "AM", Translate(lang, "format.am"))
 	value = strings.ReplaceAll(value, "PM", Translate(lang, "format.pm"))
 	return localizeDigits(lang, value)
+}
+
+func isTorHost(r *http.Request) bool {
+	host := strings.ToLower(r.Host)
+	if r.URL != nil && r.URL.Host != "" {
+		host = strings.ToLower(r.URL.Host)
+	}
+	return strings.HasSuffix(strings.Split(host, ":")[0], ".onion")
 }
 
 // FormatDateTime renders a date and time using the locale's complete

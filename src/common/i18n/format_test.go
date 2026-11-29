@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -50,14 +51,18 @@ func TestFormatDateUsesLanguageLayout(t *testing.T) {
 
 func TestFormatTimeTwelveVsTwentyFourHour(t *testing.T) {
 	ref := time.Date(2026, time.March, 4, 15, 4, 0, 0, time.UTC)
-	if got := FormatTime("en", ref); got != "3:04 PM" {
+	if got := FormatTimeInZone(ref, "en", "UTC"); got != "3:04 PM" {
 		t.Errorf("FormatTime(\"en\", ref) = %q, want \"3:04 PM\"", got)
 	}
-	if got := FormatTime("de", ref); got != "15:04" {
+	if got := FormatTimeInZone(ref, "de", "UTC"); got != "15:04" {
 		t.Errorf("FormatTime(\"de\", ref) = %q, want \"15:04\"", got)
 	}
-	if got := FormatTime("it", ref); got != "15:04" {
+	if got := FormatTimeInZone(ref, "it", "UTC"); got != "15:04" {
 		t.Errorf("FormatTime(\"it\", ref) = %q, want \"15:04\"", got)
+	}
+	request := httptest.NewRequest("GET", "http://service.onion/", nil)
+	if got := FormatTime(request, ref, "en"); got != "3:04 PM" {
+		t.Errorf("FormatTime(Tor request, ref, en) = %q, want UTC time", got)
 	}
 }
 

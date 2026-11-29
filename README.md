@@ -105,15 +105,14 @@ Interactive API references are available at `/server/docs/swagger` and `/server/
 Build and test inside the project’s Docker-based Go toolchain:
 
 ```bash
-make dev
-make local
 make build
 make test
+make release
 ```
 
-`make dev` builds into a temporary directory; `make local` creates production-style local binaries; `make build` produces server and client binaries for Linux, macOS, Windows, and FreeBSD on AMD64 and ARM64. All Go builds and tests run in the project Docker toolchain. `make release` publishes a manually prepared stable `X.Y.Z` release; `make beta` tags a clean `main` commit for CI to publish; devel releases come from CI. See the [development guide](https://apimgr-api.readthedocs.io/en/latest/development/) before changing code or documentation.
+`make build` produces debug server and client binaries for Linux, macOS, Windows, and FreeBSD on AMD64 and ARM64. `make test` runs the toolchain checks, unit tests, and basic binary checks. `make release` creates optimized local release artifacts, checksums, and a source archive; it does not tag or publish. CI/CD handles releases. `make docker` builds and checks the local host-platform image without pushing it. See the [development guide](https://apimgr-api.readthedocs.io/en/latest/development/) before changing code or documentation.
 
-`make test` runs the Go test suite. Run `tests/run_tests.sh` for Docker-based binary, HTTP, owner-token, Tor, and I2P integration checks. `tests/incus.sh` and `tests/e2e.sh` are separate, explicit test tiers. The production image runtime-command and Tor health contract is checked after `make docker` and in CI.
+`make test` runs `tests/run_tests.sh` for the basic binary checks as well as the toolchain gate. `tests/incus.sh`, `tests/e2e.sh`, and other extended integration checks are separate, explicit test tiers. The production image runtime-command and Tor health contract is checked after `make docker` and in CI.
 
 To scan Go dependencies for incompatible licenses and refresh the attribution files, run the repository script in the Go toolchain container:
 

@@ -37,6 +37,8 @@ type TaskOverride struct {
 	// RetryDelay replaces the global backoff ladder with a fixed delay for
 	// this task alone. Zero keeps the ladder.
 	RetryDelay time.Duration
+	// Timeout bounds one task execution and defaults to one hour.
+	Timeout time.Duration
 	// RestartOnFail lets a health-check task restart the component it
 	// watches; PART 18 defines it for tor_health.
 	RestartOnFail *bool
@@ -192,6 +194,11 @@ func SchedulerOptionsFromConfig(cfg config.SchedulerConfig) SchedulerOptions {
 		}
 		if delay, ok := normalized.TaskRetryDelay(id); ok {
 			override.RetryDelay = delay
+		}
+		if task.Timeout != "" {
+			if timeout, err := time.ParseDuration(task.Timeout); err == nil && timeout > 0 {
+				override.Timeout = timeout
+			}
 		}
 		overrides[id] = override
 	}
