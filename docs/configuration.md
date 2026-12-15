@@ -18,7 +18,7 @@ Use `yaml.d/` for optional area files. Project help and report-form settings bel
 | `server.limits` | HTTP request body and connection timeouts |
 | `server.compression` | Gzip response compression, level, and MIME types |
 | `server.database`, `server.cache` | Database and optional cache connections |
-| `server.debug` | Explicitly enabled diagnostics, profiling, and verbose request/query/cache logging |
+| `debug` | Explicitly enabled diagnostics, profiling, and verbose request/query/cache logging |
 | `server.ssl` | TLS and certificate automation |
 | `server.trusted_proxies` | Peers allowed to supply trusted reverse-proxy headers, with automatic or pinned client-IP header selection |
 | `server.rate_limit`, `server.healthz` | Request limits and health aliases |
@@ -454,14 +454,14 @@ The first-run configuration is generated with the effective built-in defaults fo
 | `server.database.pool.max_open` | `int` |
 | `server.database.token` | `string` |
 | `server.database.url` | `string` |
-| `server.debug.block_profile_rate` | `int` |
-| `server.debug.log_bodies` | `bool` |
-| `server.debug.log_cache` | `bool` |
-| `server.debug.log_queries` | `bool` |
-| `server.debug.max_body_log_size` | `string` |
-| `server.debug.mutex_profile_fraction` | `int` |
-| `server.debug.pprof` | `bool` |
-| `server.debug.runtime_endpoints` | `bool` |
+| `debug.block_profile_rate` | `int` |
+| `debug.log_bodies` | `bool` |
+| `debug.log_cache` | `bool` |
+| `debug.log_queries` | `bool` |
+| `debug.max_body_log_size` | `string` |
+| `debug.mutex_profile_fraction` | `int` |
+| `debug.pprof` | `bool` |
+| `debug.runtime_endpoints` | `bool` |
 | `server.fqdn` | `string` |
 | `server.geoip.allow_countries[*]` | `[]string` |
 | `server.geoip.deny_countries[*]` | `[]string` |

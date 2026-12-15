@@ -22,6 +22,7 @@
 - AI.md defines HOW; IDEA.md defines product intent. Neither existing code nor stale audit/TODO reports override them.
 - Implement the required server and companion CLI; api has no user accounts, and owners are credential-only identities.
 - Keep core server-rendered functions usable without JavaScript; the UI must be mobile-first, accessible, and translated.
+- Follow Parts 0–6 in order for session rules, licensing, project structure, OS paths, configuration, and application modes.
 - Ask only when a required behavior is genuinely absent or materially ambiguous after checking the spec and repository.
 
 For complete details, see AI.md PART 0, 1
