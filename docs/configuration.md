@@ -6,7 +6,9 @@ The server reads `server.yml`, optional drop-in files from `server.d/`, and prot
 
 Configuration is merged in this order: built-in defaults, `server.yml`, `server.d/` files in byte-wise filename order, and `secrets.yml`. Command-line flags and runtime environment overrides have higher priority. Maps merge recursively; later scalar values and lists replace earlier values. Invalid values fall back to their documented defaults with a warning rather than preventing startup. Configuration and secret files are private files; do not commit them or include their contents in logs or support messages.
 
-Use `server.d/` for optional area files. Project help and report-form settings belong in `server.d/pages.yml`; only regular `.yml` and `.yaml` files are loaded. Secrets belong in `secrets.yml`, not in README examples or source control.
+Use `server.d/` for optional override files. Project help and report-form settings belong in `server.d/pages.yml`; only regular `.yml` and `.yaml` files are loaded. Secrets belong in `secrets.yml`, not in README examples or source control. The former `yaml.d/` directory is renamed to `server.d/` at startup when possible; if both exist, only `server.d/` is used and the server warns once. If a read-only config directory prevents the rename, the server reads `yaml.d/` as the drop-in directory and warns once. A legacy `server.yaml` is renamed to `server.yml` at startup when possible.
+
+The server never splits or reshuffles ordinary settings between files. When it changes a setting, it updates the file that supplies the effective value; built-in defaults go to `server.yml`, while credentials go to `secrets.yml`. The update preserves other keys, their order and comments, and replaces the file atomically with mode `0600`. The server never creates files in `server.d/`.
 
 ## Configuration areas
 
