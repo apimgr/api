@@ -4,5 +4,5 @@
 
 ## Configuration and session-rule alignment
 
-- [ ] Finish AI.md PART 5 legacy configuration migration: audit every `Legacy Keys` row against implementation and add missing mappings/conflict handling. In particular, import legacy `app_secrets` into the database only when rows are absent, migrate encrypted legacy DNS credentials without writing plaintext, preserve failed/conflicting inputs and `.bak` copies, and report degraded health as specified. Add coverage for any remaining rows.
+- [ ] Finish AI.md PART 5 legacy DNS migration: audit every `Legacy Keys` row against implementation and add the provider-alias conflict rule, encrypted credential JSON migration, provider validation, collision handling, and degraded health reporting. Preserve failed/conflicting inputs and byte-for-byte `.bak` copies, and add coverage for the remaining rows.
 - [ ] Add the required homepage contract to `IDEA.md` after its product content is approved, then render each declared homepage section and component. The current homepage uses the specified empty-content fallback because `IDEA.md` has no `### Homepage` section.

@@ -470,6 +470,17 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	// apply their automatic rotation schedule (AI.md PART 11 "Cryptographic
 	// Keys"). A failure here is fatal: cookie signing and CSRF both depend on
 	// this material.
+	if databaseReady && !cacheReadOnlyOffline {
+		if err := config.ImportLegacyAppSecrets(paths.ConfigDir(), func(name, value string) error {
+			return database.ImportLegacyAppSecret(context.Background(), name, value)
+		}); err != nil {
+			log.Printf("Failed to import legacy project secrets; entering maintenance recovery: %v", err)
+			startupMaintenanceReason = "database_write"
+			startupMaintenanceMessage = "The database rejected a required startup write. Check database availability and write permissions."
+			databaseReady = false
+			cacheReadOnlyOffline = true
+		}
+	}
 	if databaseReady {
 		if err := database.EnsureAppSecrets(context.Background()); err != nil {
 			log.Printf("Failed to initialize project secrets; entering maintenance recovery: %v", err)

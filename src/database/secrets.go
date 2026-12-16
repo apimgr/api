@@ -253,6 +253,26 @@ func SetAppSecretValue(ctx context.Context, name, value string) error {
 	return nil
 }
 
+// ImportLegacyAppSecret inserts a legacy configuration value only when its
+// app_secrets row is absent, preserving an already initialized database.
+func ImportLegacyAppSecret(ctx context.Context, name, value string) error {
+	switch name {
+	case SecretInstallationSecret, SecretInstallationSecret + "_previous", SecretInstallationSecret + "_previous_until",
+		SecretEncryptionKeyPrevious, SecretEncryptionKeyPreviousUntil:
+	default:
+		return fmt.Errorf("legacy app secret name is not importable: %s", name)
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, secretQueryTimeout)
+	defer cancel()
+	_, err := execContext(queryCtx, serverDB,
+		`INSERT INTO app_secrets (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING`,
+		name, value, time.Now().UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return fmt.Errorf("import legacy app secret %s: %w", name, err)
+	}
+	return nil
+}
+
 // GetAppSecretValue returns a server-written app_secrets value without
 // interpreting it as encoded key material.
 func GetAppSecretValue(ctx context.Context, name string) (string, error) {

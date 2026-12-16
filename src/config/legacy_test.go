@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -261,4 +262,69 @@ func TestMigrateLegacyTopLevelSectionsInMixedLayout(t *testing.T) {
 func getConfigPathValue(values map[string]interface{}, path string) interface{} {
 	value, _ := getConfigPath(values, path)
 	return value
+}
+
+func TestImportLegacyAppSecretsBacksUpBeforeRemovingValues(t *testing.T) {
+	configDir := t.TempDir()
+	path := filepath.Join(configDir, "server.yml")
+	original := []byte("server:\n  security:\n    installation_secret: encoded-current\n    installation_secret_previous: encoded-old\n    installation_secret_previous_expires: 2026-12-31T00:00:00Z\n    encryption_key_previous: encoded-encryption-old\n    encryption_key_previous_expires: 2026-12-31T00:00:00Z\n")
+	require.NoError(t, os.WriteFile(path, original, 0600))
+	imported := map[string]string{}
+
+	err := ImportLegacyAppSecrets(configDir, func(name, value string) error {
+		if _, exists := imported[name]; !exists {
+			imported[name] = value
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"installation_secret":                "encoded-current",
+		"installation_secret_previous":       "encoded-old",
+		"installation_secret_previous_until": "2026-12-31T00:00:00Z",
+		"encryption_key_previous":            "encoded-encryption-old",
+		"encryption_key_previous_until":      "2026-12-31T00:00:00Z",
+	}, imported)
+	backup, err := os.ReadFile(path + ".bak")
+	require.NoError(t, err)
+	assert.Equal(t, original, backup)
+	active, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(active), "installation_secret")
+	assert.NotContains(t, string(active), "encryption_key_previous")
+}
+
+func TestImportLegacyAppSecretsKeepsFileWhenImportFails(t *testing.T) {
+	configDir := t.TempDir()
+	path := filepath.Join(configDir, "server.yml")
+	original := []byte("security:\n  installation_secret: encoded-current\n")
+	require.NoError(t, os.WriteFile(path, original, 0600))
+
+	err := ImportLegacyAppSecrets(configDir, func(string, string) error {
+		return errors.New("database unavailable")
+	})
+	require.Error(t, err)
+	active, readErr := os.ReadFile(path)
+	require.NoError(t, readErr)
+	assert.Equal(t, original, active)
+	assert.NoFileExists(t, path+".bak")
+}
+
+func TestImportLegacyAppSecretsUsesHighestPrecedenceFile(t *testing.T) {
+	configDir := t.TempDir()
+	dropDir := configDropInDir(configDir)
+	require.NoError(t, os.MkdirAll(dropDir, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.yml"), []byte("security:\n  installation_secret: base\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dropDir, "a.yml"), []byte("security:\n  installation_secret: first-drop-in\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dropDir, "z.yml"), []byte("security:\n  installation_secret: last-drop-in\n"), 0600))
+	imported := map[string]string{}
+
+	err := ImportLegacyAppSecrets(configDir, func(name, value string) error {
+		if _, exists := imported[name]; !exists {
+			imported[name] = value
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "last-drop-in", imported["installation_secret"])
 }

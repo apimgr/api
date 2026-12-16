@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"html"
 	"log"
 	"os"
@@ -55,6 +57,103 @@ func migrateLegacyConfigLayout(configDir string) {
 	for _, path := range paths {
 		migrateLegacyConfigFile(path)
 	}
+}
+
+// ImportLegacyAppSecrets imports legacy database secrets before removing them
+// from their configuration files. The callback must preserve existing rows.
+func ImportLegacyAppSecrets(configDir string, importSecret func(name, value string) error) error {
+	if importSecret == nil {
+		return errors.New("legacy app secret importer is required")
+	}
+	files := []string{filepath.Join(configDir, "server.yml")}
+	dropDir := configDropInDir(configDir)
+	if entries, err := os.ReadDir(dropDir); err == nil {
+		for _, entry := range entries {
+			name := entry.Name()
+			ext := strings.ToLower(filepath.Ext(name))
+			if entry.IsDir() || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".bak") || strings.HasSuffix(name, "~") || strings.HasSuffix(name, ".orig") || (ext != ".yml" && ext != ".yaml") {
+				continue
+			}
+			files = append(files, filepath.Join(dropDir, name))
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("list legacy config drop-ins: %w", err)
+	}
+	for index := len(files) - 1; index >= 0; index-- {
+		if err := importLegacyAppSecretsFromFile(files[index], importSecret); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func importLegacyAppSecretsFromFile(path string, importSecret func(name, value string) error) error {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) || err == nil && !info.Mode().IsRegular() {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect legacy config file %s: %w", filepath.Base(path), err)
+	}
+	original, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read legacy config file %s: %w", filepath.Base(path), err)
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(original, &document); err != nil || len(document.Content) == 0 {
+		return nil
+	}
+	root := document.Content[0]
+	security := mappingValue(root, "security")
+	if security == nil {
+		security = mappingValue(mappingValue(root, "server"), "security")
+	}
+	if security == nil || security.Kind != yaml.MappingNode {
+		return nil
+	}
+	keys := []struct{ legacy, canonical string }{
+		{"installation_secret", "installation_secret"},
+		{"installation_secret_previous", "installation_secret_previous"},
+		{"installation_secret_previous_expires", "installation_secret_previous_until"},
+		{"encryption_key_previous", "encryption_key_previous"},
+		{"encryption_key_previous_expires", "encryption_key_previous_until"},
+	}
+	changed := false
+	for _, key := range keys {
+		value := mappingValue(security, key.legacy)
+		if value == nil {
+			continue
+		}
+		if value.Kind != yaml.ScalarNode || value.Tag != "!!str" && value.Tag != "!!timestamp" {
+			return fmt.Errorf("legacy app secret %s in %s is not a string", key.legacy, filepath.Base(path))
+		}
+		if err := importSecret(key.canonical, value.Value); err != nil {
+			return fmt.Errorf("import legacy app secret %s from %s: %w", key.canonical, filepath.Base(path), err)
+		}
+		removeYAMLMappingValue(security, key.legacy)
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if len(security.Content) == 0 {
+		if mappingValue(root, "security") == security {
+			removeYAMLMappingValue(root, "security")
+		} else if server := mappingValue(root, "server"); server != nil {
+			removeYAMLMappingValue(server, "security")
+		}
+	}
+	data, err := yaml.Marshal(&document)
+	if err != nil {
+		return fmt.Errorf("encode migrated app secrets in %s: %w", filepath.Base(path), err)
+	}
+	if err := writeConfigAtomically(path+".bak", original, 0600); err != nil {
+		return fmt.Errorf("back up legacy app secrets in %s: %w", filepath.Base(path), err)
+	}
+	if err := writeConfigAtomically(path, data, 0600); err != nil {
+		return fmt.Errorf("remove imported app secrets from %s: %w", filepath.Base(path), err)
+	}
+	return nil
 }
 
 func migrateLegacyConfigFile(path string) {

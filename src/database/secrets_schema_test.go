@@ -59,6 +59,29 @@ func TestMigrateAppSecretsToCanonicalRowsPreservesRotationData(t *testing.T) {
 	require.Equal(t, rotated.Format(time.RFC3339Nano), values["cookie_signing_key_at"])
 }
 
+func TestImportLegacyAppSecretInsertsOnlyMissingRows(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "legacy-import.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	_, err = db.Exec(`CREATE TABLE app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO app_secrets (name, value, updated_at) VALUES (?, ?, ?)`, SecretInstallationSecret, "already-present", time.Now().UTC().Format(time.RFC3339Nano))
+	require.NoError(t, err)
+	previousDB, previousStore, previousDriver, previousCache := serverDB, serverStore, serverDriver, serverCache
+	serverDB, serverStore, serverDriver, serverCache = db, nil, "sqlite", nil
+	t.Cleanup(func() {
+		serverDB, serverStore, serverDriver, serverCache = previousDB, previousStore, previousDriver, previousCache
+	})
+
+	require.NoError(t, ImportLegacyAppSecret(context.Background(), SecretInstallationSecret, "replacement"))
+	require.NoError(t, ImportLegacyAppSecret(context.Background(), SecretInstallationSecret+"_previous_until", "2026-12-31T00:00:00Z"))
+	var current, previousUntil string
+	require.NoError(t, db.QueryRow(`SELECT value FROM app_secrets WHERE name = ?`, SecretInstallationSecret).Scan(&current))
+	require.NoError(t, db.QueryRow(`SELECT value FROM app_secrets WHERE name = ?`, SecretInstallationSecret+"_previous_until").Scan(&previousUntil))
+	require.Equal(t, "already-present", current)
+	require.Equal(t, "2026-12-31T00:00:00Z", previousUntil)
+}
+
 func TestAppSecretsBackupRoundTripPreservesCanonicalRotationRows(t *testing.T) {
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "app-secrets.db"))
 	require.NoError(t, err)
