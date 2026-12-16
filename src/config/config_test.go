@@ -233,8 +233,6 @@ func TestServerLimitsNormalization(t *testing.T) {
 	assert.Equal(t, DefaultServerLimitsConfig(), got)
 	assert.Len(t, warnings, 4)
 	assert.Equal(t, int64(10<<20), got.MaxBodySizeBytes())
-	assert.Equal(t, "security.yml", areaFileForServerKey("limits"))
-	assert.Equal(t, "web.yml", areaFileForServerKey("compression"))
 }
 
 func TestPrivacyDefaultsMatchProjectDataHandling(t *testing.T) {
@@ -325,7 +323,7 @@ func TestLoadCreatesDefaultWhenMissing(t *testing.T) {
 
 	data, err := os.ReadFile(configFile)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), "# This node only: listen, identity, database, cache, ssl.")
+	assert.Contains(t, string(data), "# Base configuration. Files in server.d/ override it")
 	assert.FileExists(t, filepath.Join(configDir, "secrets.yml"))
 }
 
@@ -576,6 +574,31 @@ func TestConfigWatcherAuditsChangedKeysAndRejectsInvalidReload(t *testing.T) {
 	assert.Equal(t, "Accepted Change", Get().Server.Branding.Title)
 }
 
+func TestSaveUpdatesTheDropInThatSuppliesASetting(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	resetGlobalConfig(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "server.d"), 0700))
+	base := "branding:\n  title: Base title\n"
+	dropIn := "branding:\n  # Preserve this operator comment.\n  title: Drop-in title\ndb:\n  pool:\n    max_open: 5\n"
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.yml"), []byte(base), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.d", "branding.yml"), []byte(dropIn), 0600))
+
+	cfg, err := Load(nil)
+	require.NoError(t, err)
+	cfg.Server.Branding.Title = "Updated title"
+	cfg.Server.Database.Pool.MaxOpen = 7
+	require.NoError(t, Save(cfg))
+
+	updatedBase, err := os.ReadFile(filepath.Join(configDir, "server.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(updatedBase), "title: Base title")
+	updatedDropIn, err := os.ReadFile(filepath.Join(configDir, "server.d", "branding.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(updatedDropIn), "Updated title")
+	assert.Contains(t, string(updatedDropIn), "max_open: 7")
+	assert.Contains(t, string(updatedDropIn), "# Preserve this operator comment.")
+}
+
 // TestConfigWatcherStartStop verifies Start/Stop don't panic and Stop
 // actually terminates the watch goroutine (a second Stop on an already
 // closed channel would panic, so we don't call it twice here - that
@@ -596,7 +619,7 @@ func TestConfigWatcherStartStop(t *testing.T) {
 func TestLoadReadsTermsFromBrandingDropIn(t *testing.T) {
 	configDir, _ := initTestPaths(t)
 	resetGlobalConfig(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "yaml.d"), 0700))
+	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "server.d"), 0700))
 	require.NoError(t, Save(defaultConfig()))
 	branding := `server:
   branding:
@@ -607,7 +630,7 @@ func TestLoadReadsTermsFromBrandingDropIn(t *testing.T) {
           default: "Using {app_name} is governed by Example terms."
           fr: "Les conditions Example s'appliquent."
 `
-	require.NoError(t, os.WriteFile(filepath.Join(configDir, "yaml.d", "branding.yml"), []byte(branding), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.d", "branding.yml"), []byte(branding), 0600))
 
 	loaded, err := Load(nil)
 	require.NoError(t, err)

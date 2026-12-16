@@ -34,7 +34,7 @@ func Sources(configDir, dataDir string, includeSSL, includeData bool) []string {
 	}
 	for _, path := range []string{
 		filepath.Join(configDir, "server.yml"),
-		filepath.Join(configDir, "yaml.d"),
+		filepath.Join(configDir, "server.d"),
 		filepath.Join(configDir, "secrets.yml"),
 		filepath.Join(configDir, "assets"),
 		filepath.Join(configDir, "template"),
@@ -183,7 +183,7 @@ func RestoreRoots(configDir, dataDir string, includeSSL, includeData bool) []str
 	dbDir := paths.GetDatabaseDir(dataDir)
 	roots := []string{
 		filepath.Join(configDir, "server.yml"),
-		filepath.Join(configDir, "yaml.d"),
+		filepath.Join(configDir, "server.d"),
 		filepath.Join(configDir, "secrets.yml"),
 		filepath.Join(configDir, "assets"),
 		filepath.Join(configDir, "template"),

@@ -2931,7 +2931,7 @@
     "message": "No se pudo cargar esta página y no hay una copia en caché disponible. Comprueba tu conexión e inténtalo de nuevo."
   },
   "homepage": {
-    "title": "Te damos la bienvenida a {project_name}",
+    "title": "Explora las herramientas de {project_name}",
     "description": "Explora la API y sus herramientas."
   },
   "page_sections": {

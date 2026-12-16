@@ -47,14 +47,15 @@ func findConfigValueLocation(path string) configValueLocation {
 	}
 	configDir := paths.ConfigDir()
 	files := []string{filepath.Join(configDir, "server.yml")}
-	dropins, err := os.ReadDir(filepath.Join(configDir, "yaml.d"))
+	dropDir := configDropInDir(configDir)
+	dropins, err := os.ReadDir(dropDir)
 	if err == nil {
 		for _, entry := range dropins {
 			ext := strings.ToLower(filepath.Ext(entry.Name()))
 			if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || (ext != ".yml" && ext != ".yaml") || strings.HasSuffix(entry.Name(), ".bak") || strings.HasSuffix(entry.Name(), "~") || strings.HasSuffix(entry.Name(), ".orig") {
 				continue
 			}
-			files = append(files, filepath.Join(configDir, "yaml.d", entry.Name()))
+			files = append(files, filepath.Join(dropDir, entry.Name()))
 		}
 	}
 	files = append(files, filepath.Join(configDir, "secrets.yml"))

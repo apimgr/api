@@ -2927,7 +2927,7 @@
     "message": "Cette page n’a pas pu être chargée et aucune copie en cache n’est disponible. Vérifiez votre connexion puis réessayez."
   },
   "homepage": {
-    "title": "Bienvenue sur {project_name}",
+    "title": "Explorer les outils de {project_name}",
     "description": "Découvrez l’API et ses outils."
   },
   "page_sections": {

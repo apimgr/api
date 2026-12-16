@@ -2920,7 +2920,7 @@
     "message": "このページを読み込めず、利用できるキャッシュもありません。接続を確認して、もう一度お試しください。"
   },
   "homepage": {
-    "title": "{project_name}へようこそ",
+    "title": "{project_name}のツールを使う",
     "description": "APIと各種ツールをご利用ください。"
   },
   "page_sections": {

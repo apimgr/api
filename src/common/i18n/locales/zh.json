@@ -2920,7 +2920,7 @@
     "message": "无法加载此页面，也没有可用的缓存副本。请检查网络连接后重试。"
   },
   "homepage": {
-    "title": "欢迎使用 {project_name}",
+    "title": "探索 {project_name} 工具",
     "description": "探索 API 及其工具。"
   },
   "page_sections": {

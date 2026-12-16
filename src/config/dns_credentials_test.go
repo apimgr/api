@@ -52,7 +52,7 @@ func TestProtectDNSCredentialsEncryptsSecretsAndReturnsPlaintext(t *testing.T) {
 	assert.Contains(t, string(secretBytes), "enc:v1:")
 	var secrets map[string]interface{}
 	require.NoError(t, yaml.Unmarshal(secretBytes, &secrets))
-	stored, ok := getConfigPath(secrets, "server.ssl.letsencrypt.dns_credentials.CF_DNS_API_TOKEN")
+	stored, ok := getConfigPath(secrets, "ssl.letsencrypt.dns_credentials.CF_DNS_API_TOKEN")
 	require.True(t, ok)
 	assert.True(t, strings.HasPrefix(stored.(string), "enc:v1:"))
 	plain, ok := getConfigPath(merged, "server.ssl.letsencrypt.dns_credentials.CF_DNS_API_TOKEN")
@@ -85,7 +85,7 @@ func TestRotateEncryptionKeyReencryptsDNSCredentials(t *testing.T) {
 
 	secrets, ok := readConfigFile(configDir+"/secrets.yml", false, false)
 	require.True(t, ok)
-	storedValue, ok := getConfigPath(secrets, "server.ssl.letsencrypt.dns_credentials.CF_DNS_API_TOKEN")
+	storedValue, ok := getConfigPath(secrets, "ssl.letsencrypt.dns_credentials.CF_DNS_API_TOKEN")
 	require.True(t, ok)
 	stored, ok := storedValue.(string)
 	require.True(t, ok)
@@ -95,7 +95,7 @@ func TestRotateEncryptionKeyReencryptsDNSCredentials(t *testing.T) {
 	require.Equal(t, "dns-secret", plain)
 	_, err = DecryptDNSCredential(stored, oldKey, "")
 	require.Error(t, err)
-	backupStoredValue, ok := getConfigPath(secrets, "server.backup.encryption_password")
+	backupStoredValue, ok := getConfigPath(secrets, "backup.encryption.password")
 	require.True(t, ok)
 	backupStored, ok := backupStoredValue.(string)
 	require.True(t, ok)

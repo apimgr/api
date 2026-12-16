@@ -1633,7 +1633,7 @@ func handleSetupCommand(binaryName string) {
 		}
 	}
 	if hadConfigFiles {
-		fmt.Fprintf(os.Stderr, "Error: existing server.yml/yaml.d reset scope is awaiting a documented decision; no configuration files were changed.\n")
+		fmt.Fprintf(os.Stderr, "Error: existing server.yml/server.d reset scope is awaiting a documented decision; no configuration files were changed.\n")
 		os.Exit(1)
 	}
 	if !firstRun {

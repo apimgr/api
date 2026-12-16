@@ -146,16 +146,14 @@ func TestResumeEncryptionKeyRotationRecoversBeforeConfigSwitch(t *testing.T) {
 	secretsFile, err := os.ReadFile(filepath.Join(configDir, "secrets.yml"))
 	require.NoError(t, err)
 	var secrets struct {
-		Server struct {
-			SSL struct {
-				LetsEncrypt struct {
-					DNSCredentials map[string]string `yaml:"dns_credentials"`
-				} `yaml:"letsencrypt"`
-			} `yaml:"ssl"`
-		} `yaml:"server"`
+		SSL struct {
+			LetsEncrypt struct {
+				DNSCredentials map[string]string `yaml:"dns_credentials"`
+			} `yaml:"letsencrypt"`
+		} `yaml:"ssl"`
 	}
 	require.NoError(t, yaml.Unmarshal(secretsFile, &secrets))
-	sealedCredential := secrets.Server.SSL.LetsEncrypt.DNSCredentials["CF_DNS_API_TOKEN"]
+	sealedCredential := secrets.SSL.LetsEncrypt.DNSCredentials["CF_DNS_API_TOKEN"]
 	require.Contains(t, sealedCredential, "enc:v1:")
 	plain, err := config.DecryptDNSCredential(sealedCredential, newKeyEncoded, "")
 	require.NoError(t, err)

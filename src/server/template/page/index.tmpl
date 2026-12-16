@@ -1,75 +1,46 @@
 {{define "content"}}
-<section class="hero">
-  <div class="container">
-    <h1 class="hero-title">{{.SiteTitle}}</h1>
-    <p class="hero-subtitle">{{.SiteDescription}}</p>
-    <div class="hero-actions">
-      <a href="{{path .BaseURL "/categories"}}" class="btn btn-primary btn-lg">{{t .Lang "page_text.text.browse.categories.26ff1011ea"}}</a>
-      <a href="{{path .BaseURL "/server/docs/swagger"}}" class="btn btn-secondary btn-lg">{{t .Lang "help.api_documentation"}}</a>
-    </div>
-  </div>
-</section>
-
-<section class="features">
-  <div class="container">
-    <h2 class="text-center mb-3">{{tf .Lang "categories.summary" (dict "tools" (printf "%d" .TotalTools) "categories" (printf "%d" .TotalCategories))}}</h2>
-    <div class="category-grid">
-      {{range .Categories}}
-      <a href="{{.Path}}" class="category-card">
-        <div class="category-icon" aria-hidden="true">{{.Icon}}</div>
-        <h3 class="category-title">{{t $.Lang .NameKey}}</h3>
-        <p class="category-description">{{t $.Lang .DescriptionKey}}</p>
-        <span class="category-count">{{tp $.Lang "tools" .Count nil}}</span>
-      </a>
+<div class="container stack">
+    <header class="page-header page-header--hero text-center stack">
+      {{with .Homepage.Badge}}<p><span class="badge badge-{{.Status}}">{{.Label}}</span></p>{{end}}
+      <h1 class="page-title">{{.Homepage.Title}}</h1>
+      <p class="page-lead">{{.Homepage.Description}}</p>
+      {{if .Homepage.Actions}}
+      <div class="cluster">
+        {{range .Homepage.Actions}}
+        <a class="btn {{if .Primary}}btn-primary{{else}}btn-secondary{{end}} btn-lg" href="{{homepageURL $.BaseURL .URL}}">{{.Label}}</a>
+        {{end}}
+      </div>
       {{end}}
-    </div>
-  </div>
-</section>
-
-<section class="search-section">
-  <div class="container container-sm">
-    <h2 class="text-center mb-3">{{t .Lang "page_text.text.quick.start.examples.8572a244c1"}}</h2>
-    <p class="text-center text-muted mb-3">{{t .Lang "page_text.text.call.the.api.directly.from.your.command.line.5c17ca1717"}}</p>
-
-    <div class="code-block">
-      <div class="code-header">
-        <span class="code-lang">{{t .Lang "page_text.text.generate.uuid.7cd3687360"}}</span>
-        <button type="button" class="btn btn-sm code-copy" data-copy>{{t .Lang "common.copy"}}</button>
-      </div>
-      <div class="code-content">
-        <pre>curl {{.BaseURL}}{{.APIBasePath}}/text/uuid</pre>
-      </div>
-    </div>
-
-    <div class="code-block">
-      <div class="code-header">
-        <span class="code-lang">{{t .Lang "page_text.text.hash.text.sha256.746302965c"}}</span>
-        <button type="button" class="btn btn-sm code-copy" data-copy>{{t .Lang "common.copy"}}</button>
-      </div>
-      <div class="code-content">
-        <pre>curl {{.BaseURL}}{{.APIBasePath}}/crypto/hash/sha256/hello</pre>
-      </div>
-    </div>
-
-    <div class="code-block">
-      <div class="code-header">
-        <span class="code-lang">{{t .Lang "page_text.text.current.timestamp.8cb6a744a5"}}</span>
-        <button type="button" class="btn btn-sm code-copy" data-copy>{{t .Lang "common.copy"}}</button>
-      </div>
-      <div class="code-content">
-        <pre>curl {{.BaseURL}}{{.APIBasePath}}/datetime/now</pre>
-      </div>
-    </div>
-
-    <div class="code-block">
-      <div class="code-header">
-        <span class="code-lang">{{t .Lang "page_text.text.convert.temperature.3a926e542c"}}</span>
-        <button type="button" class="btn btn-sm code-copy" data-copy>{{t .Lang "common.copy"}}</button>
-      </div>
-      <div class="code-content">
-        <pre>curl {{.BaseURL}}{{.APIBasePath}}/convert/temperature/32/f/c</pre>
-      </div>
-    </div>
-  </div>
-</section>
+    </header>
+    {{if .Homepage.Stats}}
+    <dl class="stats-grid grid">
+      {{range .Homepage.Stats}}
+      <div class="stat"><dt class="stat-label">{{.Label}}</dt><dd class="stat-value">{{.Value}}</dd></div>
+      {{end}}
+    </dl>
+    {{end}}
+    {{range .Homepage.Sections}}
+    {{$section := .}}
+    {{if .Commands}}
+    <section class="stack" id="homepage-section-{{.ID}}" aria-labelledby="homepage-section-title-{{.ID}}">
+      <h2 class="text-center" id="homepage-section-title-{{.ID}}">{{.Title}}</h2>
+      {{if .Description}}<p class="text-muted text-center">{{.Description}}</p>{{end}}
+      {{range .Commands}}<div class="code-block"><div class="code-header"><span class="code-lang">{{.Lang}}</span></div><div class="code-content"><pre>{{.Command}}</pre></div></div>{{end}}
+    </section>
+    {{else}}
+    <section class="stack" id="homepage-section-{{.ID}}" aria-labelledby="homepage-section-title-{{.ID}}">
+      <h2 class="text-center" id="homepage-section-title-{{.ID}}">{{.Title}}</h2>
+      {{if .Description}}<p class="text-muted text-center">{{.Description}}</p>{{end}}
+      <ul class="hub-list grid">
+        {{range .Items}}
+        <li class="hub-item">
+          {{if .URL}}<a class="hub-link" id="homepage-item-{{$section.ID}}-{{.ID}}" href="{{homepageURL $.BaseURL .URL}}"><span class="hub-title">{{.Label}}</span><span class="hub-desc">{{.Description}}</span></a>
+          {{else}}<div class="hub-link" id="homepage-item-{{$section.ID}}-{{.ID}}"><span class="hub-title">{{.Label}}</span><span class="hub-desc">{{.Description}}</span></div>{{end}}
+        </li>
+        {{end}}
+      </ul>
+    </section>
+    {{end}}
+    {{end}}
+</div>
 {{end}}

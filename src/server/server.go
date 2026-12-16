@@ -829,6 +829,7 @@ type PageData struct {
 	PageTitle              string
 	DocumentTitle          string
 	PageDescription        string
+	Homepage               homepageAPIData
 	OfflineTitle           string
 	OfflineHeading         string
 	OfflineMessage         string
@@ -1131,7 +1132,8 @@ func templateFuncs() template.FuncMap {
 		// (AI.md PART 9 "Asset Version-Busting").
 		"asset": assetURL,
 		// "path" derives the origin-relative prefix from request-aware BaseURL.
-		"path": sameOriginPath,
+		"path":        sameOriginPath,
+		"homepageURL": homepageURL,
 		// "csrfField" renders the hidden double-submit input every
 		// server-rendered mutating form needs (AI.md PART 16).
 		"csrfField": csrfFieldHTML,
@@ -1140,6 +1142,23 @@ func templateFuncs() template.FuncMap {
 		// Cycle Logic"), so repeated clicks keep cycling.
 		"nextTheme": NextTheme,
 	}
+}
+
+func homepageURL(baseURL, value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.User != nil {
+		return "#"
+	}
+	if parsed.IsAbs() {
+		if parsed.Scheme == "https" && parsed.Host != "" {
+			return value
+		}
+		return "#"
+	}
+	if strings.HasPrefix(value, "//") {
+		return "#"
+	}
+	return sameOriginPath(baseURL, value)
 }
 
 func sameOriginPath(baseURL, value string) string {
@@ -1551,9 +1570,9 @@ func frontendErrorHandler(cfg *config.ServerConfig, status int, messageKey strin
 func homeHandler(cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := newPageData(cfg, r, "home")
-		data.PageTitle = ""
-		data.PageDescription = cfg.Server.Branding.Description
-		data.Categories = allCategories()
+		data.Homepage = resolveHomepageData(data.Lang)
+		data.PageTitle = data.Homepage.Title
+		data.PageDescription = data.Homepage.Description
 		renderPage(w, "index", data)
 	}
 }

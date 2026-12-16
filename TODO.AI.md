@@ -4,6 +4,5 @@
 
 ## Configuration and session-rule alignment
 
-- [ ] Migrate configuration loading, defaults, writes, and documentation to AI.md PART 5's canonical top-level sections and `server.d/` lifecycle; preserve legacy settings through the specified in-place migrations.
-- [ ] Regenerate the remaining `.claude/rules/*.md` summaries from their assigned current AI.md PARTs; AI.md is newer than the rule set.
-- [ ] Resolve homepage API and HTML parity: load the homepage contract from IDEA.md, use one localized validated model for both representations, and render only declared homepage sections and components.
+- [ ] Complete AI.md PART 5 config support: finish canonical-section mapping for every declared key, migrate legacy keys in place with `.bak` copies and conflict handling, enforce private-path failure behavior, log winning layers, and document the canonical keys in `docs/configuration.md`.
+- [ ] Add the required homepage contract to `IDEA.md` after its product content is approved, then render each declared homepage section and component. The current homepage uses the specified empty-content fallback because `IDEA.md` has no `### Homepage` section.

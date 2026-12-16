@@ -787,7 +787,7 @@ type BrandingConfig struct {
 	Favicon string `yaml:"favicon"`
 	// Absolute file path or https:// URL; empty = use embedded default
 	Logo string `yaml:"logo"`
-	// Content is loaded from yaml.d/branding.yml and never written to server.yml.
+// Content is loaded from server.d/branding.yml and never written to server.yml.
 	Content map[string]PageContentConfig `yaml:"content"`
 }
 
@@ -2222,7 +2222,7 @@ func rejectedConfigKeys(err error) []string {
 }
 
 // configTreeSnapshot covers the complete watched configuration tree, including
-// additions, removals and edits under yaml.d/ and assets/.
+// additions, removals and edits under server.d/ and assets/.
 func configTreeSnapshot() string {
 	var entries []string
 	add := func(path string, info os.FileInfo) {
@@ -2239,7 +2239,7 @@ func configTreeSnapshot() string {
 		}
 	}
 	for _, dir := range []string{
-		filepath.Join(paths.ConfigDir(), "yaml.d"),
+		configDropInDir(paths.ConfigDir()),
 		filepath.Join(paths.ConfigDir(), "assets"),
 	} {
 		_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {

@@ -14,6 +14,7 @@ import (
 func TestBackupPasswordMigratesEncryptedToSecretsAndLoadsInMemory(t *testing.T) {
 	configDir, _ := initTestPaths(t)
 	require.NoError(t, os.WriteFile(configDir+"/server.yml", []byte("server:\n  backup:\n    encryption_password: legacy-backup-password\n"), 0644))
+	require.NoError(t, os.WriteFile(configDir+"/server.yml.bak", []byte("stale backup\n"), 0600))
 
 	loaded, err := Load(nil)
 	require.NoError(t, err)
@@ -24,18 +25,20 @@ func TestBackupPasswordMigratesEncryptedToSecretsAndLoadsInMemory(t *testing.T) 
 	require.NoError(t, err)
 	assert.NotContains(t, string(secretBytes), "legacy-backup-password")
 	assert.Contains(t, string(secretBytes), "enc:v1:")
-	for _, name := range []string{"server.yml", "yaml.d/maintenance.yml"} {
-		content, readErr := os.ReadFile(configDir + "/" + name)
-		require.NoError(t, readErr)
-		assert.NotContains(t, string(content), "legacy-backup-password")
-	}
+	content, readErr := os.ReadFile(configDir + "/server.yml")
+	require.NoError(t, readErr)
+	assert.NotContains(t, string(content), "legacy-backup-password")
+	backup, backupErr := os.ReadFile(configDir + "/server.yml.bak")
+	require.NoError(t, backupErr)
+	assert.Equal(t, []byte("server: {}\nbackup:\n    encryption_password: legacy-backup-password\n"), backup)
+	assert.NoDirExists(t, configDir+"/server.d")
 	secretInfo, err := os.Stat(configDir + "/secrets.yml")
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0600), secretInfo.Mode().Perm())
 
 	var secrets map[string]interface{}
 	require.NoError(t, yaml.Unmarshal(secretBytes, &secrets))
-	storedValue, ok := getConfigPath(secrets, "server.backup.encryption_password")
+	storedValue, ok := getConfigPath(secrets, "backup.encryption.password")
 	require.True(t, ok)
 	stored, ok := storedValue.(string)
 	require.True(t, ok)
@@ -76,7 +79,7 @@ func TestPlaintextBackupPasswordInSecretsIsEncryptedAtLoad(t *testing.T) {
 	secrets := map[string]interface{}{}
 	setConfigPath(secrets, "server.security.encryption_key", key)
 	setConfigPath(secrets, "server.security.encryption_key_version", 1)
-	setConfigPath(secrets, "server.backup.encryption_password", "plaintext-secret-file")
+	setConfigPath(secrets, "backup.encryption.password", "plaintext-secret-file")
 	data, err := yaml.Marshal(secrets)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(configDir+"/secrets.yml", data, 0600))
@@ -86,7 +89,7 @@ func TestPlaintextBackupPasswordInSecretsIsEncryptedAtLoad(t *testing.T) {
 	assert.Equal(t, "plaintext-secret-file", loaded.Server.Backup.EncryptionPassword)
 	stored, ok := readConfigFile(configDir+"/secrets.yml", false, false)
 	require.True(t, ok)
-	storedValue, ok := getConfigPath(stored, "server.backup.encryption_password")
+	storedValue, ok := getConfigPath(stored, "backup.encryption.password")
 	require.True(t, ok)
 	assert.True(t, strings.HasPrefix(storedValue.(string), "enc:v1:"))
 }
@@ -100,7 +103,7 @@ func TestSaveEncryptsBackupPassword(t *testing.T) {
 
 	secrets, ok := readConfigFile(configDir+"/secrets.yml", false, false)
 	require.True(t, ok)
-	storedValue, ok := getConfigPath(secrets, "server.backup.encryption_password")
+	storedValue, ok := getConfigPath(secrets, "backup.encryption.password")
 	require.True(t, ok)
 	stored, ok := storedValue.(string)
 	require.True(t, ok)

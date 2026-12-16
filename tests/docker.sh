@@ -106,8 +106,8 @@ TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")
 mkdir -p "$TEST_ROOT/config" "$TEST_ROOT/data" "$TEST_ROOT/cache" "$TEST_ROOT/log"
 # The server drops to its service account and must traverse its private test root.
 chmod 0711 "$TEST_ROOT"
-mkdir -p "$TEST_ROOT/config/yaml.d"
-cat > "$TEST_ROOT/config/yaml.d/security.yml" <<'SECURITY_CONFIG'
+mkdir -p "$TEST_ROOT/config/server.d"
+cat > "$TEST_ROOT/config/server.d/security.yml" <<'SECURITY_CONFIG'
 server:
   tokens:
     max_linked: 1
@@ -131,13 +131,27 @@ server:
   i2p:
     enabled: true
 SECURITY_CONFIG
-cat > "$TEST_ROOT/config/yaml.d/metrics.yml" <<'METRICS_CONFIG'
+cat > "$TEST_ROOT/config/server.d/metrics.yml" <<'METRICS_CONFIG'
 server:
   metrics:
     enabled: true
     root:
       enabled: true
 METRICS_CONFIG
+PROMETHEUS_TOKEN="mtr_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+GRAFANA_TOKEN="mtr_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+LOKI_TOKEN="mtr_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+cat > "$TEST_ROOT/config/secrets.yml" <<METRICS_SECRETS
+metrics:
+  prometheus:
+    token: "$PROMETHEUS_TOKEN"
+  grafana:
+    token: "$GRAFANA_TOKEN"
+  loki:
+    token:
+      pull: "$LOKI_TOKEN"
+METRICS_SECRETS
+chmod 0600 "$TEST_ROOT/config/secrets.yml"
 SERVER_PID=""
 cleanup() {
   if [ -n "$SERVER_PID" ]; then
@@ -388,30 +402,15 @@ OPERATOR_ROUTES
 echo "=== Metrics-token authentication matrix ==="
 read_metrics_token() {
   local service="$1"
-  awk -v key="$service" '
-    /^server:[[:space:]]*$/ { in_server=1; next }
-    in_server && /^[^[:space:]]/ { in_server=0 }
-    in_server && /^    metrics:[[:space:]]*$/ { in_metrics=1; next }
-    in_metrics && /^    [^[:space:]]/ { in_metrics=0 }
-    in_metrics && /^        auth:[[:space:]]*$/ { in_auth=1; next }
-    in_auth && /^        [^[:space:]]/ { in_auth=0 }
-    in_auth && /^            tokens:[[:space:]]*$/ { in_tokens=1; next }
-    in_tokens && /^            [^[:space:]]/ { in_tokens=0 }
-    in_tokens && $1 == key ":" {
-      sub(/^[^:]+:[[:space:]]*/, "")
-      gsub(/["\047]/, "")
-      print
-      exit
-    }
-  ' "$TEST_ROOT/config/secrets.yml" 2>/dev/null || true
+  case "$service" in
+    prometheus) printf '%s' "$PROMETHEUS_TOKEN" ;;
+    grafana) printf '%s' "$GRAFANA_TOKEN" ;;
+    loki) printf '%s' "$LOKI_TOKEN" ;;
+  esac
 }
 for service in prometheus grafana loki; do
   SERVICE_FAILED=0
   METRICS_TOKEN="$(read_metrics_token "$service")"
-  if [ -z "$METRICS_TOKEN" ]; then
-    fail "${service} metrics token missing from secrets.yml"
-    continue
-  fi
   case "$service" in
     prometheus) metrics_type='text/plain' ;;
     *) metrics_type='application/json' ;;

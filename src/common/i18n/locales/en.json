@@ -2931,7 +2931,7 @@
     "message": "This page could not be loaded and no cached copy is available. Check your connection and try again."
   },
   "homepage": {
-    "title": "Welcome to {project_name}",
+    "title": "Explore {project_name} tools",
     "description": "Explore the API and its tools."
   },
   "page_sections": {

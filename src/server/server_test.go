@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -405,7 +404,7 @@ func TestNew_RouterServesCoreEndpoints(t *testing.T) {
 	}
 }
 
-func TestHomePageToolCountMatchesRegisteredToolPages(t *testing.T) {
+func TestHomepageUsesDeclaredFallbackWithoutInventedCatalogContent(t *testing.T) {
 	cfg := newTestConfig(t)
 	srv := newTestServer(t, cfg)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -413,10 +412,9 @@ func TestHomePageToolCountMatchesRegisteredToolPages(t *testing.T) {
 	srv.Handler.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, rec.Body.String(), i18n.TranslateFormat("en", "categories.summary", map[string]string{
-		"tools":      strconv.Itoa(len(toolPages())),
-		"categories": strconv.Itoa(len(allCategories())),
-	}))
+	assert.Contains(t, rec.Body.String(), i18n.TranslateFormat("en", "homepage.title", map[string]string{"project_name": paths.ProjectName}))
+	assert.Contains(t, rec.Body.String(), i18n.Translate("en", "homepage.description"))
+	assert.NotContains(t, rec.Body.String(), "category-card")
 	assert.NotContains(t, rec.Body.String(), "1,418")
 }
 

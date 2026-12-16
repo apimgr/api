@@ -2927,7 +2927,7 @@
     "message": "Diese Seite konnte nicht geladen werden und es ist keine zwischengespeicherte Kopie verfügbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
   },
   "homepage": {
-    "title": "Willkommen bei {project_name}",
+    "title": "Werkzeuge für {project_name} entdecken",
     "description": "Entdecken Sie die API und ihre Werkzeuge."
   },
   "page_sections": {

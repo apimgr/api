@@ -21,7 +21,7 @@
 
   {{/* main is the skip-link target, so it takes tabindex="-1" to be
        programmatically focusable without entering the tab order. */}}
-  <main id="main-content" role="main" tabindex="-1">
+  <main id="main-content" class="site-main{{if eq .ActivePage "home"}} page-home{{end}}" role="main" tabindex="-1">
     {{template "content" .}}
   </main>
 

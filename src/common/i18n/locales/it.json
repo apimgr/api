@@ -2938,7 +2938,7 @@
     "message": "Questa pagina non può essere caricata e non è disponibile alcuna copia nella cache. Controlla la connessione e riprova."
   },
   "homepage": {
-    "title": "Benvenuto in {project_name}",
+    "title": "Esplora gli strumenti di {project_name}",
     "description": "Esplora l’API e i suoi strumenti."
   },
   "page_sections": {

@@ -27,9 +27,21 @@ type MetricsAuthConfig struct {
 	Tokens               MetricsAuthTokensConfig `yaml:"tokens"`
 }
 
-// MetricsLokiConfig bounds how much log history the Loki push-API handler
-// serves per request.
+// MetricsLokiConfig holds the Loki sink and delivery-status settings.
 type MetricsLokiConfig struct {
-	MaxEntries int    `yaml:"max_entries"`
-	MaxAge     string `yaml:"max_age"`
+	URL         string                 `yaml:"url"`
+	Enabled     bool                   `yaml:"enabled"`
+	Debug       bool                   `yaml:"debug"`
+	Tenant      string                 `yaml:"tenant"`
+	Token       MetricsLokiTokenConfig `yaml:"token"`
+	Username    string                 `yaml:"username"`
+	Password    string                 `yaml:"password"`
+	Environment string                 `yaml:"environment"`
+	MaxEntries  int                    `yaml:"max_entries"`
+	MaxAge      string                 `yaml:"max_age"`
+}
+
+// MetricsLokiTokenConfig contains the bearer token sent to a Loki sink.
+type MetricsLokiTokenConfig struct {
+	Push string `yaml:"push"`
 }
