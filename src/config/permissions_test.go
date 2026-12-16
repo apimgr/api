@@ -24,3 +24,22 @@ func TestEnforceDropInPermissions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0600), fileInfo.Mode().Perm())
 }
+
+func TestEnforcePrivateConfigModeAllowsUnchangeablePrivateFile(t *testing.T) {
+	chmodErr := os.ErrPermission
+	called := false
+	err := enforcePrivateConfigMode("/config/server.yml", "/config/server.yml", 0400, func(string, os.FileMode) error {
+		called = true
+		return chmodErr
+	})
+	assert.True(t, called)
+	assert.NoError(t, err)
+}
+
+func TestEnforcePrivateConfigModeRejectsUnchangeableExposedFile(t *testing.T) {
+	chmodErr := os.ErrPermission
+	err := enforcePrivateConfigMode("/config/server.yml", "/config/server.yml", 0644, func(string, os.FileMode) error {
+		return chmodErr
+	})
+	assert.ErrorIs(t, err, chmodErr)
+}

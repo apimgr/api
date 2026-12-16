@@ -4,5 +4,5 @@
 
 ## Configuration and session-rule alignment
 
-- [ ] Complete AI.md PART 5 config support: finish canonical-section mapping for every declared key, migrate legacy keys in place with `.bak` copies and conflict handling, enforce private-path failure behavior, log winning layers, and document the canonical keys in `docs/configuration.md`.
+- [ ] Complete AI.md PART 5 config support: finish canonical-section mapping for every declared key, migrate all legacy keys in place with `.bak` copies and conflict handling, log winning layers, implement `--maintenance config show` with masked secrets, and document all canonical keys in `docs/configuration.md`.
 - [ ] Add the required homepage contract to `IDEA.md` after its product content is approved, then render each declared homepage section and component. The current homepage uses the specified empty-content fallback because `IDEA.md` has no `### Homepage` section.

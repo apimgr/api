@@ -13,6 +13,8 @@ import (
 
 var dropInLayoutWarning sync.Once
 var serverYAMLWarning sync.Once
+var privateConfigWarningMu sync.Mutex
+var privateConfigWarnings = map[string]struct{}{}
 
 func configDropInDir(configDir string) string {
 	current := filepath.Join(configDir, "server.d")
@@ -79,10 +81,26 @@ func enforcePrivateConfigFile(path string, allowContainedSymlink bool) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("configuration file %s must be a regular file", path)
 	}
-	if info.Mode().Perm() != 0600 {
-		if err := os.Chmod(resolved, 0600); err != nil {
+	if err := enforcePrivateConfigMode(path, resolved, info.Mode().Perm(), os.Chmod); err != nil {
+		return err
+	}
+	return nil
+}
+
+func enforcePrivateConfigMode(path, resolved string, mode os.FileMode, chmod func(string, os.FileMode) error) error {
+	if mode == 0600 {
+		return nil
+	}
+	if err := chmod(resolved, 0600); err != nil {
+		if mode.Perm()&0077 != 0 {
 			return fmt.Errorf("configuration file %s must have mode 0600: %w", path, err)
 		}
+		privateConfigWarningMu.Lock()
+		if _, warned := privateConfigWarnings[path]; !warned {
+			privateConfigWarnings[path] = struct{}{}
+			log.Printf("Warning: configuration file %s is private but could not be changed to mode 0600: %v", path, err)
+		}
+		privateConfigWarningMu.Unlock()
 	}
 	return nil
 }
