@@ -2926,6 +2926,10 @@
     "heading": "Sie sind offline",
     "message": "Diese Seite konnte nicht geladen werden und es ist keine zwischengespeicherte Kopie verfügbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
   },
+  "homepage": {
+    "title": "Willkommen bei {project_name}",
+    "description": "Entdecken Sie die API und ihre Werkzeuge."
+  },
   "page_sections": {
     "terms": "Nutzungsbedingungen",
     "about_extension": "Zusätzliche Informationen",

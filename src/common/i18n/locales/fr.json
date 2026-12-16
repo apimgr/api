@@ -2926,6 +2926,10 @@
     "heading": "Vous êtes hors ligne",
     "message": "Cette page n’a pas pu être chargée et aucune copie en cache n’est disponible. Vérifiez votre connexion puis réessayez."
   },
+  "homepage": {
+    "title": "Bienvenue sur {project_name}",
+    "description": "Découvrez l’API et ses outils."
+  },
   "page_sections": {
     "terms": "Conditions d’utilisation",
     "about_extension": "Informations complémentaires",

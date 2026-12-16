@@ -35,8 +35,8 @@ func generate(root string) error {
 	cfg.Server.Healthz.Root.Enabled = true
 	cfg.Server.Metrics.Enabled = true
 	cfg.Server.Metrics.Root.Enabled = true
-	cfg.Server.Debug.RuntimeEndpoints = true
-	cfg.Server.Debug.Pprof = true
+	cfg.Debug.RuntimeEndpoints = true
+	cfg.Debug.Pprof = true
 	previousDebug := mode.IsDebugEnabled()
 	mode.SetDebugEnabled(true)
 	defer mode.SetDebugEnabled(previousDebug)

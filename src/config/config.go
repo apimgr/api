@@ -25,6 +25,7 @@ type ServerConfig struct {
 	Server           ServerSettings         `yaml:"server"`
 	Web              WebConfig              `yaml:"web"`
 	Output           OutputConfig           `yaml:"output"`
+	Debug            DebugConfig            `yaml:"debug"`
 	Data             map[string]interface{} `yaml:"data,omitempty"`
 	CLI              CLIConfig              `yaml:"cli"`
 	GeneratedSecrets []string               `yaml:"-"`
@@ -89,7 +90,6 @@ type ServerSettings struct {
 	RateLimit      RateLimitConfig        `yaml:"rate_limit"`
 	Database       DatabaseConfig         `yaml:"database"`
 	Cache          CacheConfig            `yaml:"cache"`
-	Debug          DebugConfig            `yaml:"debug"`
 	Healthz        HealthzConfig          `yaml:"healthz"`
 	Logs           LogsConfig             `yaml:"logs"`
 	Tokens         ServerTokenConfig      `yaml:"tokens"`
@@ -239,11 +239,11 @@ func (c DebugConfig) Normalized() (DebugConfig, []string) {
 	var warnings []string
 	if c.BlockProfileRate < 0 {
 		c.BlockProfileRate = 1
-		warnings = append(warnings, "server.debug.block_profile_rate cannot be negative; using 1")
+		warnings = append(warnings, "debug.block_profile_rate cannot be negative; using 1")
 	}
 	if c.MutexProfileFraction < 0 {
 		c.MutexProfileFraction = 1
-		warnings = append(warnings, "server.debug.mutex_profile_fraction cannot be negative; using 1")
+		warnings = append(warnings, "debug.mutex_profile_fraction cannot be negative; using 1")
 	}
 	return c, warnings
 }
@@ -1414,6 +1414,13 @@ func generateRandomPort() string {
 	return strconv.Itoa(port)
 }
 
+func defaultServerPort() string {
+	if paths.IsRunningInContainer() {
+		return "80"
+	}
+	return generateRandomPort()
+}
+
 // DefaultConfig returns a fully populated default configuration. Exported
 // for tests and any other caller needing production defaults without going
 // through Load (e.g. security-headers middleware tests).
@@ -1429,6 +1436,16 @@ func defaultConfig() *ServerConfig {
 	}
 
 	return &ServerConfig{
+		Debug: DebugConfig{
+			Pprof:                true,
+			LogQueries:           true,
+			LogCache:             true,
+			LogBodies:            false,
+			MaxBodyLogSize:       "10KB",
+			BlockProfileRate:     1,
+			MutexProfileFraction: 1,
+			RuntimeEndpoints:     true,
+		},
 		Data: map[string]interface{}{
 			"security_dir": filepath.Join(paths.DataDir(), "security"),
 			"cve": map[string]interface{}{
@@ -1442,9 +1459,9 @@ func defaultConfig() *ServerConfig {
 			},
 		},
 		Server: ServerSettings{
-			Port:        generateRandomPort(),
+			Port:        defaultServerPort(),
 			FQDN:        hostname,
-			Address:     "0.0.0.0",
+			Address:     "[::]",
 			Mode:        "production",
 			PIDFile:     true,
 			APIVersion:  "v1",
@@ -1505,16 +1522,6 @@ func defaultConfig() *ServerConfig {
 				Timeout:  "5s",
 				Prefix:   "api:",
 				TTL:      "1h",
-			},
-			Debug: DebugConfig{
-				Pprof:                true,
-				LogQueries:           true,
-				LogCache:             true,
-				LogBodies:            false,
-				MaxBodyLogSize:       "10KB",
-				BlockProfileRate:     1,
-				MutexProfileFraction: 1,
-				RuntimeEndpoints:     true,
 			},
 			Healthz: HealthzConfig{
 				Root: HealthzRootConfig{
@@ -1854,7 +1861,7 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 	for _, warning := range languageWarnings {
 		logConfigWarning(warning)
 	}
-	cfg.Server.Debug, languageWarnings = cfg.Server.Debug.Normalized()
+	cfg.Debug, languageWarnings = cfg.Debug.Normalized()
 	for _, warning := range languageWarnings {
 		logConfigWarning(warning)
 	}

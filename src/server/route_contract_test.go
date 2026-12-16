@@ -167,7 +167,8 @@ func readAITemplateRoutes(t *testing.T, cfg *config.ServerConfig) aiTemplateRout
 		if level, title, ok := markdownHeading(line); ok {
 			optionalHeadings[level] = optionalHeadings[level-1] || strings.Contains(strings.ToUpper(title), "OPTIONAL")
 			headingConditions[level] = headingConditions[level-1]
-			if strings.Contains(strings.ToLower(title), "--debug") || strings.Contains(strings.ToLower(title), "debug=true") {
+			titleLower := strings.ToLower(title)
+			if strings.Contains(titleLower, "--debug") || strings.Contains(titleLower, "debug=true") || strings.Contains(titleLower, "debug flag on only") {
 				headingConditions[level] = "--debug"
 			}
 			for deeper := level + 1; deeper < len(optionalHeadings); deeper++ {

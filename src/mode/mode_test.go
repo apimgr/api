@@ -87,7 +87,7 @@ func TestSetWithDebugDefault(t *testing.T) {
 	require.NoError(t, SetWithDebugDefault("debug"))
 	assert.Equal(t, Debug, GetCurrentMode())
 	assert.True(t, IsDebugMode())
-	assert.False(t, IsAppModeDev())
+	assert.True(t, IsAppModeDev())
 	assert.True(t, IsDebugEnabled())
 
 	// Development never turns the debug flag on by itself
@@ -139,6 +139,7 @@ func TestSixOperationalStates(t *testing.T) {
 			SetDebugEnabled(tt.debug)
 
 			assert.Equal(t, tt.wantMode, GetCurrentMode())
+			assert.Equal(t, tt.wantMode == Development || tt.wantMode == Debug, IsAppModeDev())
 			assert.Equal(t, tt.wantEndpoints, ShouldShowDebugEndpoints())
 			assert.Equal(t, tt.wantEndpoints, ShouldEnableProfiling())
 			assert.Equal(t, tt.wantSanitization, GetSanitizationLevel())

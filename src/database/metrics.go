@@ -159,7 +159,7 @@ func observeQuery(query string, start time.Time, err error) {
 	duration := time.Since(start)
 	m.RecordDBQuery(operation, table, duration)
 	cfg := config.Get()
-	if mode.IsDebugEnabled() && cfg != nil && cfg.Server.Debug.LogQueries {
+	if mode.IsDebugEnabled() && cfg != nil && cfg.Debug.LogQueries {
 		attributes := []any{"query", mode.Sanitize(query), "duration_ms", duration.Milliseconds()}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			attributes = append(attributes, "error", mode.Sanitize(classifyDBError(err)))

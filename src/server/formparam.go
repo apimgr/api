@@ -247,6 +247,6 @@ func apiRouteHasFormFallback(method, route string) bool {
 	if strings.Contains(route, "/cli/binaries/") || strings.Contains(route, "/server/reports/") {
 		return false
 	}
-	return !(strings.HasPrefix(route, "/api/") && strings.Contains(route, "/server/preferences/tokens/") &&
-		(method == http.MethodPatch || method == http.MethodDelete))
+	return !strings.HasPrefix(route, "/api/") || !strings.Contains(route, "/server/preferences/tokens/") ||
+		(method != http.MethodPatch && method != http.MethodDelete)
 }

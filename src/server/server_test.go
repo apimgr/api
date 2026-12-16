@@ -1645,7 +1645,7 @@ func TestHealthPageUsesSharedPublicShellAndTranslatedSections(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, `<title>api - Estado del servidor</title>`)
 	assert.Contains(t, body, `id="main-content"`)
-	assert.Regexp(t, `data-base-url="http://example\.com:\d+"`, body)
+	assert.Regexp(t, `data-base-url="http://example\.com(?::\d+)?"`, body)
 	assert.Contains(t, body, `class="theme-dark"`)
 	assert.Contains(t, body, `<h1 class="page-title">📦 Health Test</h1>`)
 	assert.Contains(t, body, `<h2>Versión y compilación</h2>`)

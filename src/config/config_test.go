@@ -76,7 +76,7 @@ func TestDefaultConfig(t *testing.T) {
 	assert.Equal(t, false, cfg.Data["cve"].(map[string]interface{})["filter_by_cpe"])
 	assert.Equal(t, false, cfg.Data["trivy"].(map[string]interface{})["enabled"])
 
-	assert.Equal(t, "0.0.0.0", cfg.Server.Address)
+	assert.Equal(t, "[::]", cfg.Server.Address)
 	assert.Equal(t, "production", cfg.Server.Mode)
 	assert.True(t, cfg.Server.PIDFile)
 	assert.Equal(t, "v1", cfg.Server.APIVersion)
@@ -113,12 +113,20 @@ func TestDefaultConfig(t *testing.T) {
 		BlockProfileRate:     1,
 		MutexProfileFraction: 1,
 		RuntimeEndpoints:     true,
-	}, cfg.Server.Debug)
+	}, cfg.Debug)
 
-	port, err := stringToInt(cfg.Server.Port)
+	if paths.IsRunningInContainer() {
+		assert.Equal(t, "80", cfg.Server.Port)
+	} else {
+		port, err := stringToInt(cfg.Server.Port)
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, port, 64000)
+		assert.LessOrEqual(t, port, 64999)
+	}
+	encoded, err := yaml.Marshal(cfg)
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, port, 64000)
-	assert.LessOrEqual(t, port, 64999)
+	assert.Contains(t, string(encoded), "debug:")
+	assert.NotContains(t, string(encoded), "server:\n  debug:")
 }
 
 func TestDefaultConfigOmitsAccountAndPermissionsPolicySettings(t *testing.T) {

@@ -2760,6 +2760,22 @@
         }
       }
     },
+    "/api/{api_version}/homepage": {
+      "get": {
+        "summary": "{api_version} homepage",
+        "operationId": "get_api_api_version_homepage",
+        "x-text-message": "Retrieved successfully",
+        "x-mounted-when": "always",
+        "tags": [
+          "API"
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed"
+          }
+        }
+      }
+    },
     "/api/{api_version}/image/avatar": {
       "get": {
         "summary": "{api_version} image avatar",
@@ -4136,6 +4152,22 @@
       "get": {
         "summary": "{api_version} server healthz",
         "operationId": "get_api_api_version_server_healthz",
+        "x-text-message": "Retrieved successfully",
+        "x-mounted-when": "always",
+        "tags": [
+          "API"
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed"
+          }
+        }
+      }
+    },
+    "/api/{api_version}/server/healthz.txt": {
+      "get": {
+        "summary": "{api_version} server healthz.txt",
+        "operationId": "get_api_api_version_server_healthz.txt",
         "x-text-message": "Retrieved successfully",
         "x-mounted-when": "always",
         "tags": [

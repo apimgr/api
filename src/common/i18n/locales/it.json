@@ -2937,6 +2937,10 @@
     "heading": "Sei offline",
     "message": "Questa pagina non può essere caricata e non è disponibile alcuna copia nella cache. Controlla la connessione e riprova."
   },
+  "homepage": {
+    "title": "Benvenuto in {project_name}",
+    "description": "Esplora l’API e i suoi strumenti."
+  },
   "page_sections": {
     "terms": "Termini e condizioni",
     "about_extension": "Informazioni aggiuntive",

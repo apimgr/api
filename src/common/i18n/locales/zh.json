@@ -2919,6 +2919,10 @@
     "heading": "您当前处于离线状态",
     "message": "无法加载此页面，也没有可用的缓存副本。请检查网络连接后重试。"
   },
+  "homepage": {
+    "title": "欢迎使用 {project_name}",
+    "description": "探索 API 及其工具。"
+  },
   "page_sections": {
     "terms": "条款和条件",
     "about_extension": "其他信息",

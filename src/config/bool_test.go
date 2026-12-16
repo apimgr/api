@@ -79,7 +79,7 @@ func TestUnmarshalConfigResilientDefaultsInvalidBooleans(t *testing.T) {
 	require.NoError(t, err)
 	cfg := defaultConfig()
 	require.NoError(t, unmarshalConfigResilient(data, cfg))
-	assert.True(t, cfg.Server.Debug.Pprof)
+	assert.True(t, cfg.Debug.Pprof)
 	assert.False(t, cfg.Server.SSL.Enabled)
 	assert.Equal(t, defaultConfig().Server.Database.Pool.MaxOpen, cfg.Server.Database.Pool.MaxOpen)
 }
@@ -93,7 +93,7 @@ func TestLoadMergedConfigDefaultsInvalidBooleansWithoutMaskingOtherMalformedValu
 
 	cfg, err := Load(nil)
 	require.NoError(t, err)
-	assert.Equal(t, defaultConfig().Server.Debug.Pprof, cfg.Server.Debug.Pprof)
+	assert.Equal(t, defaultConfig().Debug.Pprof, cfg.Debug.Pprof)
 	assert.Equal(t, defaultConfig().Server.SSL.Enabled, cfg.Server.SSL.Enabled)
 	assert.Equal(t, defaultConfig().Server.Database.Pool.MaxOpen, cfg.Server.Database.Pool.MaxOpen)
 }

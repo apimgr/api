@@ -101,9 +101,11 @@ func SetWithDebugDefault(mode string) error {
 	return nil
 }
 
-// IsAppModeDev returns true if the current mode is Development.
+// IsAppModeDev returns true in development mode and debug mode, which follows
+// the development behavior profile.
 func IsAppModeDev() bool {
-	return GetCurrentMode() == Development
+	current := GetCurrentMode()
+	return current == Development || current == Debug
 }
 
 // IsAppModeProd returns true if the current mode is Production.
@@ -136,7 +138,7 @@ func SetDebugEnabled(enabled bool) {
 	applyProfilingSettings()
 }
 
-// SetProfilingRates applies the operator's server.debug profile rates.
+// SetProfilingRates applies the operator's debug profile rates.
 func SetProfilingRates(blockRate, mutexFraction int) {
 	mu.Lock()
 	defer mu.Unlock()

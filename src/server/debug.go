@@ -69,7 +69,7 @@ func registerDebugRoutes(router chi.Router, cfg *config.ServerConfig) {
 	}
 	router.Route("/debug", func(debugRouter chi.Router) {
 		debugRouter.Use(requireDebugOperatorToken(cfg))
-		if cfg.Server.Debug.Pprof {
+		if cfg.Debug.Pprof {
 			debugRouter.HandleFunc("/pprof", pprof.Index)
 			debugRouter.HandleFunc("/pprof/cmdline", debugPprofCmdlineHandler)
 			debugRouter.HandleFunc("/pprof/profile", pprof.Profile)
@@ -82,7 +82,7 @@ func registerDebugRoutes(router chi.Router, cfg *config.ServerConfig) {
 			debugRouter.Handle("/pprof/mutex", pprof.Handler("mutex"))
 			debugRouter.Handle("/pprof/threadcreate", pprof.Handler("threadcreate"))
 		}
-		if !cfg.Server.Debug.RuntimeEndpoints {
+		if !cfg.Debug.RuntimeEndpoints {
 			return
 		}
 		debugRouter.Handle("/vars", debugVarsHandler())
@@ -321,8 +321,8 @@ func debugMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			started := time.Now()
 			var requestPreview []byte
-			if cfg.Server.Debug.LogBodies && r.Body != nil {
-				maxBytes := debugBodyLimit(cfg.Server.Debug.MaxBodyLogSize)
+			if cfg.Debug.LogBodies && r.Body != nil {
+				maxBytes := debugBodyLimit(cfg.Debug.MaxBodyLogSize)
 				body, err := io.ReadAll(io.LimitReader(r.Body, int64(maxBytes)+1))
 				requestPreview = body
 				if len(requestPreview) > maxBytes {
@@ -334,8 +334,8 @@ func debugMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
 				r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
 			}
 			bodyLimit := 0
-			if cfg.Server.Debug.LogBodies {
-				bodyLimit = debugBodyLimit(cfg.Server.Debug.MaxBodyLogSize)
+			if cfg.Debug.LogBodies {
+				bodyLimit = debugBodyLimit(cfg.Debug.MaxBodyLogSize)
 			}
 			wrapped := &debugCaptureWriter{ResponseWriter: w, status: http.StatusOK, max: bodyLimit}
 			next.ServeHTTP(wrapped, r)
@@ -352,7 +352,7 @@ func debugMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
 				"remote_addr", r.RemoteAddr, "request_headers", sanitizedDebugHeaders(r.Header),
 				"response_headers", sanitizedDebugHeaders(wrapped.Header()),
 			}
-			if cfg.Server.Debug.LogBodies {
+			if cfg.Debug.LogBodies {
 				attributes = append(attributes, "request_body", safeDebugBody(requestPreview), "response_body", safeDebugBody(wrapped.preview.Bytes()))
 			}
 			slog.Debug("request details", attributes...)

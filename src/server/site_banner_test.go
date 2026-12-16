@@ -88,7 +88,7 @@ func TestSiteBannerLayoutRendersConsentAndAnnouncementBeforeHeader(t *testing.T)
 	assert.Less(t, strings.Index(html, `class="cookie-banner"`), strings.Index(html, `class="site-banner site-banner-warning"`))
 	assert.Less(t, strings.Index(html, `class="site-banner site-banner-warning"`), strings.Index(html, `<header class="site-header"`))
 	assert.Contains(t, html, `action="/server/consent"`)
-	assert.Contains(t, html, `action="/announcements/dismiss"`)
+	assert.Contains(t, html, `action="/server/announcements/dismiss"`)
 
 	data.ActivePage = "preferences"
 	data.CurrentPath = "/server/preferences"
@@ -101,7 +101,7 @@ func TestSiteBannerLayoutRendersConsentAndAnnouncementBeforeHeader(t *testing.T)
 	assert.NotContains(t, html, `action="/server/consent"`)
 	assert.Contains(t, html, `class="site-banner site-banner-warning"`)
 	assert.NotContains(t, html, `class="site-banner-dismiss"`)
-	assert.NotContains(t, html, `action="/announcements/dismiss"`)
+	assert.NotContains(t, html, `action="/server/announcements/dismiss"`)
 	assert.NotContains(t, html, `class="theme-toggle-form"`)
 	assert.Equal(t, 1, strings.Count(html, `method="POST"`))
 	assert.Equal(t, 1, strings.Count(html, `id="preferences-form"`))
@@ -230,7 +230,7 @@ func TestAnnouncementDismissHandlerStoresOnlyConfiguredDismissibleIDs(t *testing
 		{ID: "maintenance", Type: "warning", Message: "Maintenance", Dismissible: true},
 	}}
 	form := url.Values{"id": {"maintenance"}, "return_to": {"/server/about"}}
-	request := httptest.NewRequest(http.MethodPost, "/announcements/dismiss", strings.NewReader(form.Encode()))
+	request := httptest.NewRequest(http.MethodPost, "/server/announcements/dismiss", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response := httptest.NewRecorder()
 	announcementDismissHandler(cfg)(response, request)

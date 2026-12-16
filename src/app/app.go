@@ -393,7 +393,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		log.Printf("Invalid --mode value: %v", err)
 		return &ExitError{Code: exUsage, Err: err}
 	}
-	appmode.SetProfilingRates(cfg.Server.Debug.BlockProfileRate, cfg.Server.Debug.MutexProfileFraction)
+	appmode.SetProfilingRates(cfg.Debug.BlockProfileRate, cfg.Debug.MutexProfileFraction)
 	cfg.Server.Mode = appmode.GetCurrentMode().String()
 
 	// A database connection or schema write failure is critical but recoverable.

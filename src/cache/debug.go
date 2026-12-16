@@ -12,7 +12,7 @@ func debugCacheLog(name string, hit bool, evictions, size int) {
 		return
 	}
 	cfg := config.Get()
-	if cfg == nil || !cfg.Server.Debug.LogCache {
+	if cfg == nil || !cfg.Debug.LogCache {
 		return
 	}
 	slog.Debug("cache lookup", "cache", name, "hit", hit, "evictions", evictions, "size", size)

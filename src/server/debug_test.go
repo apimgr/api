@@ -65,8 +65,8 @@ func TestDebugBodyLimitAndCaptureWriter(t *testing.T) {
 func TestDebugMiddlewareReplaysRequestBody(t *testing.T) {
 	setDebugModeForTest(t, true)
 	cfg := config.DefaultConfig()
-	cfg.Server.Debug.LogBodies = true
-	cfg.Server.Debug.MaxBodyLogSize = "2B"
+	cfg.Debug.LogBodies = true
+	cfg.Debug.MaxBodyLogSize = "2B"
 	var received string
 	handler := debugMiddleware(cfg)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
@@ -140,8 +140,8 @@ func TestDebugOperatorRoutesRejectOwnerTokensAsForbidden(t *testing.T) {
 func TestDebugEndpointConfigGatesBothGroups(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Server.Token = "operator-secret"
-	cfg.Server.Debug.Pprof = false
-	cfg.Server.Debug.RuntimeEndpoints = false
+	cfg.Debug.Pprof = false
+	cfg.Debug.RuntimeEndpoints = false
 	setDebugModeForTest(t, true)
 	srv := NewHTTPServer(cfg)
 
@@ -157,7 +157,7 @@ func TestDebugEndpointConfigGatesBothGroups(t *testing.T) {
 func TestDebugSchedulerReturnsSerializableStatus(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Server.Token = "operator-secret"
-	cfg.Server.Debug.RuntimeEndpoints = true
+	cfg.Debug.RuntimeEndpoints = true
 	SetDebugSchedulerStatus(func() any {
 		return []scheduler.TaskStatus{{Name: "backup_daily", Schedule: "0 2 * * *", Enabled: true}}
 	})

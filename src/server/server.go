@@ -163,6 +163,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	r.Get(APIBasePath(cfg)+"/server/swagger", apiSwaggerSpecHandler(cfg))
 	r.Get(APIBasePath(cfg)+"/server/graphql", graphql.HandleQuery)
 	r.Post(APIBasePath(cfg)+"/server/graphql", graphql.HandleQuery)
+	r.Get(APIBasePath(cfg)+"/homepage", homepageAPIHandler)
 
 	// Standard pages (/server/*)
 	r.Get("/server/about", aboutPageHandler(cfg))
@@ -181,7 +182,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	r.Get(APIBasePath(cfg)+"/server/help/mcp", mcpHelpAPIHandler(cfg, func() []swagger.Route { return apiRoutes }))
 	r.Post("/server/ccpa", ccpaOptOutHandler(cfg))
 	r.Post("/server/consent", consentHandler(cfg))
-	r.Post("/announcements/dismiss", announcementDismissHandler(cfg))
+	r.Post("/server/announcements/dismiss", announcementDismissHandler(cfg))
 
 	// Guest preferences (PART 16). Theme and language live in cookies only;
 	// export/import carry the same two values to another device without any
@@ -224,6 +225,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 		r.Get("/healthz", handler.ServerHealthz(cfg, true, renderHealthPage(cfg)))
 	}
 	r.Get(APIBasePath(cfg)+"/server/healthz", handler.ServerHealthz(cfg, false, renderHealthPage(cfg)))
+	r.Get(APIBasePath(cfg)+"/server/healthz.txt", handler.ServerHealthz(cfg, false, renderHealthPage(cfg)))
 	r.Get("/api/healthz", handler.ServerHealthz(cfg, false, renderHealthPage(cfg)))
 
 	// Metrics endpoints (PART 20 — INTERNAL only). Paths are fixed, not
