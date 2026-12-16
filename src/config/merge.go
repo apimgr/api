@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -18,6 +20,44 @@ import (
 
 var lastGoodConfigFiles = map[string]map[string]interface{}{}
 var configFileCacheMu sync.Mutex
+var configOverridesMu sync.RWMutex
+var configOverrides []ConfigOverride
+var nativeConnectionCredential = regexp.MustCompile(`(?i)(password|pwd)(\s*=\s*)(\{[^}]*\}|"(?:[^"\\]|\\.)*"|'[^']*'|[^;\s]+)`)
+
+// ConfigOverride identifies the layer that replaced an earlier configuration value.
+type ConfigOverride struct {
+	Key           string
+	PreviousLayer string
+	Layer         string
+	value         interface{}
+}
+
+// LastConfigOverrides returns accepted overrides from the most recent full merge.
+func LastConfigOverrides(cfg *ServerConfig) []ConfigOverride {
+	configOverridesMu.RLock()
+	defer configOverridesMu.RUnlock()
+	if cfg == nil {
+		return nil
+	}
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return nil
+	}
+	var effective map[string]interface{}
+	if yaml.Unmarshal(data, &effective) != nil {
+		return nil
+	}
+	accepted := make([]ConfigOverride, 0, len(configOverrides))
+	for _, override := range configOverrides {
+		value, exists := getConfigPath(effective, override.Key)
+		if exists && reflect.DeepEqual(value, override.value) {
+			accepted = append(accepted, ConfigOverride{
+				Key: override.Key, PreviousLayer: override.PreviousLayer, Layer: override.Layer,
+			})
+		}
+	}
+	return accepted
+}
 
 var secretConfigPaths = []string{
 	"server.token",
@@ -62,10 +102,34 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 		return nil, fmt.Errorf("decode configuration defaults: %w", err)
 	}
 	merged := cloneConfigMap(defaultMap)
+	winners := make(map[string]string)
+	var overrides []ConfigOverride
+	var defaultKeys []string
+	collectConfigLeaves(defaultMap, "", &defaultKeys)
+	for _, keyPath := range defaultKeys {
+		winners[keyPath] = "built-in defaults"
+	}
+	applyLayer := func(values map[string]interface{}, source string) {
+		var layerKeys []string
+		collectConfigLeaves(values, "", &layerKeys)
+		for _, keyPath := range layerKeys {
+			value, exists := getConfigPath(values, keyPath)
+			if !exists {
+				continue
+			}
+			if _, exists := getConfigPath(merged, keyPath); exists {
+				overrides = append(overrides, ConfigOverride{
+					Key: keyPath, PreviousLayer: winners[keyPath], Layer: source, value: value,
+				})
+			}
+			winners[keyPath] = source
+		}
+		merged = mergeConfigMap(merged, defaultMap, values)
+	}
 
 	serverPath := filepath.Join(paths.ConfigDir(), "server.yml")
 	if values, ok := readConfigFile(serverPath, true, false); ok {
-		merged = mergeConfigMap(merged, defaultMap, canonicalConfigMap(values))
+		applyLayer(canonicalConfigMap(values), "server.yml")
 	}
 
 	dropDir := configDropInDir(paths.ConfigDir())
@@ -88,7 +152,7 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 		for _, path := range files {
 			if values, ok := readConfigFile(path, false, true); ok {
 				log.Printf("Config: loaded drop-in %s", filepath.Base(path))
-				merged = mergeConfigMap(merged, defaultMap, canonicalConfigMap(values))
+				applyLayer(canonicalConfigMap(values), sourceLayerName(path))
 			}
 		}
 	} else if !os.IsNotExist(err) {
@@ -99,7 +163,7 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 	if values, ok := readConfigFile(secretsPath, true, false); ok {
 		secretValues := canonicalConfigMap(values)
 		secretValues = filterSecretConfig(secretValues, "")
-		merged = mergeConfigMap(merged, defaultMap, secretValues)
+		applyLayer(secretValues, "secrets.yml")
 	}
 	if err := ensureBackupPasswordEncryptionKey(merged, defaults); err != nil {
 		return nil, err
@@ -115,6 +179,9 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 	if err := protectBackupEncryptionPassword(merged, defaults); err != nil {
 		return nil, err
 	}
+	configOverridesMu.Lock()
+	configOverrides = overrides
+	configOverridesMu.Unlock()
 	return yaml.Marshal(merged)
 }
 
@@ -465,7 +532,7 @@ func migrateConfigFiles(_ map[string]interface{}, merged map[string]interface{})
 			}
 			if secretPath == "server.database.url" || secretPath == "server.cache.url" {
 				text, ok := value.(string)
-				if !ok || !urlHasCredentials(text) {
+				if !ok || !urlHasCredentials(text) && !nativeConnectionCredential.MatchString(text) {
 					continue
 				}
 			}
@@ -855,16 +922,15 @@ func configSourceFiles(configDir string) []string {
 	files := []string{filepath.Join(configDir, "server.yml")}
 	dir := configDropInDir(configDir)
 	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return files
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		ext := strings.ToLower(filepath.Ext(name))
-		if entry.IsDir() || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".bak") || strings.HasSuffix(name, "~") || strings.HasSuffix(name, ".orig") || (ext != ".yml" && ext != ".yaml") {
-			continue
+	if err == nil {
+		for _, entry := range entries {
+			name := entry.Name()
+			ext := strings.ToLower(filepath.Ext(name))
+			if entry.IsDir() || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".bak") || strings.HasSuffix(name, "~") || strings.HasSuffix(name, ".orig") || (ext != ".yml" && ext != ".yaml") {
+				continue
+			}
+			files = append(files, filepath.Join(dir, name))
 		}
-		files = append(files, filepath.Join(dir, name))
 	}
 	files = append(files, filepath.Join(configDir, "secrets.yml"))
 	return files
@@ -879,7 +945,8 @@ func isSecretConfigPath(path string, value interface{}, exists bool) bool {
 	}
 	if strings.HasPrefix(path, "server.contact.") {
 		parts := strings.Split(path, ".")
-		if len(parts) == 5 && parts[3] == "webhooks" && parts[4] != "" {
+		if len(parts) >= 4 && (strings.HasPrefix(parts[len(parts)-1], "webhooks_") ||
+			len(parts) == 5 && parts[3] == "webhooks" && parts[4] != "") {
 			return true
 		}
 	}
@@ -890,7 +957,7 @@ func isSecretConfigPath(path string, value interface{}, exists bool) bool {
 	}
 	if (path == "server.database.url" || path == "server.cache.url") && exists {
 		text, ok := value.(string)
-		return ok && urlHasCredentials(text)
+		return ok && (urlHasCredentials(text) || nativeConnectionCredential.MatchString(text))
 	}
 	return false
 }

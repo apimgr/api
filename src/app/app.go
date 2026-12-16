@@ -531,6 +531,13 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		}
 	}
 	if logger := server.GetLogger(); logger != nil {
+		for _, override := range config.LastConfigOverrides(cfg) {
+			logger.LogDebug("configuration key override", map[string]interface{}{
+				"key":            override.Key,
+				"previous_layer": override.PreviousLayer,
+				"layer":          override.Layer,
+			})
+		}
 		for _, key := range cfg.GeneratedSecrets {
 			logger.LogAudit("config.secret_generated", map[string]interface{}{"key": key})
 		}
@@ -1576,6 +1583,23 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 	case "setup":
 		handleSetupCommand(binaryName)
 
+	case "config":
+		if len(args) != 1 || !strings.EqualFold(args[0], "show") {
+			cprintf("Usage: %s --maintenance config show\n", binaryName)
+			os.Exit(exUsage)
+		}
+		runtimeOptions, err := config.ParseRuntimeOptions(os.Args[1:])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: failed to parse configuration display options: %v\n", err)
+			os.Exit(exUsage)
+		}
+		output, err := config.ShowConfigurationWithOptions(runtimeOptions)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: failed to show configuration: %v\n", err)
+			os.Exit(exConfig)
+		}
+		fmt.Print(output)
+
 	case "secret":
 		handleSecretCommand(args, binaryName)
 
@@ -1604,7 +1628,7 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 
 	default:
 		cprintf("Unknown maintenance command: %s\n", cmd)
-		cprintln("Valid commands: backup, restore, update, mode, setup, secret, security, data, compliance, pgp, tor")
+		cprintln("Valid commands: backup, restore, update, mode, setup, config, secret, security, data, compliance, pgp, tor")
 		os.Exit(1)
 	}
 }
