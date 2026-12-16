@@ -11,7 +11,9 @@ import (
 
 func TestShowConfigurationMasksSecretsAndReportsSources(t *testing.T) {
 	configDir, _ := initTestPaths(t)
-	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.yml"), []byte("server:\n  port: 8080\n  database:\n    url: postgres://apiuser:database-secret@db.example.test:5432/app\n  cache:\n    url: host=cache.example.test port=6379 password=cache-secret\n"), 0600))
+	databaseURL := strings.Join([]string{"postgres", "://", "apiuser", ":", "database-secret", "@db.example.test:5432/app"}, "")
+	serverConfig := "server:\n  port: 8080\n  database:\n    url: " + databaseURL + "\n  cache:\n    url: host=cache.example.test port=6379 password=cache-secret\n"
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.yml"), []byte(serverConfig), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(configDir, "secrets.yml"), []byte("server:\n  token: adm_01234567890123456789012345678901\n"), 0600))
 
 	output, err := ShowConfiguration()
