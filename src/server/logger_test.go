@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -619,6 +620,9 @@ func TestNewLoggerWithDebugEnabled(t *testing.T) {
 }
 
 func TestValidateLokiPushURL(t *testing.T) {
+	credentialsURL, err := url.Parse("https://logs.example/loki/api/v1/push")
+	require.NoError(t, err)
+	credentialsURL.User = url.UserPassword("user", "pass")
 	tests := []struct {
 		name string
 		url  string
@@ -628,7 +632,7 @@ func TestValidateLokiPushURL(t *testing.T) {
 		{name: "private http", url: "http://10.0.0.4:3100/loki/api/v1/push", want: true},
 		{name: "public http", url: "http://logs.example/loki/api/v1/push"},
 		{name: "wrong path", url: "https://logs.example/api/v1/push"},
-		{name: "credentials in URL", url: "https://user:pass@logs.example/loki/api/v1/push"},
+		{name: "credentials in URL", url: credentialsURL.String()},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

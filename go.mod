@@ -13,7 +13,7 @@ require (
 	github.com/chromedp/chromedp v0.16.0
 	github.com/cretz/bine v0.2.0
 	github.com/go-acme/lego/v5 v5.6.0
-	github.com/go-chi/chi/v5 v5.1.0
+	github.com/go-chi/chi/v5 v5.3.0
 	github.com/go-playground/validator/v10 v10.30.5
 	github.com/google/open-location-code/go v0.0.0-20250620134813-83986da0156b
 	github.com/google/uuid v1.6.0
