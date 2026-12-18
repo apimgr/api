@@ -26,8 +26,8 @@ type ContactRoleConfig struct {
 	Webhooks ContactWebhooksConfig `yaml:"webhooks"`
 }
 
-// ContactWebhooksConfig is an open transport-name to URL/secret map. A
-// transport's signing key is stored in the sibling <name>_secret entry.
+// ContactWebhooksConfig maps declared transport names to URLs and optional
+// sibling <name>_secret values. The schema drops undeclared transport keys.
 type ContactWebhooksConfig map[string]string
 
 // IsEmpty reports whether the role has neither an email address nor any

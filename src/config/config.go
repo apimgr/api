@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/apimgr/api/src/common/i18n"
+	"github.com/apimgr/api/src/health"
 	"github.com/apimgr/api/src/paths"
 	"gopkg.in/yaml.v3"
 )
@@ -787,7 +788,7 @@ type BrandingConfig struct {
 	Favicon string `yaml:"favicon"`
 	// Absolute file path or https:// URL; empty = use embedded default
 	Logo string `yaml:"logo"`
-// Content is loaded from server.d/branding.yml and never written to server.yml.
+	// Content is loaded from server.d/branding.yml and never written to server.yml.
 	Content map[string]PageContentConfig `yaml:"content"`
 }
 
@@ -1114,6 +1115,21 @@ type LogsConfig struct {
 	Audit    AuditLogConfig    `yaml:"audit"`
 	Security SecurityLogConfig `yaml:"security"`
 	Debug    DebugLogConfig    `yaml:"debug"`
+	Syslog   SyslogLogConfig   `yaml:"syslog"`
+}
+
+// SyslogLogConfig configures the optional RFC 5424 remote syslog sink.
+type SyslogLogConfig struct {
+	Enabled           bool   `yaml:"enabled"`
+	ForwardDebug      bool   `yaml:"forward_debug"`
+	Address           string `yaml:"address"`
+	Transport         string `yaml:"transport"`
+	AppName           string `yaml:"app_name"`
+	Facility          string `yaml:"facility"`
+	TLSVerifyPeer     *bool  `yaml:"tls_verify_peer"`
+	TLSCAFile         string `yaml:"tls_ca_file"`
+	TLSClientCertFile string `yaml:"tls_client_cert_file"`
+	TLSClientKeyFile  string `yaml:"tls_client_key_file"`
 }
 
 // LogConfig holds settings for a log type
@@ -1434,6 +1450,7 @@ func defaultConfig() *ServerConfig {
 	if hostname == "" {
 		hostname = "localhost"
 	}
+	tlsVerifyPeer := true
 
 	return &ServerConfig{
 		Debug: DebugConfig{
@@ -1667,6 +1684,12 @@ func defaultConfig() *ServerConfig {
 					Format:   "text",
 					Rotate:   "weekly,50MB",
 					Keep:     "none",
+				},
+				Syslog: SyslogLogConfig{
+					Transport:     "udp",
+					AppName:       paths.ProjectName,
+					Facility:      "user",
+					TLSVerifyPeer: &tlsVerifyPeer,
 				},
 			},
 			Tokens: ServerTokenConfig{
@@ -1906,9 +1929,18 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 
 	// Secrets are generated only after all configuration sources have been
 	// merged, then persisted to secrets.yml before the process serves traffic.
-	secretsChanged, err := ensureFirstRunSecrets(cfg)
-	if err != nil {
-		return cfg, err
+	secretsUnreadable := health.HasDegradedReason("secrets_unreadable")
+	secretsChanged := false
+	if !secretsUnreadable {
+		secretsChanged, err = ensureFirstRunSecrets(cfg)
+		if err != nil {
+			return cfg, err
+		}
+	}
+	invalidOperatorToken := !validOperatorToken(cfg.Server.Token)
+	health.SetDegradedReasonSource("server_token_invalid", "operator_token", invalidOperatorToken)
+	if invalidOperatorToken {
+		log.Printf("ERROR: invalid server.token; operator authentication is disabled until the token is repaired")
 	}
 	if secretsChanged {
 		if err := Save(cfg); err != nil {

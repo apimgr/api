@@ -113,6 +113,13 @@
     "title": "服务器状态",
     "all_operational": "所有系统运行正常",
     "degraded": "降级",
+    "degraded_reasons_title": "状态降级原因",
+    "degraded_reasons": {
+      "server_token_invalid": "操作员令牌无效",
+      "secrets_unreadable": "无法读取密钥文件",
+      "config_conflict": "配置别名冲突",
+      "config_migration_failed": "无法迁移旧配置值"
+    },
     "unhealthy": "不健康",
     "healthy": "健康",
     "version": "版本",
@@ -123,6 +130,10 @@
       "production": "生产",
       "development": "开发",
       "debug": "调试"
+    },
+    "db_locality": {
+      "local": "本地",
+      "remote": "远程"
     },
     "status": {
       "healthy": "所有系统正常",
@@ -164,6 +175,8 @@
       "build_date": "构建日期",
       "uptime": "运行时间",
       "mode": "模式",
+      "db_type": "数据库类型",
+      "db_locality": "数据库位置",
       "timestamp": "时间戳",
       "component": "组件",
       "status": "状态"

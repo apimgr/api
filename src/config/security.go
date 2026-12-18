@@ -23,6 +23,10 @@ import (
 const atRestCipherPrefix = "enc:v1:"
 const dnsCredentialCipherPrefix = atRestCipherPrefix
 
+var operatorTokenPattern = regexp.MustCompile(`^adm_[A-Za-z0-9]{32}$`)
+
+func validOperatorToken(token string) bool { return operatorTokenPattern.MatchString(token) }
+
 // ErrBackupPasswordUnreadable means the configured backup encryption
 // password is ciphertext that cannot be opened with the current key.
 var ErrBackupPasswordUnreadable = errors.New("backup.password_unreadable")

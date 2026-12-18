@@ -30,6 +30,7 @@ lint:
     - go vet ./...
     - staticcheck ./...
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"'
     - if: '$CI_PIPELINE_SOURCE != "schedule"'
 
 build:
@@ -56,6 +57,7 @@ build:
         fi
       done
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"'
     - if: '$CI_PIPELINE_SOURCE != "schedule"'
 
 test:
@@ -73,7 +75,106 @@ test:
       if [ "$PCT" -lt "$THRESHOLD" ]; then echo "coverage ${PCT}% is below ${THRESHOLD}%" >&2; exit 1; fi
   coverage: '/^total:.*\s([0-9.]+)%$/'
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"'
     - if: '$CI_PIPELINE_SOURCE != "schedule"'
+
+build:devel:
+  stage: build
+  script:
+    - go generate ./src/swagger
+    - |
+      set -eu
+      VERSION="${CI_COMMIT_SHA:0:7}"
+      BUILD_EPOCH="$(date -u +%s)"
+      if [ -f site.txt ]; then OFFICIAL_SITE="$(head -n 1 site.txt)"; else OFFICIAL_SITE="${OFFICIAL_SITE:-}"; fi
+      LDFLAGS="-s -w -X main.Version=${VERSION} -X main.CommitID=${VERSION} -X main.BuildEpoch=${BUILD_EPOCH} -X main.OfficialSite=${OFFICIAL_SITE}"
+      for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64; do
+        goos="${target%/*}"
+        goarch="${target#*/}"
+        ext=""
+        [ "$goos" != windows ] || ext=".exe"
+        GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags "$LDFLAGS" -o "api-${goos}-${goarch}${ext}" ./src
+        GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags "$LDFLAGS" -o "api-cli-${goos}-${goarch}${ext}" ./src/client
+      done
+      printf 'RELEASE_VERSION=%s\n' "$VERSION" > release.env
+  artifacts:
+    paths:
+      - api-*
+    reports:
+      dotenv: release.env
+    expire_in: 1 day
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
+
+sbom:devel:
+  stage: package
+  needs:
+    - job: build:devel
+      artifacts: true
+  script:
+    - cyclonedx-gomod mod -json -output "api-${RELEASE_VERSION}-sbom.cdx.json"
+  artifacts:
+    paths:
+      - api-*-sbom.cdx.json
+    expire_in: 1 day
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
+
+release:devel:
+  stage: release
+  image: casjaysdev/go:latest
+  needs:
+    - job: build:devel
+      artifacts: true
+    - job: sbom:devel
+      artifacts: true
+    - job: test
+      artifacts: false
+  script:
+    - |
+      set -eu
+      if [ -z "${GITLAB_TOKEN:-}" ]; then echo "Set the GITLAB_TOKEN CI variable with release API access" >&2; exit 1; fi
+      curl --fail-with-body --silent --show-error --request DELETE --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/devel" || true
+      curl --fail-with-body --silent --show-error --request DELETE --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/repository/tags/devel" || true
+      printf '%s\n' "${RELEASE_VERSION}" > version.txt
+      tar --exclude='.git' --exclude='api-*' --exclude='version.txt' --exclude='sha256.txt' --exclude='sha512.txt' -czf "api-${RELEASE_VERSION}-source.tar.gz" .
+      FILES="$(find . -maxdepth 1 -type f -name 'api-*' -printf '%f\n' | sort) version.txt"
+      sha256sum $FILES > sha256.txt
+      sha512sum $FILES > sha512.txt
+      curl --fail-with-body --silent --show-error --request POST --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+        --data-urlencode "name=Devel Build ${RELEASE_VERSION}" \
+        --data-urlencode "tag_name=devel" \
+        --data-urlencode "description=Devel build: ${RELEASE_VERSION}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+      for file in $FILES sha256.txt sha512.txt; do
+        case "$file" in
+          *-sbom.cdx.json) source_job="sbom:devel" ;;
+          *-source.tar.gz|sha256.txt|sha512.txt|version.txt) source_job="release:devel" ;;
+          *) source_job="build:devel" ;;
+        esac
+        artifact_url="${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_SHA}/raw/${file}?job=${source_job}"
+        curl --fail-with-body --silent --show-error --request POST --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+          --data-urlencode "name=${file}" --data-urlencode "url=${artifact_url}" --data-urlencode "link_type=other" \
+          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/devel/assets/links"
+      done
+  artifacts:
+    paths:
+      - api-*
+      - sha256.txt
+      - sha512.txt
+      - version.txt
+    expire_in: 1 day
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
 
 secret-scan:
   stage: security
@@ -223,6 +324,8 @@ docker:build:
       docker pull "$IMAGE_TAG"
       ./tests/check_image.sh "$IMAGE_TAG"
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
     - if: '$CI_COMMIT_TAG =~ /^\d{14}-beta$/'
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'

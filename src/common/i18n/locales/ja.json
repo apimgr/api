@@ -113,6 +113,13 @@
     "title": "サーバーの状態",
     "all_operational": "すべてのシステムが正常に稼働しています",
     "degraded": "低下",
+    "degraded_reasons_title": "状態低下の理由",
+    "degraded_reasons": {
+      "server_token_invalid": "オペレータートークンが無効です",
+      "secrets_unreadable": "シークレットファイルを読み取れません",
+      "config_conflict": "設定エイリアスが競合しています",
+      "config_migration_failed": "旧形式の設定値を移行できませんでした"
+    },
     "unhealthy": "異常",
     "healthy": "正常",
     "version": "バージョン",
@@ -123,6 +130,10 @@
       "production": "本番",
       "development": "開発",
       "debug": "デバッグ"
+    },
+    "db_locality": {
+      "local": "ローカル",
+      "remote": "リモート"
     },
     "status": {
       "healthy": "すべてのシステムが正常です",
@@ -164,6 +175,8 @@
       "build_date": "ビルド日時",
       "uptime": "稼働時間",
       "mode": "モード",
+      "db_type": "データベースの種類",
+      "db_locality": "データベースの場所",
       "timestamp": "タイムスタンプ",
       "component": "コンポーネント",
       "status": "状態"

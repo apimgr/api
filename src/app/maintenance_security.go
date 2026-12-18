@@ -33,7 +33,7 @@ func handleSecurityMaintenance(args []string, binaryName string) {
 		os.Exit(exUnavailable)
 	}
 	defer func() { _ = database.Close() }()
-	if err := server.InitLogger(&cfg.Server.Logs); err != nil {
+	if err := server.InitLoggerForConfig(cfg); err != nil {
 		cprintf("❌ Failed to initialize security log: %v\n", err)
 		os.Exit(exUnavailable)
 	}

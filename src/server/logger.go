@@ -31,6 +31,9 @@ type Logger struct {
 	securityLog *log.Logger
 	debugLog    *log.Logger
 	config      *config.LogsConfig
+	lokiConfig  config.MetricsLokiConfig
+	secrets     []string
+	remote      *remoteLogForwarder
 }
 
 type criticalLogWriter struct {
@@ -117,7 +120,15 @@ func isHealthCheckPathForBase(path, apiBase string) bool {
 }
 
 // NewLogger creates a new logger instance
-func NewLogger(cfg *config.LogsConfig) (*Logger, error) {
+func NewLogger(cfg *config.LogsConfig, lokiConfig ...config.MetricsLokiConfig) (*Logger, error) {
+	var loki config.MetricsLokiConfig
+	if len(lokiConfig) > 0 {
+		loki = lokiConfig[0]
+	}
+	return newLogger(cfg, loki, nil)
+}
+
+func newLogger(cfg *config.LogsConfig, loki config.MetricsLokiConfig, secrets []string) (*Logger, error) {
 	logDir := paths.LogDir()
 
 	// Ensure log directory exists
@@ -126,7 +137,9 @@ func NewLogger(cfg *config.LogsConfig) (*Logger, error) {
 	}
 
 	logger := &Logger{
-		config: cfg,
+		config:     cfg,
+		lokiConfig: loki,
+		secrets:    uniqueSecrets(secrets),
 	}
 
 	// Initialize access log
@@ -165,6 +178,12 @@ func NewLogger(cfg *config.LogsConfig) (*Logger, error) {
 			return nil, err
 		}
 	}
+	remote, err := newRemoteLogForwarder(logger.lokiConfig, cfg.Syslog, logger.secrets...)
+	if err != nil {
+		_ = closeLogFiles(logger.fileClosers())
+		return nil, fmt.Errorf("configure remote log delivery: %w", err)
+	}
+	logger.remote = remote
 
 	return logger, nil
 }
@@ -264,6 +283,8 @@ func (l *Logger) LogAccess(r *http.Request, status int, size int, duration time.
 	if status >= 200 && status < 300 && isHealthCheckPath(r.URL.Path) {
 		return
 	}
+	requestPath := r.URL.Path
+	l.forwardRemote("access", "info", fmt.Sprintf("%s %s %d %d", r.Method, requestPath, status, size), false)
 
 	switch l.config.Access.Format {
 	case "apache", "combined":
@@ -334,7 +355,7 @@ func (l *Logger) LogAccess(r *http.Request, status int, size int, duration time.
 // LogServer logs application events
 func (l *Logger) LogServer(level, message string) {
 	level, message = credentialSanitize.SanitizeLogText(level), credentialSanitize.SanitizeLogText(message)
-	globalRecentLog.add(level, message, map[string]string{"log": "server"})
+	l.forwardRemote("server", level, message, false)
 	if l.serverLog == nil {
 		return
 	}
@@ -362,7 +383,8 @@ func (l *Logger) LogError(err error, context map[string]interface{}) {
 	}
 	errMessage := credentialSanitize.SanitizeLogText(err.Error())
 	context = credentialSanitize.SanitizeLogFields(context)
-	globalRecentLog.add("ERROR", errMessage, map[string]string{"log": "error"})
+	fields, _ := json.Marshal(context)
+	l.forwardRemote("error", "error", errMessage+" "+string(fields), false)
 	if l.errorLog == nil {
 		return
 	}
@@ -392,7 +414,6 @@ func (l *Logger) LogError(err error, context map[string]interface{}) {
 func (l *Logger) LogApp(level, message string, fields map[string]interface{}) {
 	level, message = credentialSanitize.SanitizeLogText(level), credentialSanitize.SanitizeLogText(message)
 	fields = credentialSanitize.SanitizeLogFields(fields)
-	globalRecentLog.add(level, message, map[string]string{"log": "app"})
 	if l.appLog == nil {
 		return
 	}
@@ -438,6 +459,8 @@ func (l *Logger) LogAudit(event string, details map[string]interface{}) {
 	if err := database.WriteAuditEvent(context.Background(), event, "", "", details); err != nil {
 		log.Printf("audit: write %s failed: %s", credentialSanitize.SanitizeLogText(event), credentialSanitize.SanitizeLogText(err.Error()))
 	}
+	encoded, _ := json.Marshal(credentialSanitize.SanitizeLogFields(details))
+	l.forwardRemote("audit", "info", event+" "+string(encoded), false)
 }
 
 // LogSecurity logs security events
@@ -448,6 +471,8 @@ func (l *Logger) LogSecurity(event string, ip string, details map[string]interfa
 
 	event, ip = credentialSanitize.SanitizeLogText(event), credentialSanitize.SanitizeLogText(ip)
 	details = credentialSanitize.SanitizeLogFields(details)
+	encoded, _ := json.Marshal(details)
+	l.forwardRemote("security", "warn", event+" from "+ip+" "+string(encoded), false)
 	timestamp := time.Now().Format("2006-01-02 15:04:05")
 
 	switch l.config.Security.Format {
@@ -501,6 +526,8 @@ func (l *Logger) LogDebug(message string, context map[string]interface{}) {
 
 	message = credentialSanitize.SanitizeLogText(message)
 	context = credentialSanitize.SanitizeLogFields(context)
+	encoded, _ := json.Marshal(context)
+	l.forwardRemote("debug", "debug", message+" "+string(encoded), true)
 	switch l.config.Debug.Format {
 	case "text":
 		timestamp := time.Now().Format("2006-01-02 15:04:05")
@@ -518,6 +545,13 @@ func (l *Logger) LogDebug(message string, context map[string]interface{}) {
 		data, _ := json.Marshal(credentialSanitize.SanitizeLogFields(entry))
 		l.debugLog.Println(string(data))
 	}
+}
+
+func (l *Logger) forwardRemote(source, level, message string, debug bool) {
+	if l == nil || l.remote == nil {
+		return
+	}
+	l.remote.enqueue(remoteLogEvent{Source: source, Level: level, Message: message}, debug)
 }
 
 // formatCustom formats a custom log line using variables
@@ -554,12 +588,33 @@ func (l *Logger) formatCustom(format string, r *http.Request, status int, size i
 var globalLogger *Logger
 
 // InitLogger initializes the global logger
-func InitLogger(cfg *config.LogsConfig) error {
-	logger, err := NewLogger(cfg)
+func InitLogger(cfg *config.LogsConfig, lokiConfig ...config.MetricsLokiConfig) error {
+	logger, err := NewLogger(cfg, lokiConfig...)
 	if err != nil {
 		return err
 	}
+	return installLogger(logger)
+}
+
+// InitLoggerForConfig initializes logging with all configured secret values
+// available to the remote-sink redactor.
+func InitLoggerForConfig(cfg *config.ServerConfig) error {
+	if cfg == nil {
+		return fmt.Errorf("server configuration is required")
+	}
+	logger, err := newLogger(&cfg.Server.Logs, cfg.Server.Metrics.Loki, configuredSecretValues(cfg))
+	if err != nil {
+		return err
+	}
+	return installLogger(logger)
+}
+
+func installLogger(logger *Logger) error {
+	previous := globalLogger
 	globalLogger = logger
+	if previous != nil && previous.remote != nil {
+		previous.remote.close()
+	}
 	return nil
 }
 

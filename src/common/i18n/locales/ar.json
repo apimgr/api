@@ -113,6 +113,13 @@
     "title": "حالة الخادم",
     "all_operational": "جميع الأنظمة تعمل بشكل طبيعي",
     "degraded": "أداء متدهور",
+    "degraded_reasons_title": "أسباب تدهور الحالة",
+    "degraded_reasons": {
+      "server_token_invalid": "رمز المشغل غير صالح",
+      "secrets_unreadable": "تعذرت قراءة ملف الأسرار",
+      "config_conflict": "تعارض أسماء إعدادات قديمة",
+      "config_migration_failed": "تعذرت ترحيل قيمة إعداد قديمة"
+    },
     "unhealthy": "غير سليم",
     "healthy": "سليم",
     "version": "الإصدار",
@@ -123,6 +130,10 @@
       "production": "الإنتاج",
       "development": "التطوير",
       "debug": "تصحيح الأخطاء"
+    },
+    "db_locality": {
+      "local": "محلي",
+      "remote": "بعيد"
     },
     "status": {
       "healthy": "جميع الأنظمة تعمل",
@@ -164,6 +175,8 @@
       "build_date": "تاريخ البناء",
       "uptime": "مدة التشغيل",
       "mode": "الوضع",
+      "db_type": "نوع قاعدة البيانات",
+      "db_locality": "موقع قاعدة البيانات",
       "timestamp": "الطابع الزمني",
       "component": "المكوّن",
       "status": "الحالة"

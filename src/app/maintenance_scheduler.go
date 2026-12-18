@@ -44,7 +44,7 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		fmt.Fprintln(os.Stderr, "Failed to configure the audit log")
 		return exUnavailable
 	}
-	if err := server.InitLogger(&cfg.Server.Logs); err != nil {
+	if err := server.InitLoggerForConfig(cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "Failed to configure logging")
 		return exUnavailable
 	}

@@ -1,6 +1,22 @@
 package config
 
-import "strings"
+import (
+	"strings"
+	"sync"
+)
+
+// Keep this allowlist aligned with the declared adapters in IDEA.md.
+var knownContactWebhookTransports = map[string]struct{}{
+	"telegram":   {},
+	"discord":    {},
+	"slack":      {},
+	"mattermost": {},
+	"pushover":   {},
+	"gotify":     {},
+	"generic":    {},
+}
+
+var unknownContactWebhookWarnings sync.Map
 
 var canonicalConfigSections = map[string]string{
 	"backup":      "server.backup",
@@ -182,16 +198,36 @@ func normalizeContactWebhookKeys(root map[string]interface{}) {
 			if transport == "" {
 				continue
 			}
+			if _, known := knownContactWebhookTransports[strings.TrimSuffix(transport, "_secret")]; !known {
+				warnUnknownContactWebhook(roleName, transport)
+				delete(role, key)
+				continue
+			}
 			if webhooks == nil {
 				webhooks = map[string]interface{}{}
 			}
 			webhooks[transport] = value
 			delete(role, key)
 		}
+		for transport := range webhooks {
+			if _, known := knownContactWebhookTransports[strings.TrimSuffix(transport, "_secret")]; !known {
+				warnUnknownContactWebhook(roleName, transport)
+				delete(webhooks, transport)
+			}
+		}
 		if len(webhooks) > 0 {
 			role["webhooks"] = webhooks
 		}
 	}
+}
+
+func warnUnknownContactWebhook(role, transport string) {
+	transport = strings.TrimSuffix(transport, "_secret")
+	path := "contact." + role + ".webhooks_" + transport
+	if _, loaded := unknownContactWebhookWarnings.LoadOrStore(path, struct{}{}); loaded {
+		return
+	}
+	logConfigWarning(path + " is undeclared; ignoring it")
 }
 
 func mergeConfigValues(base, overlay interface{}) interface{} {

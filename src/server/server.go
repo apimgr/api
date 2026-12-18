@@ -1802,20 +1802,17 @@ func mountMetrics(r chi.Router, cfg *config.ServerConfig) {
 	mc := cfg.Server.Metrics
 	m := metrics.GetMetrics()
 
-	// max_age is a duration string in server.yml; an unparseable value
-	// falls back to the documented 1h default rather than failing startup.
-	maxAge, err := time.ParseDuration(mc.Loki.MaxAge)
-	if err != nil || maxAge <= 0 {
-		maxAge = time.Hour
-	}
-
 	wrap := func(token string, h http.Handler) http.HandlerFunc {
 		handler := metrics.AuthMiddleware(token, mc.Auth.AllowUnauthenticated, h)
 		return handler.ServeHTTP
 	}
 	prometheusHandler := wrap(mc.Auth.Tokens.Prometheus, m.PrometheusHandler())
 	grafanaHandler := wrap(mc.Auth.Tokens.Grafana, m.GrafanaHandler(paths.ProjectName))
-	lokiHandler := wrap(mc.Auth.Tokens.Loki, m.LokiHandler(metricsLogSource(), mc.Loki.MaxEntries, maxAge))
+	var lokiStatus metrics.LokiStatusSource
+	if logger := GetLogger(); logger != nil {
+		lokiStatus = logger.remote
+	}
+	lokiHandler := wrap(mc.Auth.Tokens.Loki, m.LokiStatusHandler(lokiStatus))
 
 	mount := func(prefix string, namedServices bool) {
 		r.Get(prefix, prometheusHandler)

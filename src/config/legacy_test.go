@@ -1,16 +1,128 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/apimgr/api/src/health"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
+
+func TestMigrateLegacyDNSProviderConflictIsPreserved(t *testing.T) {
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("ssl:\n  dns01:\n    provider: cloudflare\n  letsencrypt:\n    provider: route53\n"), &document))
+	t.Cleanup(func() {
+		health.SetDegradedReasonSource("config_conflict", "legacy_dns_provider", false)
+	})
+	assert.False(t, migrateLegacyDNSConfig(document.Content[0], t.TempDir()))
+	assert.NotNil(t, mappingValue(mappingValue(mappingValue(document.Content[0], "ssl"), "dns01"), "provider"))
+	assert.True(t, health.HasDegradedReason("config_conflict"))
+}
+
+func TestMigrateLegacyEncryptedDNSCredentials(t *testing.T) {
+	key, err := randomSecretString(encryptionKeyBytes, true)
+	require.NoError(t, err)
+	jsonCredentials, err := json.Marshal(map[string]string{"DNSUPDATE_NAMESERVER": "127.0.0.1"})
+	require.NoError(t, err)
+	ciphertext, err := EncryptAtRestSecret(string(jsonCredentials), key)
+	require.NoError(t, err)
+	configDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "secrets.yml"), []byte("server:\n  security:\n    encryption_key: "+key+"\n"), 0600))
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("ssl:\n  letsencrypt:\n    dns_provider: rfc2136\n    credentials_encrypted: "+ciphertext+"\n"), &document))
+	t.Cleanup(func() {
+		health.SetDegradedReasonSource("config_migration_failed", "legacy_dns_credentials", false)
+	})
+	assert.True(t, migrateLegacyDNSConfig(document.Content[0], configDir))
+	credentials := mappingValue(mappingValue(mappingValue(document.Content[0], "ssl"), "letsencrypt"), "dns_credentials")
+	sealed := mappingValue(credentials, "DNSUPDATE_NAMESERVER").Value
+	assert.True(t, strings.HasPrefix(sealed, dnsCredentialCipherPrefix))
+	plain, err := DecryptDNSCredential(sealed, key, "")
+	require.NoError(t, err)
+	assert.Equal(t, "127.0.0.1", plain)
+	assert.Nil(t, mappingValue(mappingValue(mappingValue(document.Content[0], "ssl"), "letsencrypt"), "credentials_encrypted"))
+}
+
+func TestSuccessfulDNSCredentialMigrationDoesNotClearPriorFailure(t *testing.T) {
+	key, err := randomSecretString(encryptionKeyBytes, true)
+	require.NoError(t, err)
+	jsonCredentials, err := json.Marshal(map[string]string{"DNSUPDATE_NAMESERVER": "127.0.0.1"})
+	require.NoError(t, err)
+	ciphertext, err := EncryptAtRestSecret(string(jsonCredentials), key)
+	require.NoError(t, err)
+	configDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "secrets.yml"), []byte("server:\n  security:\n    encryption_key: "+key+"\n"), 0600))
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("ssl:\n  letsencrypt:\n    dns_provider: rfc2136\n    credentials_encrypted: "+ciphertext+"\n"), &document))
+	health.SetDegradedReasonSource("config_migration_failed", "legacy_dns_credentials", true)
+	t.Cleanup(func() {
+		health.SetDegradedReasonSource("config_migration_failed", "legacy_dns_credentials", false)
+	})
+
+	assert.True(t, migrateLegacyDNSConfig(document.Content[0], configDir))
+	assert.True(t, health.HasDegradedReason("config_migration_failed"))
+}
+
+func TestMigrateLegacyDNSProviderValidationFailurePreservesSourceAndBackup(t *testing.T) {
+	key, err := randomSecretString(encryptionKeyBytes, true)
+	require.NoError(t, err)
+	jsonCredentials, err := json.Marshal(map[string]string{"DNSUPDATE_NAMESERVER": "127.0.0.1"})
+	require.NoError(t, err)
+	ciphertext, err := EncryptAtRestSecret(string(jsonCredentials), key)
+	require.NoError(t, err)
+	configDir := t.TempDir()
+	path := filepath.Join(configDir, "server.yml")
+	original := []byte("security:\n  encryption_key: " + key + "\nssl:\n  letsencrypt:\n    dns_provider: cloudflare\n    credentials_encrypted: " + ciphertext + "\n")
+	require.NoError(t, os.WriteFile(path, original, 0600))
+	t.Cleanup(func() {
+		health.SetDegradedReasonSource("config_migration_failed", "legacy_dns_credentials", false)
+	})
+	migrateLegacyConfigFile(path, configDir)
+	backup, err := os.ReadFile(path + ".bak")
+	require.NoError(t, err)
+	assert.Equal(t, original, backup)
+	current, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, original, current)
+	assert.True(t, health.HasDegradedReason("config_migration_failed"))
+}
+
+func TestMigrateLegacySchedulerTasksRemovesUnsupportedFields(t *testing.T) {
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("scheduler:\n  tasks:\n    backup_daily:\n      enabled: true\n      schedule: '@daily'\n      timeout: 1h\n      obsolete: remove-me\n    ssl_renewal:\n      enabled: true\n      schedule: '0 3 * * *'\n"), &document))
+	assert.True(t, migrateLegacySchedulerNode(document.Content[0]))
+	tasks := mappingValue(mappingValue(document.Content[0], "scheduler"), "tasks")
+	backup := mappingValue(tasks, "backup_daily")
+	assert.Nil(t, mappingValue(backup, "obsolete"))
+	assert.NotNil(t, mappingValue(backup, "schedule"))
+	assert.Nil(t, mappingValue(tasks, "ssl_renewal"))
+}
+
+func TestUnknownDefinedConfigKeyIsWarnedOnceAndPreserved(t *testing.T) {
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("server:\n  unexpected: true\n"), &document))
+	legacyUnknownWarningMu.Lock()
+	legacyUnknownWarnings = map[string]bool{}
+	legacyUnknownWarningMu.Unlock()
+	t.Cleanup(func() {
+		legacyUnknownWarningMu.Lock()
+		legacyUnknownWarnings = map[string]bool{}
+		legacyUnknownWarningMu.Unlock()
+	})
+	assert.False(t, migrateLegacyServerNode(document.Content[0]))
+	assert.False(t, migrateLegacyServerNode(document.Content[0]))
+	legacyUnknownWarningMu.Lock()
+	warned := legacyUnknownWarnings["server.unexpected"]
+	legacyUnknownWarningMu.Unlock()
+	assert.True(t, warned)
+	assert.NotNil(t, mappingValue(mappingValue(document.Content[0], "server"), "unexpected"))
+}
 
 func TestMigrateLegacyConfigLayoutKeepsSourceAndCanonicalPrecedence(t *testing.T) {
 	configDir := t.TempDir()
@@ -144,6 +256,25 @@ func TestMigrateLegacyDNSCredentialAliases(t *testing.T) {
 	assert.Nil(t, getConfigPathValue(values, "ssl.letsencrypt.dns_credentials_CF_DNS_API_TOKEN"))
 }
 
+func TestMigrateLegacyDNSCredentialConflictsStayInSourceAndBackup(t *testing.T) {
+	configDir := t.TempDir()
+	path := filepath.Join(configDir, "server.yml")
+	original := []byte("ssl:\n  letsencrypt:\n    dns_credentials_DNSUPDATE_NAMESERVER: first.example:53\n    dns_credentials_DNSUPDATE_NAMESERVER: second.example:53\n")
+	require.NoError(t, os.WriteFile(path, original, 0600))
+	t.Cleanup(func() { health.SetDegradedReasonSource("config_conflict", "legacy_dns_alias", false) })
+
+	migrateLegacyConfigLayout(configDir)
+
+	backup, err := os.ReadFile(path + ".bak")
+	require.NoError(t, err)
+	assert.Equal(t, original, backup)
+	migrated, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(migrated), "first.example:53")
+	assert.Contains(t, string(migrated), "second.example:53")
+	assert.True(t, health.HasDegradedReason("config_conflict"))
+}
+
 func TestMigrateLegacySecurityWebAdminAndDatabaseAliases(t *testing.T) {
 	var document yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(`server:
@@ -223,6 +354,10 @@ func TestMigrateLegacyScheduleKeepsUnmigratedValuesInBackup(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(migrated), "unknown_task")
 	assert.NotContains(t, string(migrated), "99 99 * * *")
+}
+
+func TestValidLegacyScheduleAcceptsSundayAsSeven(t *testing.T) {
+	assert.True(t, validLegacySchedule("0 3 * * 7"))
 }
 
 func TestMigrateLegacyTopLevelDatabaseWithoutServerSection(t *testing.T) {

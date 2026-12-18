@@ -618,6 +618,169 @@ func TestNewLoggerWithDebugEnabled(t *testing.T) {
 	assert.NotNil(t, l.debugLog)
 }
 
+func TestValidateLokiPushURL(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want bool
+	}{
+		{name: "https full path", url: "https://logs.example/loki/api/v1/push", want: true},
+		{name: "private http", url: "http://10.0.0.4:3100/loki/api/v1/push", want: true},
+		{name: "public http", url: "http://logs.example/loki/api/v1/push"},
+		{name: "wrong path", url: "https://logs.example/api/v1/push"},
+		{name: "credentials in URL", url: "https://user:pass@logs.example/loki/api/v1/push"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateLokiPushURL(test.url)
+			if test.want {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestLokiPushUsesBatchContractAndAuthentication(t *testing.T) {
+	type requestCapture struct {
+		contentType   string
+		tenant        string
+		authorization string
+		body          lokiPushRequest
+		decodeErr     error
+	}
+	requests := make(chan requestCapture, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body lokiPushRequest
+		decodeErr := json.NewDecoder(r.Body).Decode(&body)
+		requests <- requestCapture{contentType: r.Header.Get("Content-Type"), tenant: r.Header.Get("X-Scope-OrgID"), authorization: r.Header.Get("Authorization"), body: body, decodeErr: decodeErr}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	settings := config.MetricsLokiConfig{Enabled: true, URL: server.URL + "/loki/api/v1/push", Tenant: "tenant-a", Token: config.MetricsLokiTokenConfig{Push: "push-secret"}, Environment: "test"}
+	forwarder, err := newRemoteLogForwarder(settings, config.SyslogLogConfig{})
+	require.NoError(t, err)
+	defer forwarder.close()
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 6, time.UTC)
+	forwarder.pushLoki([]remoteLogEvent{{Time: now, Source: "access", Level: "info", Message: "GET /private 200"}})
+	select {
+	case request := <-requests:
+		require.NoError(t, request.decodeErr)
+		require.Equal(t, "application/json", request.contentType)
+		require.Equal(t, "tenant-a", request.tenant)
+		require.Equal(t, "Bearer push-secret", request.authorization)
+		require.Len(t, request.body.Streams, 1)
+		require.Equal(t, map[string]string{"service": paths.ProjectName, "environment": "test", "level": "info"}, request.body.Streams[0].Stream)
+		require.Equal(t, [2]string{"1767323045000000006", "GET /private 200"}, request.body.Streams[0].Values[0])
+	case <-time.After(2 * time.Second):
+		t.Fatal("Loki push request was not sent")
+	}
+}
+
+func TestRemoteEnqueueRedactsConfiguredLokiCredentials(t *testing.T) {
+	forwarder := &remoteLogForwarder{
+		loki:  config.MetricsLokiConfig{Enabled: true, URL: "https://logs.example/loki/api/v1/push", Username: "loki-user", Password: "loki-password"},
+		queue: make(chan remoteLogEvent, 1),
+	}
+	forwarder.enqueue(remoteLogEvent{Source: "server", Level: "info", Message: "user=loki-user password=loki-password"}, false)
+	event := <-forwarder.queue
+	assert.NotContains(t, event.Message, "loki-user")
+	assert.NotContains(t, event.Message, "loki-password")
+}
+
+func TestConfiguredSecretValuesCollectsCredentialsAndSkipsKeyPaths(t *testing.T) {
+	settings := struct {
+		APIKey     string
+		WebhookURL string
+		TLSKeyFile string
+	}{APIKey: "api-secret", WebhookURL: "https://hook-secret", TLSKeyFile: "client.key"}
+
+	secrets := configuredSecretValues(settings)
+	assert.Contains(t, secrets, "api-secret")
+	assert.Contains(t, secrets, "https://hook-secret")
+	assert.NotContains(t, secrets, "client.key")
+}
+
+func TestValidateSyslogConfigRejectsURLAsAddress(t *testing.T) {
+	err := validateSyslogConfig(config.SyslogLogConfig{Enabled: true, Address: "https://logs.example"})
+	require.Error(t, err)
+}
+
+func TestRemoteLogDebugSwitchesArePerSink(t *testing.T) {
+	events := []remoteLogEvent{{Level: "info"}, {Level: "debug", Debug: true}}
+	assert.Len(t, remoteEventsForSink(events, false), 1)
+	assert.Len(t, remoteEventsForSink(events, true), 2)
+}
+
+func TestSyslogAddressUsesTransportPortDefaults(t *testing.T) {
+	network, address, err := syslogAddress("logs.example", "udp")
+	require.NoError(t, err)
+	assert.Equal(t, "udp", network)
+	assert.Equal(t, "logs.example:514", address)
+	network, address, err = syslogAddress("logs.example", "tls")
+	require.NoError(t, err)
+	assert.Equal(t, "tls", network)
+	assert.Equal(t, "logs.example:6514", address)
+	_, address, err = syslogAddress("logs.example:6515", "tls")
+	require.NoError(t, err)
+	assert.Equal(t, "logs.example:6515", address)
+}
+
+func TestValidateSyslogConfig(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  config.SyslogLogConfig
+		want bool
+	}{
+		{name: "valid UDP", cfg: config.SyslogLogConfig{Enabled: true, Address: "logs.example", Transport: "udp", Facility: "user"}, want: true},
+		{name: "missing address", cfg: config.SyslogLogConfig{Enabled: true, Transport: "udp"}},
+		{name: "invalid port", cfg: config.SyslogLogConfig{Enabled: true, Address: "logs.example:70000", Transport: "tcp"}},
+		{name: "invalid facility", cfg: config.SyslogLogConfig{Enabled: true, Address: "logs.example", Transport: "udp", Facility: "unknown"}},
+		{name: "TLS path must be host", cfg: config.SyslogLogConfig{Enabled: true, Address: "/tmp/syslog.sock", Transport: "tls"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateSyslogConfig(test.cfg)
+			if test.want {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestSafeSyslogTLSFilesStayInSSLDirectoryAndProtectKeys(t *testing.T) {
+	configDir := t.TempDir()
+	paths.SetApplicationPathOverrides(configDir, t.TempDir(), t.TempDir())
+	t.Cleanup(func() { paths.SetApplicationPathOverrides("", "", "") })
+	sslDir := filepath.Join(configDir, "ssl")
+	require.NoError(t, os.MkdirAll(sslDir, 0700))
+	keyPath := filepath.Join(sslDir, "client.key")
+	require.NoError(t, os.WriteFile(keyPath, []byte("private"), 0600))
+	resolved, err := safeTLSFile(sslDir, "client.key", true)
+	require.NoError(t, err)
+	assert.Equal(t, keyPath, resolved)
+	_, err = safeTLSFile(sslDir, "../outside.key", false)
+	require.Error(t, err)
+	require.NoError(t, os.Chmod(keyPath, 0644))
+	_, err = safeTLSFile(sslDir, "client.key", true)
+	require.Error(t, err)
+}
+
+func TestFormatRFC5424HasPRIAndEscapedStructuredData(t *testing.T) {
+	message := formatRFC5424(remoteLogEvent{
+		Time:    time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC),
+		Source:  "security",
+		Level:   "error",
+		Message: `bad "credential"]`,
+	}, config.SyslogLogConfig{Facility: "user", AppName: "api"})
+	assert.True(t, strings.HasPrefix(message, "<11>1 2026-01-02T03:04:05Z "))
+	assert.Contains(t, message, `[event source="security"]`)
+	assert.Contains(t, message, `bad "credential"]`)
+}
+
 // InitLogger/GetLogger must wire the package-level global logger.
 func TestInitAndGetLogger(t *testing.T) {
 	tmpDir := t.TempDir()

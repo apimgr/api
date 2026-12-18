@@ -113,6 +113,13 @@
     "title": "État du serveur",
     "all_operational": "Tous les systèmes sont opérationnels",
     "degraded": "Dégradé",
+    "degraded_reasons_title": "Causes de la dégradation",
+    "degraded_reasons": {
+      "server_token_invalid": "Jeton opérateur invalide",
+      "secrets_unreadable": "Fichier des secrets illisible",
+      "config_conflict": "Alias de configuration en conflit",
+      "config_migration_failed": "Une ancienne valeur de configuration n’a pas pu être migrée"
+    },
     "unhealthy": "Défaillant",
     "healthy": "En bonne santé",
     "version": "Version",
@@ -123,6 +130,10 @@
       "production": "Production",
       "development": "Développement",
       "debug": "Débogage"
+    },
+    "db_locality": {
+      "local": "Locale",
+      "remote": "Distante"
     },
     "status": {
       "healthy": "Tous les systèmes fonctionnent",
@@ -164,6 +175,8 @@
       "build_date": "Date de compilation",
       "uptime": "Durée de fonctionnement",
       "mode": "Mode",
+      "db_type": "Type de base de données",
+      "db_locality": "Emplacement de la base de données",
       "timestamp": "Horodatage",
       "component": "Composant",
       "status": "État"

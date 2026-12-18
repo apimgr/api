@@ -113,6 +113,13 @@
     "title": "Serverstatus",
     "all_operational": "Alle Systeme funktionsfähig",
     "degraded": "Beeinträchtigt",
+    "degraded_reasons_title": "Gründe für den eingeschränkten Zustand",
+    "degraded_reasons": {
+      "server_token_invalid": "Ungültiges Betreiber-Token",
+      "secrets_unreadable": "Geheimnisdatei nicht lesbar",
+      "config_conflict": "Konflikt zwischen Konfigurationsaliasen",
+      "config_migration_failed": "Ein alter Konfigurationswert konnte nicht migriert werden"
+    },
     "unhealthy": "Nicht funktionsfähig",
     "healthy": "Funktionsfähig",
     "version": "Version",
@@ -123,6 +130,10 @@
       "production": "Produktion",
       "development": "Entwicklung",
       "debug": "Debug"
+    },
+    "db_locality": {
+      "local": "Lokal",
+      "remote": "Remote"
     },
     "status": {
       "healthy": "Alle Systeme betriebsbereit",
@@ -164,6 +175,8 @@
       "build_date": "Build-Datum",
       "uptime": "Laufzeit",
       "mode": "Modus",
+      "db_type": "Datenbanktyp",
+      "db_locality": "Datenbankstandort",
       "timestamp": "Zeitstempel",
       "component": "Komponente",
       "status": "Status"

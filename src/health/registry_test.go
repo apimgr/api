@@ -48,3 +48,19 @@ func TestRegistryMarksLastGoodDataDegradedAfterUpdateFailure(t *testing.T) {
 		t.Fatalf("recovered update status=%q", got)
 	}
 }
+
+func TestDegradedReasonsKeepIndependentSources(t *testing.T) {
+	resetForTesting()
+	t.Cleanup(resetForTesting)
+	SetDegradedReasonSource("config_conflict", "legacy_config", true)
+	SetDegradedReasonSource("config_conflict", "dns_provider", true)
+	SetDegradedReasonSource("config_conflict", "legacy_config", false)
+	reasons := DegradedReasons()
+	if len(reasons) != 1 || reasons[0] != "config_conflict" {
+		t.Fatalf("reasons after clearing one source = %v", reasons)
+	}
+	SetDegradedReasonSource("config_conflict", "dns_provider", false)
+	if reasons := DegradedReasons(); len(reasons) != 0 {
+		t.Fatalf("reasons after clearing all sources = %v", reasons)
+	}
+}

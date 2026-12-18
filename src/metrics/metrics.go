@@ -5,15 +5,54 @@
 package metrics
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"runtime"
 	"sync"
 	"time"
 
+	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
+
+// LokiDeliveryStatus is the public-safe delivery status for remote Loki logs.
+type LokiDeliveryStatus struct {
+	Enabled         bool       `json:"enabled"`
+	State           string     `json:"state"`
+	QueueDepth      int        `json:"queue_depth"`
+	LastSuccessAt   *time.Time `json:"last_success_at"`
+	LastFailureCode *string    `json:"last_failure_code"`
+}
+
+// LokiStatusSource supplies current, local delivery state without probing Loki.
+type LokiStatusSource interface {
+	LokiDeliveryStatus() LokiDeliveryStatus
+}
+
+// LokiStatusHandler returns a read-only JSON delivery status resource.
+func (m *Metrics) LokiStatusHandler(source LokiStatusSource) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status := LokiDeliveryStatus{State: "disabled"}
+		if source != nil {
+			status = source.LokiDeliveryStatus()
+		}
+		if status.State != "disabled" && status.State != "idle" && status.State != "sending" && status.State != "error" {
+			status.State = "error"
+			status.LastFailureCode = stringPointer("unknown")
+		}
+		if status.QueueDepth < 0 {
+			status.QueueDepth = 0
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if err := json.NewEncoder(w).Encode(status); err != nil {
+			log.Printf("Metrics: failed to encode Loki delivery status: %s", sanitize.SanitizeLogText(err.Error()))
+		}
+	})
+}
+
+func stringPointer(value string) *string { return &value }
 
 const namespace = "api"
 
@@ -99,6 +138,7 @@ type Metrics struct {
 
 	ratelimitRequestsTotal *prometheus.CounterVec
 	ratelimitBlockedTotal  *prometheus.CounterVec
+	remoteLogDroppedEvents prometheus.Counter
 
 	system *systemMetrics
 	rt     *runtimeMetrics
@@ -388,6 +428,12 @@ func newMetricsWithOptions(opts MetricsOptions) *Metrics {
 			Name:      "blocked_total",
 			Help:      "Requests blocked by the rate limiter",
 		}, []string{"limit"}),
+		remoteLogDroppedEvents: prometheus.NewCounter(prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "logging",
+			Name:      "remote_dropped_events_total",
+			Help:      "Remote log events dropped because a bounded sink queue was full",
+		}),
 	}
 
 	registry.MustRegister(
@@ -422,6 +468,7 @@ func newMetricsWithOptions(opts MetricsOptions) *Metrics {
 		m.torRequestsTotal,
 		m.ratelimitRequestsTotal,
 		m.ratelimitBlockedTotal,
+		m.remoteLogDroppedEvents,
 	)
 	registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Namespace: namespace,
@@ -446,6 +493,11 @@ func newMetricsWithOptions(opts MetricsOptions) *Metrics {
 	m.ownerTokensActive.WithLabelValues("linked").Set(0)
 
 	return m
+}
+
+// RecordRemoteLogDropped increments the bounded remote-log queue drop counter.
+func RecordRemoteLogDropped() {
+	GetMetrics().remoteLogDroppedEvents.Inc()
 }
 
 // SetBuildInfo records the application's version/build labels. Callers pass

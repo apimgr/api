@@ -74,22 +74,37 @@ func TestSourcesWithConfigIncludesOnlyReferencedTLSFiles(t *testing.T) {
 	require.NoError(t, os.MkdirAll(sslDir, 0700))
 	cacheCA := filepath.Join(sslDir, "cache-ca.pem")
 	require.NoError(t, os.WriteFile(cacheCA, []byte("ca"), 0600))
+	syslogCA := filepath.Join(sslDir, "syslog-ca.pem")
+	require.NoError(t, os.WriteFile(syslogCA, []byte("syslog ca"), 0600))
+	syslogCert := filepath.Join(sslDir, "syslog-client.pem")
+	require.NoError(t, os.WriteFile(syslogCert, []byte("syslog client certificate"), 0644))
+	syslogKey := filepath.Join(sslDir, "syslog-client.key")
+	require.NoError(t, os.WriteFile(syslogKey, []byte("syslog client key"), 0600))
 	externalCert := filepath.Join(t.TempDir(), "manual.pem")
 	require.NoError(t, os.WriteFile(externalCert, []byte("cert"), 0644))
 	externalKey := filepath.Join(t.TempDir(), "manual.key")
 	require.NoError(t, os.WriteFile(externalKey, []byte("key"), 0600))
 	cfg := &config.ServerConfig{}
 	cfg.Server.Cache.TLSCA = "cache-ca.pem"
+	cfg.Server.Logs.Syslog.TLSCAFile = "syslog-ca.pem"
+	cfg.Server.Logs.Syslog.TLSClientCertFile = "syslog-client.pem"
+	cfg.Server.Logs.Syslog.TLSClientKeyFile = "syslog-client.key"
 	cfg.Server.SSL.Cert = externalCert
 	cfg.Server.SSL.Key = externalKey
 
 	sources, supplemental, err := SourcesWithConfig(cfg, configDir, dataDir, false, false)
 	require.NoError(t, err)
 	require.NotContains(t, sources, sslDir)
-	require.Len(t, supplemental, 3)
+	require.Len(t, supplemental, 6)
 	require.Contains(t, supplemental, SupplementalSource{Path: cacheCA, ArchivePath: "ssl/cache-ca.pem"})
+	require.Contains(t, supplemental, SupplementalSource{Path: syslogCA, ArchivePath: "ssl/syslog-ca.pem"})
+	require.Contains(t, supplemental, SupplementalSource{Path: syslogCert, ArchivePath: "ssl/syslog-client.pem"})
+	require.Contains(t, supplemental, SupplementalSource{Path: syslogKey, ArchivePath: "ssl/syslog-client.key"})
 	require.Contains(t, supplemental, SupplementalSource{Path: externalCert, ArchivePath: "ssl-external/cert.pem"})
 	require.Contains(t, supplemental, SupplementalSource{Path: externalKey, ArchivePath: "ssl-external/key.pem"})
+	require.NoError(t, os.Chmod(syslogKey, 0644))
+	_, _, err = SourcesWithConfig(cfg, configDir, dataDir, false, false)
+	require.ErrorContains(t, err, "log.syslog.tls_client_key_file: client private key must have mode 0600")
 }
 
 func TestSourcesWithConfigExcludesRemoteDatabaseAndCache(t *testing.T) {
@@ -149,4 +164,53 @@ func TestRestoreRewritesExternalTLSPathsAndProtectsKeyMode(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(configContents), "cert: "+certPath)
 	require.Contains(t, string(configContents), "key: "+keyPath)
+}
+
+func TestRestoreKeepsSyslogTLSPathsAndProtectsClientKeyMode(t *testing.T) {
+	root := t.TempDir()
+	configDir := filepath.Join(root, "restored-config")
+	snapshot := filepath.Join(root, "snapshot")
+	sslDir := filepath.Join(snapshot, "ssl")
+	require.NoError(t, os.MkdirAll(sslDir, 0700))
+	serverConfig := filepath.Join(snapshot, "server.yml")
+	configData := []byte("server:\n  logs:\n    syslog:\n      tls_ca_file: collector-ca.pem\n      tls_client_cert_file: client-cert.pem\n      tls_client_key_file: client-key.pem\n  logging:\n    syslog:\n      tls_client_key_file: legacy-client-key.pem\n")
+	require.NoError(t, os.WriteFile(serverConfig, configData, 0600))
+	ca := filepath.Join(sslDir, "collector-ca.pem")
+	cert := filepath.Join(sslDir, "client-cert.pem")
+	key := filepath.Join(sslDir, "client-key.pem")
+	legacyKey := filepath.Join(sslDir, "legacy-client-key.pem")
+	require.NoError(t, os.WriteFile(ca, []byte("CA"), 0644))
+	require.NoError(t, os.WriteFile(cert, []byte("client certificate"), 0644))
+	require.NoError(t, os.WriteFile(key, []byte("private key"), 0644))
+	require.NoError(t, os.WriteFile(legacyKey, []byte("legacy private key"), 0644))
+	archive := filepath.Join(root, "syslog-tls.tar.gz")
+	_, err := CreateWithOptions(archive, CreateOptions{
+		Kind: KindFull,
+		SnapshotFiles: []SnapshotFile{
+			{ArchivePath: "server.yml", Path: serverConfig},
+			{ArchivePath: "ssl/collector-ca.pem", Path: ca},
+			{ArchivePath: "ssl/client-cert.pem", Path: cert},
+			{ArchivePath: "ssl/client-key.pem", Path: key},
+			{ArchivePath: "ssl/legacy-client-key.pem", Path: legacyKey},
+		},
+	})
+	require.NoError(t, err)
+	sslDestination := filepath.Join(configDir, "ssl")
+	require.NoError(t, RestoreWithLimits(archive, "", DefaultRestoreLimits(), filepath.Join(configDir, "server.yml"), sslDestination))
+	for name, want := range map[string]string{"collector-ca.pem": "CA", "client-cert.pem": "client certificate", "client-key.pem": "private key", "legacy-client-key.pem": "legacy private key"} {
+		got, err := os.ReadFile(filepath.Join(sslDestination, name))
+		require.NoError(t, err)
+		require.Equal(t, want, string(got))
+	}
+	keyInfo, err := os.Stat(filepath.Join(sslDestination, "client-key.pem"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), keyInfo.Mode().Perm())
+	legacyKeyInfo, err := os.Stat(filepath.Join(sslDestination, "legacy-client-key.pem"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), legacyKeyInfo.Mode().Perm())
+	restoredConfig, err := os.ReadFile(filepath.Join(configDir, "server.yml"))
+	require.NoError(t, err)
+	require.Contains(t, string(restoredConfig), "tls_ca_file: collector-ca.pem")
+	require.Contains(t, string(restoredConfig), "tls_client_cert_file: client-cert.pem")
+	require.Contains(t, string(restoredConfig), "tls_client_key_file: client-key.pem")
 }

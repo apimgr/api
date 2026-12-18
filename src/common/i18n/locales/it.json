@@ -113,6 +113,13 @@
     "title": "Stato del server",
     "all_operational": "Tutti i sistemi sono operativi",
     "degraded": "Operatività ridotta",
+    "degraded_reasons_title": "Motivi dello stato degradato",
+    "degraded_reasons": {
+      "server_token_invalid": "Token operatore non valido",
+      "secrets_unreadable": "File dei segreti non leggibile",
+      "config_conflict": "Alias di configurazione in conflitto",
+      "config_migration_failed": "Impossibile migrare un valore di configurazione precedente"
+    },
     "unhealthy": "Non operativo",
     "healthy": "Operativo",
     "version": "Versione",
@@ -123,6 +130,10 @@
       "production": "Produzione",
       "development": "Sviluppo",
       "debug": "Debug"
+    },
+    "db_locality": {
+      "local": "Locale",
+      "remote": "Remoto"
     },
     "status": {
       "healthy": "Tutti i sistemi operativi",
@@ -164,6 +175,8 @@
       "build_date": "Data build",
       "uptime": "Tempo di attività",
       "mode": "Modalità",
+      "db_type": "Tipo di database",
+      "db_locality": "Località del database",
       "timestamp": "Data e ora",
       "component": "Componente",
       "status": "Stato"

@@ -16,6 +16,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func openStagedFile(path string, expectedUID int) (*os.File, error) {
+	return nil, fmt.Errorf("staged updates are not applied by Windows service startup")
+}
+
 // replaceBinary replaces the running binary at currentPath with the
 // downloaded, checksum-verified binary at newBinaryPath.
 func replaceBinary(currentPath, newBinaryPath string) error {

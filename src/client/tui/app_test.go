@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -83,7 +83,7 @@ func TestApplyLayout_FloorsSmallDimensions(t *testing.T) {
 
 	assert.Equal(t, 20, m.categories.Width(), "width should be floored to 20")
 	assert.Equal(t, 3, m.categories.Height(), "height should be floored to 3")
-	assert.Equal(t, 18, m.argsInput.Width)
+	assert.Equal(t, 18, m.argsInput.Width())
 }
 
 // TestHandleKey_CtrlCAlwaysQuits verifies ctrl+c quits from every state.
@@ -93,7 +93,7 @@ func TestHandleKey_CtrlCAlwaysQuits(t *testing.T) {
 		t.Run("", func(t *testing.T) {
 			m, _ := testModel(t)
 			m.state = st
-			_, teaCmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlC})
+			_, teaCmd := m.handleKey(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 			require.NotNil(t, teaCmd)
 			assert.IsType(t, tea.QuitMsg{}, teaCmd())
 		})
@@ -109,7 +109,7 @@ func TestHandleKey_QQuitsExceptInArgsOrFiltering(t *testing.T) {
 		t.Run("", func(t *testing.T) {
 			m, _ := testModel(t)
 			m.state = st
-			_, teaCmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+			_, teaCmd := m.handleKey(tea.KeyPressMsg{Code: 'q', Text: "q"})
 			require.NotNil(t, teaCmd)
 			assert.IsType(t, tea.QuitMsg{}, teaCmd())
 		})
@@ -118,7 +118,7 @@ func TestHandleKey_QQuitsExceptInArgsOrFiltering(t *testing.T) {
 	m, _ := testModel(t)
 	m.state = stateArgs
 	m.argsInput.Focus()
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	nm := updated.(Model)
 	assert.Equal(t, stateArgs, nm.state)
 	assert.Contains(t, nm.argsInput.Value(), "q")
@@ -130,12 +130,12 @@ func TestHandleKey_HelpToggle(t *testing.T) {
 	m, _ := testModel(t)
 	m.state = stateCommands
 
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: '?', Text: "?"})
 	nm := updated.(Model)
 	assert.Equal(t, stateHelp, nm.state)
 	assert.Equal(t, stateCommands, nm.prevState)
 
-	updated2, _ := nm.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	updated2, _ := nm.handleKey(tea.KeyPressMsg{Code: '?', Text: "?"})
 	nm2 := updated2.(Model)
 	assert.Equal(t, stateCommands, nm2.state)
 }
@@ -147,7 +147,7 @@ func TestHandleKey_HelpIgnoredInArgsState(t *testing.T) {
 	m.state = stateArgs
 	m.argsInput.Focus()
 
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: '?', Text: "?"})
 	nm := updated.(Model)
 	assert.Equal(t, stateArgs, nm.state)
 	assert.Contains(t, nm.argsInput.Value(), "?")
@@ -176,7 +176,7 @@ func TestHandleKey_EscTransitions(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(&m)
 			}
-			updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+			updated, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 			nm := updated.(Model)
 			assert.Equal(t, tc.want, nm.state)
 		})
@@ -190,7 +190,7 @@ func TestHandleKey_CategoriesEnterSelectsCategory(t *testing.T) {
 	m, _ := testModel(t)
 	require.NotEmpty(t, m.categories.Items())
 
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	nm := updated.(Model)
 
 	assert.Equal(t, stateCommands, nm.state)
@@ -203,12 +203,12 @@ func TestHandleKey_CategoriesEnterSelectsCategory(t *testing.T) {
 // commands screen focuses the args input and transitions to stateArgs.
 func TestHandleKey_CommandsEnterSelectsCommand(t *testing.T) {
 	m, _ := testModel(t)
-	catUpdated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	catUpdated, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = catUpdated.(Model)
 	require.Equal(t, stateCommands, m.state)
 	require.NotEmpty(t, m.commands.Items())
 
-	updated, teaCmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, teaCmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	nm := updated.(Model)
 
 	assert.Equal(t, stateArgs, nm.state)
@@ -236,7 +236,7 @@ func TestHandleKey_ArgsEnterRunsCommandAndTransitionsToOutput(t *testing.T) {
 	m.argsInput.SetValue("")
 	m.argsInput.Focus()
 
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	nm := updated.(Model)
 
 	assert.Equal(t, stateOutput, nm.state)
@@ -308,10 +308,11 @@ func TestView_AllStatesRenderWithoutPanicking(t *testing.T) {
 	for _, st := range states {
 		t.Run("", func(t *testing.T) {
 			m.state = st
-			var view string
+			var view tea.View
 			require.NotPanics(t, func() { view = m.View() })
-			assert.Contains(t, view, "api-cli 1.0.0")
-			assert.Contains(t, view, "q quit")
+			assert.Contains(t, view.Content, "api-cli 1.0.0")
+			assert.Contains(t, view.Content, "q quit")
+			assert.True(t, view.AltScreen)
 		})
 	}
 }
@@ -325,7 +326,7 @@ func TestView_ArgsStateShowsCommandChrome(t *testing.T) {
 	m.selectedCommand = cmd.Command{Name: "uuid", Usage: "text uuid", Desc: "generate UUIDs"}
 
 	view := m.View()
-	assert.Contains(t, view, "text uuid")
+	assert.Contains(t, view.Content, "text uuid")
 }
 
 // TestView_HelpStateShowsHelpText verifies the help screen renders
@@ -340,7 +341,7 @@ func TestView_HelpStateShowsHelpText(t *testing.T) {
 		if line == "" {
 			continue
 		}
-		assert.Contains(t, view, line)
+		assert.Contains(t, view.Content, line)
 	}
 }
 
@@ -378,8 +379,8 @@ func TestCommandItem(t *testing.T) {
 }
 
 // TestRun_RequiresRealTerminal documents that Run() itself (which calls
-// tea.NewProgram(...).Run() with tea.WithAltScreen()) cannot be exercised
-// from `go test` without a pty: bubbletea's Run() reads directly from the
+// tea.NewProgram(...).Run() with the alternate screen declared by View() cannot
+// be exercised from `go test` without a pty: Bubble Tea's Run() reads from the
 // process's real stdin/stdout to drive the terminal renderer, and there is
 // no synthetic-message injection point from the outside once Run() has
 // been called. Every piece of logic Run() delegates to (Init, Update,

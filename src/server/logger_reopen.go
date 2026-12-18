@@ -13,7 +13,7 @@ func ReopenLogger() error {
 	if current == nil {
 		return errors.New("logger is not initialized")
 	}
-	replacement, err := NewLogger(current.config)
+	replacement, err := newLogger(current.config, current.lokiConfig, current.secrets)
 	if err != nil {
 		return err
 	}
@@ -25,6 +25,12 @@ func ReopenLogger() error {
 	setLogOutput(current.authLog, replacement.authLog)
 	setLogOutput(current.securityLog, replacement.securityLog)
 	setLogOutput(current.debugLog, replacement.debugLog)
+	oldRemote := current.remote
+	current.remote = replacement.remote
+	current.secrets = replacement.secrets
+	if oldRemote != nil {
+		oldRemote.close()
+	}
 	return closeLogFiles(oldFiles)
 }
 

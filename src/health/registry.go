@@ -2,6 +2,7 @@ package health
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -21,11 +22,62 @@ type entry struct {
 }
 
 var (
-	mu       sync.RWMutex
-	ordered  []entry
-	indexes  = map[string]int{}
-	validKey = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	mu              sync.RWMutex
+	ordered         []entry
+	indexes         = map[string]int{}
+	validKey        = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	degradedReasons = map[string]map[string]bool{}
 )
+
+var validDegradedReason = map[string]bool{
+	"server_token_invalid":    true,
+	"secrets_unreadable":      true,
+	"config_conflict":         true,
+	"config_migration_failed": true,
+}
+
+func SetDegradedReason(reason string, active bool) {
+	SetDegradedReasonSource(reason, "default", active)
+}
+
+func SetDegradedReasonSource(reason, source string, active bool) {
+	if !validDegradedReason[reason] {
+		return
+	}
+	mu.Lock()
+	if degradedReasons[reason] == nil {
+		degradedReasons[reason] = map[string]bool{}
+	}
+	if active {
+		degradedReasons[reason][source] = true
+	} else {
+		delete(degradedReasons[reason], source)
+		if len(degradedReasons[reason]) == 0 {
+			delete(degradedReasons, reason)
+		}
+	}
+	mu.Unlock()
+}
+
+func DegradedReasons() []string {
+	mu.RLock()
+	reasons := make([]string, 0, len(degradedReasons))
+	for reason, sources := range degradedReasons {
+		if len(sources) > 0 {
+			reasons = append(reasons, reason)
+		}
+	}
+	mu.RUnlock()
+	sort.Strings(reasons)
+	return reasons
+}
+
+func HasDegradedReason(reason string) bool {
+	mu.RLock()
+	degraded := len(degradedReasons[reason]) > 0
+	mu.RUnlock()
+	return degraded
+}
 
 func Register(key string, critical bool, check func() string) {
 	if !validKey.MatchString(key) || check == nil {
@@ -129,4 +181,10 @@ func normalize(value string) string {
 	}
 }
 
-func resetForTesting() { mu.Lock(); ordered = nil; indexes = map[string]int{}; mu.Unlock() }
+func resetForTesting() {
+	mu.Lock()
+	ordered = nil
+	indexes = map[string]int{}
+	degradedReasons = map[string]map[string]bool{}
+	mu.Unlock()
+}

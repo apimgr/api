@@ -11,6 +11,12 @@
         <span class="status-text">{{.StatusLabel}}</span>
     </div>
     {{if and .Health.PendingRestart .RestartReasons}}<p class="restart-reason">{{t .Lang "health.restart_required_for"}} {{.RestartReasons}}</p>{{end}}
+    {{if .Health.DegradedReasons}}
+    <section class="section-card alert-warning" role="status">
+        <h2>{{t .Lang "health.degraded_reasons_title"}}</h2>
+        <ul>{{range .Health.DegradedReasons}}<li>{{t $.Lang (printf "health.degraded_reasons.%s" .)}}</li>{{end}}</ul>
+    </section>
+    {{end}}
     {{if .Health.Maintenance}}
     <section class="section-card alert-warning" role="alert">
         <h2>{{t .Lang "health.maintenance_heading"}}</h2>
@@ -41,6 +47,8 @@
         <dl class="info-list">
             <dt>{{t .Lang "health.field.uptime"}}</dt><dd>{{.Health.Uptime}}</dd>
             <dt>{{t .Lang "health.field.mode"}}</dt><dd><span class="badge badge-{{.Health.Mode}}">{{.ModeLabel}}</span></dd>
+            <dt>{{t .Lang "health.field.db_type"}}</dt><dd>{{.Health.DBType}}</dd>
+            <dt>{{t .Lang "health.field.db_locality"}}</dt><dd>{{t .Lang (printf "health.db_locality.%s" .Health.DBLocality)}}</dd>
             <dt>{{t .Lang "health.field.timestamp"}}</dt><dd><time datetime="{{.TimestampISO}}">{{.TimestampText}}</time></dd>
         </dl>
     </section>

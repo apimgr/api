@@ -261,7 +261,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	// dropping privileges. The staged binary and its checksum are rechecked
 	// here, then Restart replaces this process with the new version.
 	if paths.IsElevated() && runtime.GOOS != "windows" {
-		if staged, applyErr := update.ApplyStaged(paths.DataDir(), Version); staged {
+		if staged, applyErr := update.ApplyStaged(paths.DataDir(), Version, serviceUID); staged {
 			if applyErr != nil {
 				log.Printf("Update: staged update could not be applied: %v", applyErr)
 			} else {
@@ -534,7 +534,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	applyEmojiOverride(cfg.Output.Emoji)
 
 	// Initialize logging system
-	if err := server.InitLogger(&cfg.Server.Logs); err != nil {
+	if err := server.InitLoggerForConfig(cfg); err != nil {
 		log.Printf("Warning: Failed to initialize logging system: %v", err)
 		if startupMaintenanceReason == "" {
 			startupMaintenanceReason = "file_write"

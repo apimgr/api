@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/apimgr/api/src/client/api"
 	"github.com/apimgr/api/src/client/cmd"
@@ -87,7 +87,7 @@ type Model struct {
 // error-handling conventions. It is wired to cmd.TUILauncher by main.go.
 func Run(cfg *config.CLIConfig, client *api.Client, build cmd.BuildInfo) int {
 	m := newModel(cfg, client, build)
-	p := tea.NewProgram(m, tea.WithAltScreen())
+	p := tea.NewProgram(m)
 	finalModel, err := p.Run()
 	if err != nil {
 		fmt.Println(i18n.Translate(client.Lang, "cli.tui.launch_failed"))
@@ -130,7 +130,7 @@ func newModel(cfg *config.CLIConfig, client *api.Client, build cmd.BuildInfo) Mo
 		categories: categories,
 		commands:   commands,
 		argsInput:  ti,
-		outputView: viewport.New(0, 0),
+		outputView: viewport.New(),
 		sizeMode:   terminal.SizeModeStandard,
 		layout:     GetLayoutConfig(terminal.SizeModeStandard),
 	}
@@ -151,7 +151,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyLayout()
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	}
 
@@ -196,12 +196,12 @@ func (m *Model) applyLayout() {
 
 	m.categories.SetSize(usableWidth, usableHeight)
 	m.commands.SetSize(usableWidth, usableHeight)
-	m.outputView.Width = usableWidth
-	m.outputView.Height = usableHeight
-	m.argsInput.Width = usableWidth - 2
+	m.outputView.SetWidth(usableWidth)
+	m.outputView.SetHeight(usableHeight)
+	m.argsInput.SetWidth(usableWidth - 2)
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Global keys that apply regardless of screen and regardless of
 	// whether the active widget is in filter-editing mode.
 	switch msg.String() {
@@ -315,7 +315,7 @@ func (m Model) runSelectedCommand(args []string) (string, error) {
 }
 
 // View satisfies tea.Model.
-func (m Model) View() string {
+func (m Model) View() tea.View {
 	var body string
 	switch m.state {
 	case stateCategories:
@@ -345,7 +345,9 @@ func (m Model) View() string {
 	// Micro SizeMode is a bare vertical stack with no chrome, per AI.md
 	// PART 32's Screen Size Categories table.
 	if !m.layout.ShowHeader && !m.layout.ShowFooter {
-		return body
+		view := tea.NewView(body)
+		view.AltScreen = true
+		return view
 	}
 
 	parts := make([]string, 0, 3)
@@ -370,7 +372,9 @@ func (m Model) View() string {
 			Render(hint))
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+	view := tea.NewView(lipgloss.JoinVertical(lipgloss.Left, parts...))
+	view.AltScreen = true
+	return view
 }
 
 func helpText(language ...string) string {

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/apimgr/api/src/critical"
+	"github.com/apimgr/api/src/health"
 	"github.com/apimgr/api/src/paths"
 	"gopkg.in/yaml.v3"
 )
@@ -82,6 +83,10 @@ var secretConfigPaths = []string{
 
 func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 	configDir := paths.ConfigDir()
+	secretsPath := filepath.Join(configDir, "secrets.yml")
+	if _, err := os.Lstat(secretsPath); err == nil {
+		readConfigFile(secretsPath, false, false)
+	}
 	migrateServerYAML(configDir)
 	if err := enforcePrivateConfigFile(filepath.Join(configDir, "server.yml"), false); err != nil {
 		return nil, err
@@ -159,24 +164,37 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 		log.Printf("Warning: cannot list config drop-in directory %s: %v", dropDir, err)
 	}
 
-	secretsPath := filepath.Join(paths.ConfigDir(), "secrets.yml")
+	secretsPath = filepath.Join(paths.ConfigDir(), "secrets.yml")
+	if _, err := os.Lstat(secretsPath); os.IsNotExist(err) {
+		health.SetDegradedReasonSource("secrets_unreadable", "secrets_file", false)
+	}
 	if values, ok := readConfigFile(secretsPath, true, false); ok {
 		secretValues := canonicalConfigMap(values)
 		secretValues = filterSecretConfig(secretValues, "")
 		applyLayer(secretValues, "secrets.yml")
 	}
-	if err := ensureBackupPasswordEncryptionKey(merged, defaults); err != nil {
-		return nil, err
+	secretsUnreadable := health.HasDegradedReason("secrets_unreadable")
+	if !secretsUnreadable {
+		if err := ensureBackupPasswordEncryptionKey(merged, defaults); err != nil {
+			return nil, err
+		}
 	}
-	if changed, err := migrateConfigFiles(defaultMap, merged); err != nil {
-		log.Printf("Warning: configuration migration skipped: %v", err)
-	} else if changed {
-		return loadMergedConfig(defaults)
+	if !secretsUnreadable {
+		if changed, err := migrateConfigFiles(defaultMap, merged); err != nil {
+			log.Printf("Warning: configuration migration skipped: %v", err)
+		} else if changed {
+			return loadMergedConfig(defaults)
+		}
 	}
-	if err := protectDNSCredentials(merged); err != nil {
-		return nil, err
+	credentialsBeforeProtection := cloneConfigMap(merged)
+	if err := protectDNSCredentialsWithPersistence(merged, !secretsUnreadable); err != nil {
+		merged = credentialsBeforeProtection
+		health.SetDegradedReasonSource("config_migration_failed", "dns_credentials", true)
+		log.Printf("ERROR: DNS credential migration failed; ssl.letsencrypt.dns_credentials remains unchanged")
+	} else {
+		health.SetDegradedReasonSource("config_migration_failed", "dns_credentials", false)
 	}
-	if err := protectBackupEncryptionPassword(merged, defaults); err != nil {
+	if err := protectBackupEncryptionPasswordWithPersistence(merged, defaults, !secretsUnreadable); err != nil {
 		return nil, err
 	}
 	configOverridesMu.Lock()
@@ -321,11 +339,7 @@ func ensureBackupPasswordEncryptionKey(merged map[string]interface{}, defaults *
 	return nil
 }
 
-// protectBackupEncryptionPassword returns a decrypted password only in the
-// merged in-memory config and atomically persists any plaintext as ciphertext.
-// An unreadable ciphertext is preserved on disk and marked for fail-closed
-// handling by scheduled backup callers.
-func protectBackupEncryptionPassword(merged map[string]interface{}, defaults *ServerConfig) error {
+func protectBackupEncryptionPasswordWithPersistence(merged map[string]interface{}, defaults *ServerConfig, persist bool) error {
 	const passwordPath = "server.backup.encryption_password"
 	value, ok := getConfigPath(merged, passwordPath)
 	if !ok || value == nil {
@@ -355,6 +369,10 @@ func protectBackupEncryptionPassword(merged map[string]interface{}, defaults *Se
 		return fmt.Errorf("cannot encrypt %s", passwordPath)
 	}
 	if strings.HasPrefix(password, atRestCipherPrefix) {
+		setConfigPath(merged, passwordPath, plain)
+		return nil
+	}
+	if !persist {
 		setConfigPath(merged, passwordPath, plain)
 		return nil
 	}
@@ -395,6 +413,10 @@ func protectBackupEncryptionPassword(merged map[string]interface{}, defaults *Se
 // protectDNSCredentials keeps DNS provider values encrypted in secrets.yml,
 // while returning the decrypted map to the in-memory configuration decoder.
 func protectDNSCredentials(merged map[string]interface{}) error {
+	return protectDNSCredentialsWithPersistence(merged, true)
+}
+
+func protectDNSCredentialsWithPersistence(merged map[string]interface{}, persist bool) error {
 	const credentialsPath = "server.ssl.letsencrypt.dns_credentials"
 	value, ok := getConfigPath(merged, credentialsPath)
 	if !ok || value == nil {
@@ -420,6 +442,9 @@ func protectDNSCredentials(merged map[string]interface{}) error {
 		}
 	}
 	if key == "" && needsKey {
+		if !persist {
+			return fmt.Errorf("cannot persist DNS credential encryption while secrets.yml is unreadable")
+		}
 		generated, err := randomSecretString(encryptionKeyBytes, true)
 		if err != nil {
 			return fmt.Errorf("generate encryption key for DNS credentials: %w", err)
@@ -439,7 +464,7 @@ func protectDNSCredentials(merged map[string]interface{}) error {
 		}
 		credentials[name] = plain
 	}
-	if !needsKey {
+	if !needsKey || !persist {
 		return nil
 	}
 	// Persist through the existing atomic, owner-only config writer. Migration
@@ -1094,8 +1119,19 @@ func prepareDropInDirectory(dir string) error {
 }
 
 func readConfigFile(path string, required, allowContainedSymlink bool) (map[string]interface{}, bool) {
+	secretsFile := filepath.Clean(path) == filepath.Join(paths.ConfigDir(), "secrets.yml")
+	markSecretsUnreadable := func() {
+		if secretsFile {
+			health.SetDegradedReasonSource("secrets_unreadable", "secrets_file", true)
+		}
+	}
 	info, err := os.Lstat(path)
 	if err != nil {
+		if os.IsNotExist(err) && secretsFile {
+			health.SetDegradedReasonSource("secrets_unreadable", "secrets_file", false)
+		} else if !os.IsNotExist(err) {
+			markSecretsUnreadable()
+		}
 		if !os.IsNotExist(err) && required {
 			log.Printf("Warning: cannot stat config file %s: %v", path, err)
 		}
@@ -1104,48 +1140,58 @@ func readConfigFile(path string, required, allowContainedSymlink bool) (map[stri
 	resolved := path
 	if info.Mode()&os.ModeSymlink != 0 {
 		if !allowContainedSymlink {
+			markSecretsUnreadable()
 			log.Printf("Warning: ignoring config symlink %s: symlinks are not allowed here", filepath.Base(path))
 			return nil, false
 		}
 		resolved, err = filepath.EvalSymlinks(path)
 		if err != nil {
+			markSecretsUnreadable()
 			log.Printf("Warning: ignoring config file %s: %v", filepath.Base(path), err)
 			return nil, false
 		}
 		resolvedDir, dirErr := filepath.EvalSymlinks(filepath.Dir(path))
 		relative, relErr := filepath.Rel(resolvedDir, resolved)
 		if dirErr != nil || relErr != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+			markSecretsUnreadable()
 			log.Printf("Warning: ignoring config symlink %s: target must stay inside server.d", filepath.Base(path))
 			return nil, false
 		}
 		info, err = os.Stat(resolved)
 	}
 	if err != nil || !info.Mode().IsRegular() {
+		markSecretsUnreadable()
 		log.Printf("Warning: ignoring config file %s: not a regular file", filepath.Base(path))
 		return nil, false
 	}
 	if info.Mode().Perm() != 0600 {
 		if err := os.Chmod(resolved, 0600); err != nil {
+			markSecretsUnreadable()
 			log.Printf("Warning: ignoring config file %s: cannot set mode 0600: %v", filepath.Base(path), err)
 			return nil, false
 		}
 	}
 	data, err := os.ReadFile(resolved)
 	if err != nil {
+		markSecretsUnreadable()
 		log.Printf("Warning: ignoring config file %s: %v", filepath.Base(path), err)
 		return nil, false
 	}
 	values := make(map[string]interface{})
 	if err := yaml.Unmarshal(data, &values); err != nil {
+		markSecretsUnreadable()
 		configFileCacheMu.Lock()
 		cached, ok := lastGoodConfigFiles[path]
 		configFileCacheMu.Unlock()
 		if ok {
-			log.Printf("Warning: config file %s cannot be parsed; retaining last good values: %v", filepath.Base(path), err)
+			log.Printf("ERROR: config file %s cannot be parsed; retaining last good values: %v", filepath.Base(path), err)
 			return cloneConfigMap(cached), true
 		}
-		log.Printf("Warning: ignoring config file %s because it cannot be parsed: %v", filepath.Base(path), err)
+		log.Printf("ERROR: ignoring config file %s because it cannot be parsed: %v", filepath.Base(path), err)
 		return nil, false
+	}
+	if secretsFile {
+		health.SetDegradedReasonSource("secrets_unreadable", "secrets_file", false)
 	}
 	configFileCacheMu.Lock()
 	lastGoodConfigFiles[path] = cloneConfigMap(values)

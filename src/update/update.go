@@ -382,10 +382,8 @@ func Install(ctx context.Context, release *Release) (retErr error) {
 	return replaceBinary(currentPath, tmpPath)
 }
 
-type stagedUpdate struct {
-	Version string `json:"version"`
-	SHA256  string `json:"sha256"`
-}
+const stagedVersionSelector = "api.new.version"
+const stagedChecksumFile = "api.new.sha256"
 
 // Stage downloads and verifies a release into the data directory for the
 // next privileged startup to apply. The running executable is never touched.
@@ -413,6 +411,11 @@ func Stage(ctx context.Context, release *Release, dataDir string) (retErr error)
 	}
 	if err := os.Chmod(updateDir, 0700); err != nil {
 		return fmt.Errorf("protect update directory: %w", err)
+	}
+	for _, name := range []string{"api.new", stagedChecksumFile, stagedVersionSelector} {
+		if err := os.Remove(filepath.Join(updateDir, name)); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove previous staged update: %w", err)
+		}
 	}
 	tmp, err := os.CreateTemp(updateDir, ".api.new-*")
 	if err != nil {
@@ -449,21 +452,19 @@ func Stage(ctx context.Context, release *Release, dataDir string) (retErr error)
 	if err := replaceStagedFile(tmpPath, binaryPath); err != nil {
 		return err
 	}
-	metadata, err := json.Marshal(stagedUpdate{Version: release.TagName, SHA256: hash})
-	if err != nil {
-		return err
-	}
-	if err := writePrivateFile(filepath.Join(updateDir, "api.new.json"), metadata); err != nil {
+	if err := writePrivateFile(filepath.Join(updateDir, stagedChecksumFile), []byte(hash+"\n")); err != nil {
 		return errors.Join(err, os.Remove(binaryPath))
+	}
+	if err := writePrivateFile(filepath.Join(updateDir, stagedVersionSelector), []byte(release.TagName+"\n")); err != nil {
+		return errors.Join(fmt.Errorf("write staged version selector: %w", err), removeStagedFiles(updateDir))
 	}
 	return nil
 }
 
 // ApplyStaged verifies and atomically installs a staged update. Call only
 // before privilege drop; false means no staged update is waiting.
-func ApplyStaged(dataDir, currentVersion string) (didStage bool, retErr error) {
+func ApplyStaged(dataDir, currentVersion string, expectedServiceUID int) (didStage bool, retErr error) {
 	updateDir := filepath.Join(dataDir, "update")
-	metadataPath := filepath.Join(updateDir, "api.new.json")
 	if _, err := os.Lstat(updateDir); os.IsNotExist(err) {
 		return false, nil
 	} else if err != nil {
@@ -472,30 +473,17 @@ func ApplyStaged(dataDir, currentVersion string) (didStage bool, retErr error) {
 	if err := requireDirectory(updateDir); err != nil {
 		return discardStaged(updateDir, "", err)
 	}
-	if err := requireRegularFile(metadataPath); err != nil && !os.IsNotExist(err) {
-		return discardStaged(updateDir, "", err)
-	}
-	data, err := os.ReadFile(metadataPath)
-	if os.IsNotExist(err) {
-		if cleanupErr := os.RemoveAll(updateDir); cleanupErr != nil {
-			return true, cleanupErr
-		}
-		return false, nil
-	}
+	selectedVersion, err := readStagedVersion(filepath.Join(updateDir, stagedVersionSelector), expectedServiceUID)
 	if err != nil {
+		if os.IsNotExist(err) {
+			if cleanupErr := removeStagedFiles(updateDir); cleanupErr != nil {
+				return true, cleanupErr
+			}
+			return false, nil
+		}
 		return discardStaged(updateDir, "", err)
-	}
-	var staged stagedUpdate
-	if err := json.Unmarshal(data, &staged); err != nil {
-		return discardStaged(updateDir, "", fmt.Errorf("invalid staged update metadata: %w", err))
 	}
 	binaryPath := filepath.Join(updateDir, "api.new")
-	if err := requireRegularFile(binaryPath); err != nil {
-		return discardStaged(updateDir, staged.Version, err)
-	}
-	if staged.Version == "" || staged.SHA256 == "" {
-		return discardStaged(updateDir, "", fmt.Errorf("staged update metadata is incomplete"))
-	}
 	// The staging directory is writable by the dropped service account. Fetch
 	// the release checksum again so a modified binary and sidecar cannot be
 	// promoted together by a compromised service account.
@@ -503,50 +491,44 @@ func ApplyStaged(dataDir, currentVersion string) (didStage bool, retErr error) {
 	defer cancel()
 	releases, err := fetchReleaseList(ctx, currentVersion)
 	if err != nil {
-		return discardStaged(updateDir, staged.Version, fmt.Errorf("fetch staged release for verification: %w", err))
+		return discardStaged(updateDir, selectedVersion, fmt.Errorf("fetch staged release for verification: %w", err))
 	}
 	var release *Release
 	for i := range releases {
-		if releases[i].TagName == staged.Version {
+		if releases[i].TagName == selectedVersion {
 			release = &releases[i]
 			break
 		}
 	}
 	if release == nil {
-		return discardStaged(updateDir, staged.Version, fmt.Errorf("staged version %q is no longer present in the release feed", staged.Version))
+		return discardStaged(updateDir, selectedVersion, fmt.Errorf("staged version %q is no longer present in the release feed", selectedVersion))
 	}
 	expectedHash, err := fetchExpectedChecksum(ctx, release, binaryAssetName())
-	if err != nil || !strings.EqualFold(expectedHash, staged.SHA256) {
-		if err != nil {
-			return discardStaged(updateDir, staged.Version, fmt.Errorf("fetch authoritative staged checksum: %w", err))
-		}
-		return discardStaged(updateDir, staged.Version, fmt.Errorf("staged checksum does not match the release checksum"))
+	if err != nil {
+		return discardStaged(updateDir, selectedVersion, fmt.Errorf("fetch authoritative staged checksum: %w", err))
 	}
-	if err := verifyChecksum(binaryPath, staged.SHA256); err != nil {
-		return discardStaged(updateDir, staged.Version, fmt.Errorf("staged update verification failed: %w", err))
-	}
-	if !isNewerRelease(staged.Version, currentVersion) {
-		return discardStaged(updateDir, staged.Version, fmt.Errorf("staged version %q is not newer than %q", staged.Version, currentVersion))
+	if !isNewerRelease(selectedVersion, currentVersion) {
+		return discardStaged(updateDir, selectedVersion, fmt.Errorf("staged version %q is not newer than %q", selectedVersion, currentVersion))
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	exe, err = filepath.EvalSymlinks(exe)
 	if err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	// Copy from the service-user-writable staging tree into a root-owned
 	// temporary file beside the executable. Re-hash the copied bytes before
 	// replacement, so a path swap between verification and rename cannot
 	// redirect the privileged replacement to a symlink or different file.
-	stagedFile, err := os.Open(binaryPath)
+	stagedFile, err := openStagedFile(binaryPath, expectedServiceUID)
 	if err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	installFile, err := os.CreateTemp(filepath.Dir(exe), ".api-update-*")
 	if err != nil {
-		return discardStaged(updateDir, staged.Version, errors.Join(err, stagedFile.Close()))
+		return discardStaged(updateDir, selectedVersion, errors.Join(err, stagedFile.Close()))
 	}
 	installPath := installFile.Name()
 	defer func() {
@@ -555,37 +537,71 @@ func ApplyStaged(dataDir, currentVersion string) (didStage bool, retErr error) {
 		}
 	}()
 	_, copyErr := io.Copy(installFile, stagedFile)
+	if copyErr == nil {
+		copyErr = installFile.Sync()
+	}
 	closeStageErr := stagedFile.Close()
 	closeInstallErr := installFile.Close()
 	if err := errors.Join(copyErr, closeStageErr, closeInstallErr); err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
-	if err := verifyChecksum(installPath, staged.SHA256); err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+	if err := verifyChecksum(installPath, expectedHash); err != nil {
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(installPath, 0755); err != nil {
-			return discardStaged(updateDir, staged.Version, err)
+			return discardStaged(updateDir, selectedVersion, err)
 		}
 	}
 	markerPath := filepath.Join(dataDir, "update-applied.json")
-	marker, err := json.Marshal(appliedUpdate{PreviousVersion: currentVersion, NewVersion: staged.Version})
+	marker, err := json.Marshal(appliedUpdate{PreviousVersion: currentVersion, NewVersion: selectedVersion})
 	if err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	if err := writeAtomicPrivateFile(markerPath, marker); err != nil {
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	if err := replaceBinary(exe, installPath); err != nil {
 		if removeErr := os.Remove(markerPath); removeErr != nil && !os.IsNotExist(removeErr) {
 			err = errors.Join(err, removeErr)
 		}
-		return discardStaged(updateDir, staged.Version, err)
+		return discardStaged(updateDir, selectedVersion, err)
 	}
 	if err := os.RemoveAll(updateDir); err != nil {
 		return true, fmt.Errorf("remove staged update directory: %w", err)
 	}
 	return true, Restart()
+}
+
+func readStagedVersion(path string, expectedServiceUID int) (version string, retErr error) {
+	file, err := openStagedFile(path, expectedServiceUID)
+	if err != nil {
+		return "", fmt.Errorf("open staged version selector: %w", err)
+	}
+	defer func() { retErr = errors.Join(retErr, file.Close()) }()
+	info, err := file.Stat()
+	if err != nil || info.Size() > 64 || info.Mode().Perm() != 0600 {
+		return "", errors.New("staged version selector is invalid")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 65))
+	if err != nil || len(data) == 0 || len(data) > 64 {
+		return "", errors.New("staged version selector is invalid")
+	}
+	value := strings.TrimSuffix(string(data), "\n")
+	if value == "" || strings.ContainsAny(value, "\r\n\x00") {
+		return "", errors.New("staged version selector is invalid")
+	}
+	return value, nil
+}
+
+func removeStagedFiles(updateDir string) error {
+	var result error
+	for _, name := range []string{"api.new", stagedChecksumFile, stagedVersionSelector} {
+		if err := os.Remove(filepath.Join(updateDir, name)); err != nil && !os.IsNotExist(err) {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
 }
 
 func requireDirectory(path string) error {
@@ -595,17 +611,6 @@ func requireDirectory(path string) error {
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("update path is not a real directory")
-	}
-	return nil
-}
-
-func requireRegularFile(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("staged update file is not a regular file")
 	}
 	return nil
 }

@@ -85,18 +85,21 @@ var (
 type HealthResponse struct {
 	Project ProjectInfo `json:"project"`
 
-	Status         string           `json:"status"`
-	PendingRestart bool             `json:"pending_restart,omitempty"`
-	RestartReason  []string         `json:"restart_reason,omitempty"`
-	Maintenance    *MaintenanceInfo `json:"maintenance,omitempty"`
+	Status          string           `json:"status"`
+	PendingRestart  bool             `json:"pending_restart,omitempty"`
+	RestartReason   []string         `json:"restart_reason,omitempty"`
+	DegradedReasons []string         `json:"degraded_reasons,omitempty"`
+	Maintenance     *MaintenanceInfo `json:"maintenance,omitempty"`
 
 	Version   string    `json:"version"`
 	GoVersion string    `json:"go_version"`
 	Build     BuildInfo `json:"build"`
 
-	Uptime    string    `json:"uptime"`
-	Mode      string    `json:"mode"`
-	Timestamp time.Time `json:"timestamp"`
+	Uptime     string    `json:"uptime"`
+	Mode       string    `json:"mode"`
+	DBType     string    `json:"db_type"`
+	DBLocality string    `json:"db_locality"`
+	Timestamp  time.Time `json:"timestamp"`
 
 	Features FeaturesInfo `json:"features"`
 	Checks   ChecksInfo   `json:"checks"`
@@ -392,6 +395,11 @@ func BuildHealthResponse(cfg *config.ServerConfig) HealthResponse {
 	}
 
 	requestsTotal, requests24h, activeConns := statsSnapshot()
+	degradedReasons := health.DegradedReasons()
+	status := statusWithDegradedReasons(resolveStatus(checks, maintenance, shutdown, pending), degradedReasons)
+	if status != StatusDegraded {
+		degradedReasons = nil
+	}
 
 	response := HealthResponse{
 		Project: ProjectInfo{
@@ -399,19 +407,22 @@ func BuildHealthResponse(cfg *config.ServerConfig) HealthResponse {
 			Tagline:     cfg.Server.Branding.Tagline,
 			Description: cfg.Server.Branding.Description,
 		},
-		Status:         resolveStatus(checks, maintenance, shutdown, pending),
-		PendingRestart: pending,
-		RestartReason:  reason,
-		Maintenance:    maintenanceDetails,
-		Version:        Version,
-		GoVersion:      runtime.Version(),
+		Status:          status,
+		PendingRestart:  pending,
+		RestartReason:   reason,
+		DegradedReasons: degradedReasons,
+		Maintenance:     maintenanceDetails,
+		Version:         Version,
+		GoVersion:       runtime.Version(),
 		Build: BuildInfo{
 			Commit: CommitID,
 			Date:   BuildDate,
 		},
-		Uptime:    getUptime(),
-		Mode:      cfg.Server.Mode,
-		Timestamp: time.Now().UTC().Truncate(time.Second),
+		Uptime:     getUptime(),
+		Mode:       cfg.Server.Mode,
+		DBType:     healthDatabaseType(cfg.Server.Database.Driver),
+		DBLocality: healthDatabaseLocality(cfg.Server.Database.Driver),
+		Timestamp:  time.Now().UTC().Truncate(time.Second),
 		Features: FeaturesInfo{
 			Tor:   torInfo,
 			I2P:   i2pInfo,
@@ -426,6 +437,37 @@ func BuildHealthResponse(cfg *config.ServerConfig) HealthResponse {
 	}
 
 	return response
+}
+
+func statusWithDegradedReasons(status string, reasons []string) string {
+	if (status == StatusHealthy || status == StatusRestartRequired) && len(reasons) > 0 {
+		return StatusDegraded
+	}
+	return status
+}
+
+func healthDatabaseType(driver string) string {
+	switch strings.ToLower(strings.TrimSpace(driver)) {
+	case "sqlite", "sqlite2", "sqlite3":
+		return "sqlite"
+	case "libsql", "turso":
+		return "libsql"
+	case "mysql", "mariadb":
+		return "mysql"
+	case "mssql", "sqlserver", "sql_server":
+		return "mssql"
+	case "postgres", "postgresql", "pgsql", "pgx":
+		return "postgres"
+	default:
+		return "sqlite"
+	}
+}
+
+func healthDatabaseLocality(driver string) string {
+	if healthDatabaseType(driver) == "sqlite" {
+		return "local"
+	}
+	return "remote"
 }
 
 // overallStatus derives the component-check portion of the top-level status:
@@ -593,6 +635,9 @@ func writeHealthText(w http.ResponseWriter, code int, r HealthResponse) {
 
 	_, _ = fmt.Fprint(w, "# 2. Status\n")
 	_, _ = fmt.Fprintf(w, "status: %s\n", r.Status)
+	if len(r.DegradedReasons) > 0 {
+		_, _ = fmt.Fprintf(w, "degraded_reasons: %s\n", strings.Join(r.DegradedReasons, ", "))
+	}
 	if r.PendingRestart {
 		_, _ = fmt.Fprintf(w, "pending_restart: %t\n", r.PendingRestart)
 		if len(r.RestartReason) > 0 {
@@ -627,6 +672,8 @@ func writeHealthText(w http.ResponseWriter, code int, r HealthResponse) {
 	_, _ = fmt.Fprint(w, "# 4. Runtime\n")
 	_, _ = fmt.Fprintf(w, "uptime: %s\n", r.Uptime)
 	_, _ = fmt.Fprintf(w, "mode: %s\n", r.Mode)
+	_, _ = fmt.Fprintf(w, "db_type: %s\n", r.DBType)
+	_, _ = fmt.Fprintf(w, "db_locality: %s\n", r.DBLocality)
 	_, _ = fmt.Fprintf(w, "timestamp: %s\n", r.Timestamp.Format(time.RFC3339))
 
 	_, _ = fmt.Fprint(w, "# 5. Features\n")
@@ -687,6 +734,9 @@ func writeHealthFrontendText(w http.ResponseWriter, r *http.Request, code int, r
 	_, _ = fmt.Fprintln(w)
 	_, _, statusKey := HealthStatusPresentation(response.Status)
 	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.status"), i18n.Translate(lang, statusKey))
+	for _, reason := range response.DegradedReasons {
+		writeFrontendHealthField(w, i18n.Translate(lang, "health.degraded_reasons_title"), i18n.Translate(lang, "health.degraded_reasons."+reason))
+	}
 	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.version"), response.Version)
 	buildDate := response.Build.Date
 	if builtAt, err := time.Parse(time.RFC3339, buildDate); err == nil {
@@ -696,6 +746,8 @@ func writeHealthFrontendText(w http.ResponseWriter, r *http.Request, code int, r
 	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.go_version"), response.GoVersion)
 	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.uptime"), humanHealthUptime(time.Since(startTime)))
 	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.mode"), i18n.Translate(lang, "health.mode."+response.Mode))
+	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.db_type"), response.DBType)
+	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.db_locality"), i18n.Translate(lang, "health.db_locality."+response.DBLocality))
 	writeFrontendHealthField(w, i18n.Translate(lang, "health.field.timestamp"), humanHealthTimestamp(response.Timestamp))
 
 	_, _ = fmt.Fprintln(w)
@@ -866,7 +918,7 @@ func Status() string {
 		Datasets:  health.Snapshot(),
 	}
 	maintenance, shutdown, pending, _, _ := lifecycleState()
-	return resolveStatus(checks, maintenance, shutdown, pending)
+	return statusWithDegradedReasons(resolveStatus(checks, maintenance, shutdown, pending), health.DegradedReasons())
 }
 
 // checkDatabase checks database connectivity

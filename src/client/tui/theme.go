@@ -4,7 +4,9 @@
 package tui
 
 import (
-	"github.com/charmbracelet/lipgloss"
+	"image/color"
+
+	"charm.land/lipgloss/v2"
 
 	sharedtheme "github.com/apimgr/api/src/common/theme"
 )
@@ -14,15 +16,15 @@ import (
 // (see AI.md PART 16) rather than hardcoded here.
 type TUITheme struct {
 	Name       string
-	Background lipgloss.Color
-	Foreground lipgloss.Color
-	Primary    lipgloss.Color
-	Secondary  lipgloss.Color
-	Accent     lipgloss.Color
-	Error      lipgloss.Color
-	Success    lipgloss.Color
-	Warning    lipgloss.Color
-	Muted      lipgloss.Color
+	Background color.Color
+	Foreground color.Color
+	Primary    color.Color
+	Secondary  color.Color
+	Accent     color.Color
+	Error      color.Color
+	Success    color.Color
+	Warning    color.Color
+	Muted      color.Color
 }
 
 // tuiThemeFromPalette converts a shared theme.ThemePalette into lipgloss

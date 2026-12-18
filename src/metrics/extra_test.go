@@ -206,26 +206,41 @@ func TestGrafanaHandlerServesDashboard(t *testing.T) {
 	}
 }
 
-type fakeLogSource struct {
-	entries []LogEntry
+type fakeLokiStatus struct {
+	status LokiDeliveryStatus
 }
 
-func (f fakeLogSource) RecentEntries(maxAge time.Duration, maxEntries int) []LogEntry {
-	return f.entries
-}
+func (f fakeLokiStatus) LokiDeliveryStatus() LokiDeliveryStatus { return f.status }
 
-func TestLokiHandlerGroupsStreams(t *testing.T) {
+func TestLokiStatusHandlerReturnsOnlySafeDeliveryFields(t *testing.T) {
 	m := newMetrics()
-	src := fakeLogSource{entries: []LogEntry{
-		{Time: time.Now(), Line: "hello", Labels: map[string]string{"level": "info"}},
-		{Time: time.Now(), Line: "world", Labels: map[string]string{"level": "info"}},
-		{Time: time.Now(), Line: "boom", Labels: map[string]string{"level": "error"}},
-	}}
-
-	handler := m.LokiHandler(src, 100, time.Hour)
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+	failure := "network_error"
+	status := LokiDeliveryStatus{Enabled: true, State: "error", QueueDepth: 7, LastSuccessAt: &now, LastFailureCode: &failure}
+	handler := m.LokiStatusHandler(fakeLokiStatus{status: status})
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/server/metrics/loki", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("response = %d %q, want JSON 200", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("status JSON is invalid: %v", err)
+	}
+	if len(payload) != 5 || payload["enabled"] != true || payload["state"] != "error" || payload["queue_depth"] != float64(7) || payload["last_failure_code"] != failure {
+		t.Fatalf("unexpected Loki status payload: %#v", payload)
+	}
+	if strings.Contains(rec.Body.String(), "streams") || strings.Contains(rec.Body.String(), "log lines") {
+		t.Fatalf("status response contains stream data: %s", rec.Body.String())
+	}
+}
+
+func TestRemoteLogDroppedMetric(t *testing.T) {
+	m := newMetrics()
+	m.remoteLogDroppedEvents.Inc()
+	rec := httptest.NewRecorder()
+	m.PrometheusHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), "api_logging_remote_dropped_events_total 1") {
+		t.Fatalf("dropped-events metric missing from exposition: %s", rec.Body.String())
 	}
 }

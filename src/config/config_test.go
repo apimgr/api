@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/apimgr/api/src/health"
 	"github.com/apimgr/api/src/paths"
 )
 
@@ -25,6 +26,41 @@ func initTestPaths(t *testing.T) (configDir, dataDir string) {
 	logDir := t.TempDir()
 	paths.SetApplicationPathOverrides(configDir, dataDir, logDir)
 	return configDir, dataDir
+}
+
+func TestUnreadableSecretsArePreservedWithoutGeneratingReplacement(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	resetGlobalConfig(t)
+	t.Cleanup(func() {
+		health.SetDegradedReasonSource("secrets_unreadable", "secrets_file", false)
+		health.SetDegradedReasonSource("server_token_invalid", "operator_token", false)
+	})
+	secretsPath := filepath.Join(configDir, "secrets.yml")
+	original := []byte("server:\n  token: [broken\n")
+	require.NoError(t, os.WriteFile(secretsPath, original, 0600))
+
+	cfg, err := Load(nil)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server.Token)
+	assert.True(t, health.HasDegradedReason("secrets_unreadable"))
+	assert.True(t, health.HasDegradedReason("server_token_invalid"))
+	after, err := os.ReadFile(secretsPath)
+	require.NoError(t, err)
+	assert.Equal(t, original, after)
+}
+
+func TestInvalidOperatorTokenIsPreservedAndDegradesHealth(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	resetGlobalConfig(t)
+	t.Cleanup(func() { health.SetDegradedReasonSource("server_token_invalid", "operator_token", false) })
+	secretsPath := filepath.Join(configDir, "secrets.yml")
+	require.NoError(t, os.WriteFile(secretsPath, []byte("server:\n  token: invalid-token\n"), 0600))
+
+	cfg, err := Load(nil)
+	require.NoError(t, err)
+	assert.Equal(t, "invalid-token", cfg.Server.Token)
+	assert.True(t, health.HasDegradedReason("server_token_invalid"))
+	assert.False(t, validOperatorToken(cfg.Server.Token))
 }
 
 func TestI2PConfigNormalization(t *testing.T) {

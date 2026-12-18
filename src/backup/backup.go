@@ -505,6 +505,9 @@ func restoreWithLimits(backupPath string, password string, limits RestoreLimits,
 		}
 		staged = append(staged, stage)
 	}
+	if err := protectRestoredSyslogKeyModes(staged, allowedRoots); err != nil {
+		return err
+	}
 	commitHook := commit
 	if commit != nil {
 		commitHook = func() error {

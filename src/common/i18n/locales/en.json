@@ -113,6 +113,13 @@
     "title": "Health Status",
     "all_operational": "All systems operational",
     "degraded": "Degraded",
+    "degraded_reasons_title": "Reasons for degraded status",
+    "degraded_reasons": {
+      "server_token_invalid": "Invalid operator token",
+      "secrets_unreadable": "Secrets file is unreadable",
+      "config_conflict": "Conflicting configuration aliases",
+      "config_migration_failed": "A legacy configuration value could not be migrated"
+    },
     "unhealthy": "Unhealthy",
     "healthy": "Healthy",
     "version": "Version",
@@ -123,6 +130,10 @@
       "production": "Production",
       "development": "Development",
       "debug": "Debug"
+    },
+    "db_locality": {
+      "local": "Local",
+      "remote": "Remote"
     },
     "status": {
       "healthy": "All Systems Operational",
@@ -164,6 +175,8 @@
       "build_date": "Build date",
       "uptime": "Uptime",
       "mode": "Mode",
+      "db_type": "Database type",
+      "db_locality": "Database locality",
       "timestamp": "Timestamp",
       "component": "Component",
       "status": "Status"

@@ -83,24 +83,45 @@ func SourcesWithConfig(cfg *config.ServerConfig, configDir, dataDir string, incl
 	if err != nil {
 		return nil, nil, err
 	}
-	if !includeSSL {
-		for _, item := range []struct {
-			value string
-			name  string
-		}{
-			{cfg.Server.Cache.TLSCA, "tls_ca"},
-			{cfg.Server.Cache.TLSCert, "tls_cert"},
-			{cfg.Server.Cache.TLSKey, "tls_key"},
-		} {
-			if strings.TrimSpace(item.value) == "" {
-				continue
-			}
-			path, relative, err := resolveSSLConnectionFile(sslRoot, item.value)
-			if err != nil {
-				return nil, nil, fmt.Errorf("server.cache.%s: %w", item.name, err)
-			}
-			supplemental = append(supplemental, SupplementalSource{Path: path, ArchivePath: "ssl/" + filepath.ToSlash(relative)})
+	connectionSources := make(map[string]SupplementalSource)
+	for _, item := range []struct {
+		value string
+		name  string
+	}{
+		{cfg.Server.Cache.TLSCA, "server.cache.tls_ca"},
+		{cfg.Server.Cache.TLSCert, "server.cache.tls_cert"},
+		{cfg.Server.Cache.TLSKey, "server.cache.tls_key"},
+		{cfg.Server.Logs.Syslog.TLSCAFile, "log.syslog.tls_ca_file"},
+		{cfg.Server.Logs.Syslog.TLSClientCertFile, "log.syslog.tls_client_cert_file"},
+		{cfg.Server.Logs.Syslog.TLSClientKeyFile, "log.syslog.tls_client_key_file"},
+	} {
+		if strings.TrimSpace(item.value) == "" {
+			continue
 		}
+		path, relative, err := resolveSSLConnectionFile(sslRoot, item.value)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", item.name, err)
+		}
+		if item.name == "log.syslog.tls_client_key_file" {
+			info, err := os.Stat(path)
+			if err != nil || info.Mode().Perm() != 0600 {
+				return nil, nil, fmt.Errorf("%s: client private key must have mode 0600", item.name)
+			}
+		}
+		if includeSSL {
+			continue
+		}
+		archivePath := "ssl/" + filepath.ToSlash(relative)
+		if previous, ok := connectionSources[archivePath]; ok {
+			if filepath.Clean(previous.Path) != filepath.Clean(path) {
+				return nil, nil, fmt.Errorf("connection TLS files resolve to conflicting sources")
+			}
+			continue
+		}
+		connectionSources[archivePath] = SupplementalSource{Path: path, ArchivePath: archivePath}
+	}
+	for _, source := range connectionSources {
+		supplemental = append(supplemental, source)
 	}
 	for _, item := range []struct {
 		value string

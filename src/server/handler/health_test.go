@@ -55,6 +55,9 @@ func testConfig() *config.ServerConfig {
 // leak the injected probes across each other.
 func resetHealthGlobals(t *testing.T) {
 	t.Helper()
+	for _, reason := range []string{"server_token_invalid", "secrets_unreadable", "config_conflict", "config_migration_failed"} {
+		health.SetDegradedReasonSource(reason, "handler-test", false)
+	}
 	origPinger := dbPinger
 	origSched := schedulerProbe
 	origTor := torProbe
@@ -88,6 +91,25 @@ func resetHealthGlobals(t *testing.T) {
 	SetMaintenanceMode(false)
 	SetShuttingDown(false)
 	SetPendingRestart(false, nil)
+}
+
+func TestBuildHealthResponseIncludesNonComponentDegradedReason(t *testing.T) {
+	resetHealthGlobals(t)
+	t.Cleanup(func() { health.SetDegradedReasonSource("server_token_invalid", "handler-test", false) })
+	SetDatabase(fakePinger{err: nil})
+	SetSchedulerProbe(func() error { return nil })
+	health.SetDegradedReasonSource("server_token_invalid", "handler-test", true)
+
+	response := BuildHealthResponse(testConfig())
+	assert.Equal(t, StatusDegraded, response.Status)
+	assert.Equal(t, []string{"server_token_invalid"}, response.DegradedReasons)
+	assert.Equal(t, StatusDegraded, Status())
+
+	recorder := httptest.NewRecorder()
+	writeHealthText(recorder, http.StatusOK, response)
+	text := recorder.Body.String()
+	assert.Contains(t, text, "degraded_reasons: server_token_invalid\n")
+	assert.Less(t, strings.Index(text, "degraded_reasons:"), strings.Index(text, "version:"))
 }
 
 func TestBuildHealthResponseIncludesMaintenanceGuidance(t *testing.T) {
@@ -371,6 +393,8 @@ func TestBuildHealthResponse(t *testing.T) {
 	assert.Equal(t, "testing things", resp.Project.Tagline)
 	assert.Equal(t, "a test description", resp.Project.Description)
 	assert.Equal(t, "production", resp.Mode)
+	assert.Equal(t, "sqlite", resp.DBType)
+	assert.Equal(t, "local", resp.DBLocality)
 	assert.NotEmpty(t, resp.Uptime)
 	assert.NotEmpty(t, resp.GoVersion)
 	assert.WithinDuration(t, time.Now().UTC(), resp.Timestamp, 5*time.Second)
@@ -391,6 +415,23 @@ func TestBuildHealthResponse_DatabaseError(t *testing.T) {
 
 	assert.Equal(t, "error", resp.Checks.Database)
 	assert.Equal(t, "unhealthy", resp.Status)
+}
+
+func TestHealthDatabaseIdentityNormalizesAliasesAndLocality(t *testing.T) {
+	for _, tt := range []struct {
+		driver, family, locality string
+	}{
+		{"sqlite3", "sqlite", "local"},
+		{"turso", "libsql", "remote"},
+		{"postgresql", "postgres", "remote"},
+		{"mariadb", "mysql", "remote"},
+		{"sqlserver", "mssql", "remote"},
+	} {
+		t.Run(tt.driver, func(t *testing.T) {
+			assert.Equal(t, tt.family, healthDatabaseType(tt.driver))
+			assert.Equal(t, tt.locality, healthDatabaseLocality(tt.driver))
+		})
+	}
 }
 
 // TestNegotiateHealthFormat_API covers the API priority order: .txt suffix,
@@ -510,7 +551,7 @@ func TestServerHealthz_JSON(t *testing.T) {
 	assert.Equal(t, "Test API", resp.Project.Name)
 	assert.NotEmpty(t, resp.Features.Tor.State)
 	assert.NotEmpty(t, resp.Features.I2P.State)
-	orderedKeys := []string{`"project"`, `"status"`, `"version"`, `"go_version"`, `"build"`, `"uptime"`, `"mode"`, `"timestamp"`, `"features"`, `"checks"`, `"stats"`}
+	orderedKeys := []string{`"project"`, `"status"`, `"version"`, `"go_version"`, `"build"`, `"uptime"`, `"mode"`, `"db_type"`, `"db_locality"`, `"timestamp"`, `"features"`, `"checks"`, `"stats"`}
 	previous := -1
 	for _, key := range orderedKeys {
 		index := strings.Index(raw, key)

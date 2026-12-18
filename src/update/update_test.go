@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +101,21 @@ func TestVerifyChecksum(t *testing.T) {
 
 	require.NoError(t, verifyChecksum(path, expected))
 	assert.Error(t, verifyChecksum(path, "deadbeef"))
+}
+
+func TestReadStagedVersion(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, stagedVersionSelector)
+	require.NoError(t, os.WriteFile(path, []byte("v1.2.3\n"), 0600))
+	version, err := readStagedVersion(path, os.Getuid())
+	require.NoError(t, err)
+	assert.Equal(t, "v1.2.3", version)
+
+	for _, value := range []string{"", "v1.2.3\n\n", strings.Repeat("a", 65)} {
+		require.NoError(t, os.WriteFile(path, []byte(value), 0600))
+		_, err := readStagedVersion(path, os.Getuid())
+		assert.Error(t, err)
+	}
 }
 
 func TestFetchExpectedChecksum(t *testing.T) {
