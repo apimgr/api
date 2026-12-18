@@ -560,8 +560,8 @@ Defaults with installation-dependent values are shown symbolically or described 
 | `proxy.trusted` | `[]` | Additional IPs/CIDRs to trust (the always-trusted ranges are never listed here) |
 | `proxy.ip_header` | `auto` | Header that carries the client IP |
 | `url_detection.learning` | `true` | Enable smart domain learning |
-| `url_detection.min_samples` | `3` | Trusted-proxy requests before a learned host counts |
-| `url_detection.sample_window` | `5m` | Time window for pattern analysis (duration) |
+| `url_detection.min_samples` | `3` | Trusted-proxy requests before a learned host counts (integer from 1 to 1000) |
+| `url_detection.sample_window` | `5m` | Time window for pattern analysis (duration from 1m to 24h) |
 | `url_detection.log_changes` | `true` | Log domain changes to application log |
 | `url_detection.live_reload` | `true` | Allow live reload without restart |
 | `token.cookie_max_age` | `1y` | Owner cookie lifetime; sliding, refreshed on use |

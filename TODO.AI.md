@@ -5,3 +5,4 @@
 ## Owner follow-ups
 
 - [ ] docs host not configured: enable Read the Docs or GitHub Pages and verify its URL answers before adding the README badge and published documentation links.
+- [ ] Complete the remaining AI.md compatibility work tracked in `AUDIT.AI.md`: database driver/separate-setting support and MSSQL migration; URL wildcard inference and resolver live reload; and the closed HTTP RFC conformance set in `IDEA.md`.
