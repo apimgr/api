@@ -3,7 +3,6 @@
 [![CI](https://github.com/apimgr/api/actions/workflows/ci.yml/badge.svg)](https://github.com/apimgr/api/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/apimgr/api)](https://github.com/apimgr/api/releases)
 [![License](https://img.shields.io/github/license/apimgr/api)](LICENSE.md)
-[![Documentation](https://readthedocs.org/projects/apimgr-api/badge/?version=latest)](https://apimgr-api.readthedocs.io)
 
 ## About
 
@@ -37,7 +36,7 @@ cd "$HOME/api-deployment"
 docker compose -f compose.yml up -d
 ```
 
-The stack publishes HTTP on `172.17.0.1:64580`, persists configuration and data under `$HOME/api-deployment/volumes/`, and starts Valkey for caching. Open `http://172.17.0.1:64580/` from the host. See [Installation](https://apimgr-api.readthedocs.io/en/latest/installation/) for upgrades and other deployment options.
+The stack publishes HTTP on `172.17.0.1:64580`, persists configuration and data under `$HOME/api-deployment/volumes/`, and starts Valkey for caching. Open `http://172.17.0.1:64580/` from the host. See [Installation](docs/installation.md) for upgrades and other deployment options.
 
 ### Binary
 
@@ -59,7 +58,7 @@ On a supported Unix-like host, install the native service from the downloaded bi
 sudo ./api-linux-amd64 --service --install
 ```
 
-The command installs, enables, and starts the service using the host's supported service manager. See the [installation guide](https://apimgr-api.readthedocs.io/en/latest/installation/) for platform-specific details and service lifecycle commands.
+The command installs, enables, and starts the service using the host's supported service manager. See the [installation guide](docs/installation.md) for platform-specific details and service lifecycle commands.
 
 ## Client
 
@@ -77,7 +76,7 @@ api-cli --help
 
 The server reads `server.yml` from its platform-specific configuration directory. Use `api --help` to see supported flags and `api --config DIR` to select a configuration directory. Run `api --maintenance config show` to inspect effective merged settings and their source layers; credential values are masked. `server.mode` selects production, development, or explicit debug mode; debug settings use the top-level `debug.*` section, and `--debug` enables diagnostics for one run. SQLite is the default database; remote libSQL/Turso can use an optional local SQLite cache for local-first reads, remote writes with cache refresh, and read-only operation from a fresh cache while offline. Other server settings include the listen address and port, API version, security controls, logging, integrations, and scheduled services.
 
-The client has a separate `cli.yml` file. See the [server configuration reference](https://apimgr-api.readthedocs.io/en/latest/configuration/) and [CLI reference](https://apimgr-api.readthedocs.io/en/latest/cli/).
+The client has a separate `cli.yml` file. See the [server configuration reference](docs/configuration.md) and [CLI reference](docs/cli.md).
 
 ## API
 
@@ -92,12 +91,12 @@ Interactive API references are available at `/server/docs/swagger` and `/server/
 
 ## Other
 
-- [Documentation](https://apimgr-api.readthedocs.io)
-- [Installation](https://apimgr-api.readthedocs.io/en/latest/installation/)
-- [API reference](https://apimgr-api.readthedocs.io/en/latest/api/)
-- [Security model](https://apimgr-api.readthedocs.io/en/latest/security/)
-- [Integrations](https://apimgr-api.readthedocs.io/en/latest/integrations/)
-- [Translation guide](https://apimgr-api.readthedocs.io/en/latest/translating/)
+- [Documentation](docs/index.md)
+- [Installation](docs/installation.md)
+- [API reference](docs/api.md)
+- [Security model](docs/security.md)
+- [Integrations](docs/integrations.md)
+- [Translation guide](docs/translating.md)
 - [Source code and issue tracker](https://github.com/apimgr/api)
 
 ## Development
@@ -110,7 +109,7 @@ make test
 make release
 ```
 
-`make build` produces debug server and client binaries for Linux, macOS, Windows, and FreeBSD on AMD64 and ARM64. `make test` runs the toolchain checks, unit tests, and basic binary checks. `make release` creates optimized local release artifacts, checksums, and a source archive; it does not tag or publish. CI/CD handles releases. `make docker` builds and checks the local host-platform image without pushing it. See the [development guide](https://apimgr-api.readthedocs.io/en/latest/development/) before changing code or documentation.
+`make build` produces debug server and client binaries for Linux, macOS, Windows, and FreeBSD on AMD64 and ARM64. `make test` runs the toolchain checks, unit tests, and basic binary checks. `make release` creates optimized local release artifacts, checksums, and a source archive; it does not tag or publish. CI/CD handles releases. `make docker` builds and checks the local host-platform image without pushing it. See the [development guide](docs/development.md) before changing code or documentation.
 
 `make test` runs `tests/run_tests.sh` for the basic binary checks as well as the toolchain gate. `tests/incus.sh`, `tests/e2e.sh`, and other extended integration checks are separate, explicit test tiers. The production image runtime-command and Tor health contract is checked after `make docker` and in CI.
 
