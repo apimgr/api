@@ -19,6 +19,7 @@
 - Persist legacy owner-cookie migration deadlines in non-secret `server_state`; restarts or config changes never extend the deadline.
 - Keep one-time legacy adoption backup-first and data-preserving; follow the driver's transactional or atomic table-swap requirements and validate row counts and foreign keys.
 - Keep local logs canonical; remote Loki and syslog sinks are optional, asynchronous, bounded, and redact secrets before enqueueing.
+- Keep the Loki metrics route read-only delivery status; back up referenced syslog TLS files and restore them to the same `config_dir/ssl` paths with the client key at `0600`.
 - Run sensitive maintenance through the specified maintenance dispatcher and audit it.
 - Keep overlay listeners, Tor/I2P state, and privacy behavior aligned with PART 31.
 

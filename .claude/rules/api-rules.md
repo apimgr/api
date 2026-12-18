@@ -16,6 +16,7 @@
 - Keep frontend routes paired with API features and usable without JavaScript for core tasks.
 - Mount required aliases directly to their canonical handlers where specified; do not replace them with redirects.
 - Follow the specified token-authentication rules and keep health/discovery output public-safe.
+- Report normalized database family/locality in health output, and include localized `degraded_reasons` only when a non-component issue makes status degraded.
 - Follow certificate lookup, URL generation, default-port stripping, and overlay URL rules.
 
 ## Key Rules Summary

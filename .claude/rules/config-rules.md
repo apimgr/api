@@ -32,6 +32,8 @@
 - Respect the documented precedence between flags, environment, configuration, and defaults.
 - Keep `server.*` to identity/address keys; other settings use canonical top-level sections such as `db`, `log`, `debug`, `ssl`, `tor`, and `i2p`.
 - Apply legacy key renames in place, with the canonical destination taking precedence and documented conflict handling.
+- Preserve differing legacy DNS credential aliases when no canonical value exists, degrade health with a reason code, and never replace unreadable `secrets.yml` with generated defaults.
+- Validate legacy DNS providers and encrypted credential JSON before migration; merge only collision-free credentials, keep them encrypted at rest, and preserve failed source values with degraded health.
 - Resolve mode and debug independently: `debug` mode defaults diagnostics on, explicit `--debug`/`DEBUG` wins, and development mode alone leaves debug endpoints off.
 - Invalid configuration values fall through to lower layers with a warning; invalid connection URLs leave the server in database maintenance mode.
 - The default port is a saved random 64xxx port outside application containers and port 80 inside them.

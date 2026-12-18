@@ -13,6 +13,7 @@ Use the method shown in the route table. Path and query values are supplied in t
 - `GET /server/i2p/status` is a loopback-only status endpoint for the server CLI and does not expose key material.
 
 - `GET /server/healthz` and `GET /api/{api_version}/server/healthz` report server health. `/healthz` is an optional HTML health alias controlled by `server.healthz.root.enabled`; `/api/healthz` is the unversioned API alias.
+- Health output includes the normalized `db_type` and `db_locality`. When status is degraded for a configuration or credential issue, it includes `degraded_reasons`; the text form prints the reason codes after `status` and the HTML page shows translated explanations.
 - Health statistics expose aggregate request totals and rolling 24-hour counts; totals are persisted in `server.db`, while health and metrics probes are excluded from those request counters.
 - `GET /server/about`, `/server/privacy`, `/server/dpo`, `/server/contact`, `/server/help`, `/server/terms`, `/server/security`, and `/server/security/policy` serve the public server pages.
 - `GET /api/{api_version}/server/about` returns the About page as JSON (`title`, Markdown or configured `content`, and `format`); content is never rendered HTML.
@@ -32,6 +33,7 @@ Use the method shown in the route table. Path and query values are supplied in t
 - `/server/docs/swagger` is the browser interface for OpenAPI.
 - `POST /api/{api_version}/server/reports/{name}` accepts `csp` (`application/csp-report`), `nel` and `default` (`application/reports+json`). Default-group payloads may contain CSP, deprecation, intervention, crash, or other report types. Valid and malformed JSON with a supported media type return an empty 204; unsupported media types return 415, unknown names 404, unsupported methods 405, and rate-limited requests 429 with an empty body.
 - Metrics routes are mounted only when `server.metrics.enabled` is true. `/server/metrics[/{service}]`, `/api/{api_version}/server/metrics[/{service}]`, and `/api/metrics[/{service}]` are aliases; `/metrics[/{service}]` is also mounted when `server.metrics.root.enabled` is true. Services are `prometheus`, `grafana`, and `loki`; each requires its configured Bearer token unless unauthenticated access is explicitly enabled.
+- The `loki` service is a read-only delivery-status resource, not a log-stream API. It returns exactly `enabled`, `state` (`disabled`, `idle`, `sending`, or `error`), `queue_depth`, `last_success_at` (RFC 3339 UTC or `null`), and `last_failure_code` (stable non-secret code or `null`). It never returns log lines, sink URLs, tenant IDs, credentials, or raw errors.
 - Prometheus includes `api_owner_tokens_active{kind="primary"|"linked"}` gauges for active, non-revoked, unexpired owner tokens. The Grafana dashboard covers scheduler, system, and owner-token metric categories alongside HTTP, database, and cache metrics.
 
 ### Owner and linked token management

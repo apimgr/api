@@ -16,8 +16,10 @@
 - Encrypt or protect backups and update artifacts according to the security requirements.
 - Verify a restore archive before changing live files; use `{project_name}.new.version` only to select the official update digest and remove it on every completion path.
 - Forward remote logs asynchronously through bounded per-sink queues, with debug forwarding disabled independently for each sink by default.
+- Keep `GET /server/metrics/loki` as an authenticated delivery-status response that never exposes log streams or raw failure details.
 - Use `auto-generated` for notification/system mail, `auto-replied` for a direct answer to received email, and RFC-specific DSN/MDN headers.
 - Document enabled features and their operational controls in the current docs.
+- Use the full SMTP configuration keys `notify.email.smtp_host`, `smtp_port`, `smtp_username`, `smtp_password`, `smtp_tls`, `from_name`, and `from_email`; nested SMTP names exist only as Email settings API fields.
 
 ## Key Rules Summary
 - PART 17 covers email and notifications; PART 18 scheduler; PART 19 GeoIP; PART 20 metrics; PART 21 backup/restore; PART 22 update behavior.
