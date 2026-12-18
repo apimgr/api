@@ -4,5 +4,6 @@
 
 ## Configuration and session-rule alignment
 
+- [ ] Recheck and regenerate all 13 `.claude/rules/*.md` files against their mapped AI.md PARTs.
 - [ ] Finish AI.md PART 5 legacy DNS migration: audit every `Legacy Keys` row against implementation and add the provider-alias conflict rule, encrypted credential JSON migration, provider validation, collision handling, and degraded health reporting. Preserve failed/conflicting inputs and byte-for-byte `.bak` copies, and add coverage for the remaining rows.
-- [ ] Add the required homepage contract to `IDEA.md` after its product content is approved, then render each declared homepage section and component. The current homepage uses the specified empty-content fallback because `IDEA.md` has no `### Homepage` section.
+- [ ] Implement AI.md PART 11 remote log sinks: bounded asynchronous Loki and RFC 5424 syslog delivery, per-sink debug switches, TLS file configuration, and validation of the full Loki push URL.

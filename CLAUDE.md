@@ -4,7 +4,7 @@ Project: api
 
 Role: Efficient loader for AI.md
 
-`AI.md` is the read-only implementation source of truth; `IDEA.md` defines this product. Read each relevant AI.md PART before making changes, and follow `.claude/rules/*.md` for the selected topic.
+`AI.md` is the read-only implementation source of truth; `IDEA.md` defines this product. Before each change, inventory the whole relevant topic across code, tests, configuration, and documentation, then read every relevant AI.md PART and follow `.claude/rules/*.md` for that topic.
 
 - Ask only when required behavior is missing or materially ambiguous; first check AI.md, IDEA.md, and repository state. Never guess product behavior.
 - Never edit `AI.md` or change `IDEA.md` `## Project variables` without the user's confirmation.

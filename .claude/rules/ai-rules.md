@@ -1,4 +1,4 @@
-# AI Assistant Rules (PART 0, 1)
+# AI Assistant Rules (PART 0, 1, 33)
 
 ⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
 
@@ -11,7 +11,8 @@
 - Never run host-affecting operations outside the isolation required by AI.md PART 0.
 
 ## CRITICAL - ALWAYS DO
-- Read the relevant AI.md PART before changing a feature and follow its mapped `.claude/rules/*.md` summary.
+- Before every change, inventory the whole relevant topic across code, tests, configuration, and documentation; search for related implementations and read all relevant AI.md PARTs.
+- Follow the mapped `.claude/rules/*.md` summary and check it against the full relevant AI.md PART.
 - Read files and search for existing implementations before editing or adding code.
 - Keep implementation, translations, README, API references, and user docs synchronized.
 - Translate all human-readable application strings through the shared i18n system.
@@ -24,5 +25,6 @@
 - Keep core server-rendered functions usable without JavaScript; the UI must be mobile-first, accessible, and translated.
 - Follow Parts 0–6 in order for session rules, licensing, project structure, OS paths, configuration, and application modes.
 - Ask only when a required behavior is genuinely absent or materially ambiguous after checking the spec and repository.
+- Treat IDEA.md as the product source; PART 33 defines its required WHAT/HOW boundary.
 
-For complete details, see AI.md PART 0, 1
+For complete details, see AI.md PART 0, 1, 33

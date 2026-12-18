@@ -22,6 +22,8 @@
 - Preserve comments and key order when updating one setting; use atomic replacement and a byte-for-byte `.bak` before legacy-key migration.
 - Use the shared boolean parser for every boolean input and validate paths with the specified safe-path helpers.
 - Read listener configuration before binding privileged sockets; do not open `secrets.yml` during the early peek.
+- Give each multi-port raw protocol its own configured listener profile and include every profile in the early config peek.
+- Ignore undeclared webhook transport keys with one unknown-key warning; custom transports must be declared in IDEA.md.
 - Persist the selected initial port so it remains stable across restarts.
 - Drop Unix privileges after privileged setup unless an explicit exception applies.
 - Use only the critical maintenance-mode triggers specified by the spec and return canonical errors with operational metadata in headers.

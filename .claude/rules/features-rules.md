@@ -14,6 +14,9 @@
 - Keep scheduled work bounded, observable, cancellable, and safe to retry.
 - Validate downloaded databases/artifacts and degrade gracefully where the specification requires it.
 - Encrypt or protect backups and update artifacts according to the security requirements.
+- Verify a restore archive before changing live files; use `{project_name}.new.version` only to select the official update digest and remove it on every completion path.
+- Forward remote logs asynchronously through bounded per-sink queues, with debug forwarding disabled independently for each sink by default.
+- Use `auto-generated` for notification/system mail, `auto-replied` for a direct answer to received email, and RFC-specific DSN/MDN headers.
 - Document enabled features and their operational controls in the current docs.
 
 ## Key Rules Summary

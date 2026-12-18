@@ -17,10 +17,12 @@
 - Use CI-native caches and clean temporary containers/workspaces after jobs.
 - Apply the documented trigger, path-filter, security permission, image-tag, OCI metadata, and concurrency rules.
 - Filter Markdown-only/documentation-only branch events where required; preserve tag, manual-dispatch, and scheduled security triggers.
+- Give GitLab's scheduled binary and image pipelines distinct `SCHEDULE_TARGET` values; each scheduled job must check its target.
+- Find the previous stable tag across unprefixed, `v`-prefixed, and `V`-prefixed SemVer forms while excluding beta tags.
 
 ## Key Rules Summary
 - CI workflows call tools directly inside the required toolchain environment; Makefile is for local development.
-- Keep branch, pull request, schedule, release-tag, beta-tag, and Docker workflow behavior consistent across supported providers.
+- Keep branch, pull request, schedule, release-tag, beta-tag, and Docker workflow behavior consistent across supported providers; GitLab binary and image schedules run only jobs for their matching `SCHEDULE_TARGET`.
 - Consult PART 27 for exact workflow filenames, job conditions, required checks, and provider-specific details.
 
 For complete details, see AI.md PART 27

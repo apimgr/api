@@ -45,7 +45,7 @@ The project has no user accounts, account profiles, OAuth/OIDC provider, or fede
 
 ## Outbound webhooks
 
-Contact destinations support the built-in `telegram`, `discord`, `slack`, `mattermost`, `pushover`, `gotify`, and `generic` adapters. Configure a role's URL under `server.contact.{role}.webhooks.{transport}`; fallback between roles and secret handling are described in [Configuration](configuration.md#contact-destinations-and-webhooks).
+Contact destinations support the declared `telegram`, `discord`, `slack`, `mattermost`, `pushover`, `gotify`, and `generic` adapters. Configure a role's URL under `server.contact.{role}.webhooks.{transport}`; a project-specific adapter must be named in IDEA.md, registered in `src/notify/`, and added to the configuration allowlist in `src/config/schema.go`. Undeclared transports are ignored with one warning. Fallback between roles and secret handling are described in [Configuration](configuration.md#contact-destinations-and-webhooks).
 
 Every webhook request carries `X-Webhook-ID` for retry deduplication, `X-Webhook-Timestamp` as Unix seconds, the event name in `X-Webhook-Event`, and `X-Webhook-Signature` in `sha256=<hex_hmac>` form. The signing secret is stored in protected `secrets.yml`. The `generic` adapter sends JSON with `role`, `event`, `subject`, `body`, `severity`, `timestamp`, `project_name`, `project_version`, `app_url`, and optional `tracking_id`. Non-2xx responses are retried with exponential backoff at 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, and 24 hours; after the final attempt, the delivery is dropped and logged.
 

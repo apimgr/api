@@ -17,6 +17,8 @@
 - Provide `--shell completions` and `--shell init` for the documented shells and use the specified usage exit behavior for unsupported completions.
 - Keep CLI runtime files in the invoking user's profile/XDG paths with restrictive permissions.
 - Hash owner tokens before storage and show newly generated tokens only once.
+- Keep the default client GUI-free: map detected GUI availability to TUI when interactive, while explicit `display.mode: gui` reports `gui_unavailable`.
+- Use the current `charm.land` Bubble Tea, Bubbles, and Lip Gloss v2 modules for the TUI.
 
 ## Key Rules Summary
 - The client binary is required and named `{project_name}-cli`; server and CLI are built as static binaries.

@@ -15,6 +15,9 @@
 - Support dark, light, and automatic themes using the project design tokens and accessible contrast.
 - Keep cookie consent, privacy copy, and tracking controls consistent with runtime privacy configuration.
 - Maintain matching web pages for UI-backed API features and keep them functional without JavaScript.
+- Keep JavaScript limited to `static/js/app.js` and IDEA.md-declared page/component modules; live updates use EventSource or the notification WebSocket, never polling.
+- Keep labels within `min(8rem, 100%)` and wrap only at word boundaries; long values use the specified wrapping or overlay-address scroll box.
+- On Tor/I2P, render operator-authored clearnet links as plain text while preserving relative and same-overlay links.
 
 ## Key Rules Summary
 - PART 16 defines the browser surface, navigation, themes, responsive behavior, consent, and accessibility requirements.

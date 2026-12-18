@@ -223,7 +223,7 @@ seo:
 
 Contact destinations include `admin`, `security`, `abuse`, `general`, and `dpo`. The `admin` destination is the internal notification recipient; the other roles serve their documented public or submission workflows. Supported recipient roles accept named webhook URLs; DPO additionally accepts a `name`. Empty role destinations follow the fallback rules in AI.md PART 12; the admin address is never exposed publicly.
 
-Built-in webhook transport names are `telegram`, `discord`, `slack`, `mattermost`, `pushover`, `gotify`, and `generic`. The open map also accepts project-added adapters. URLs and generated per-webhook signing secrets are sensitive and belong in `secrets.yml`; never publish them in ordinary config examples.
+Declared webhook transport names are `telegram`, `discord`, `slack`, `mattermost`, `pushover`, `gotify`, and `generic`. A project-specific adapter must be named in IDEA.md, registered in `src/notify/`, and added to the configuration allowlist in `src/config/schema.go`; undeclared names are ignored with one warning. URLs and generated per-webhook signing secrets are sensitive and belong in `secrets.yml`; never publish them in ordinary config examples.
 
 ```yaml
 contact:

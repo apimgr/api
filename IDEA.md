@@ -88,6 +88,7 @@ Utility inputs are processed transiently and are not retained as user-submitted 
 | Datamuse API (`language/thesaurus`) | Trusted provider, untrusted query | api.datamuse.com — free, no API key; only the looked-up word is sent. Note: Datamuse requires a key starting 2027-02-01 |
 | arXiv query API (`research/arxiv`) | Trusted provider, untrusted query | export.arxiv.org — free, no API key; only the arXiv ID is sent |
 | Open Library Books API (`research/isbn`) | Trusted provider, untrusted query | openlibrary.org — free, no API key; only the ISBN is sent, descriptive User-Agent per their low-volume guidance |
+| Operator-selected contact notification webhooks | Operator-selected external destinations | Telegram, Discord, Slack, Mattermost, Pushover, Gotify, or a generic URL receive optional contact/security notification copies; asynchronous delivery failure never changes request processing, and these copies are skipped for Tor/I2P requests |
 | I2P router/provider (`i2pd` or an operator SAM bridge) | Operator-selected local service | The server owns its dedicated `i2pd` process or SAM session; the I2P destination key remains private and incoming stream headers are not trusted as client identity |
 | Incoming HTTP requests | **Untrusted** | All input validated and size-capped before processing |
 | All tool inputs | **Untrusted** | Inputs are processed as data, never evaluated or executed |
