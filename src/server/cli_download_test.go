@@ -144,6 +144,47 @@ func TestRFC9110Section932HEADInvalidCLITokenDoesNotAudit(t *testing.T) {
 	require.Equal(t, eventsBefore, eventsAfter, "HEAD must not create a revoked-token audit event")
 }
 
+func TestRFC9110Section932HEADCLIDownloadDoesNotRecordOwnerUsage(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	cfg := newTestConfig(t)
+	httpServer := newCLIDownloadHTTPServerWithConfig(t, cfg, dir, true)
+	client := httpServer.Client()
+	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
+	token, credential, err := database.IssueOwnerToken(t.Context(), database.GetServerDB(), make([]byte, 32))
+	require.NoError(t, err)
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headRequest.Header.Set("Authorization", "Bearer "+token)
+	headResponse, err := client.Do(headRequest)
+	require.NoError(t, err)
+	bodyLength, err := io.Copy(io.Discard, headResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, headResponse.Body.Close())
+	require.Zero(t, bodyLength)
+	require.Equal(t, http.StatusOK, headResponse.StatusCode)
+
+	require.NoError(t, database.Close())
+	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
+	tokensAfterHead, err := database.ListOwnerTokens(t.Context(), database.GetServerDB(), credential.OwnerID)
+	require.NoError(t, err)
+	require.Len(t, tokensAfterHead, 1)
+	require.Nil(t, tokensAfterHead[0].LastUsed, "HEAD must not update authenticated CLI owner-token usage")
+
+	getRequest, err := http.NewRequest(http.MethodGet, url, nil)
+	require.NoError(t, err)
+	getRequest.Header.Set("Authorization", "Bearer "+token)
+	getResponse, err := client.Do(getRequest)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, getResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, getResponse.Body.Close())
+	require.Equal(t, headResponse.StatusCode, getResponse.StatusCode)
+	for _, header := range []string{"Content-Type", "Content-Length", "Content-Disposition"} {
+		require.Equal(t, getResponse.Header.Get(header), headResponse.Header.Get(header), header)
+	}
+}
+
 func writeCLIDownloadFixture(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -159,6 +200,11 @@ func writeCLIDownloadFixture(t *testing.T) (string, string) {
 func newCLIDownloadHTTPServer(t *testing.T, dir string, requireAuth bool) *httptest.Server {
 	t.Helper()
 	cfg := newTestConfig(t)
+	return newCLIDownloadHTTPServerWithConfig(t, cfg, dir, requireAuth)
+}
+
+func newCLIDownloadHTTPServerWithConfig(t *testing.T, cfg *config.ServerConfig, dir string, requireAuth bool) *httptest.Server {
+	t.Helper()
 	cfg.CLI.BinaryDownload.Dir = dir
 	cfg.CLI.BinaryDownload.RequireAuth = requireAuth
 	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))

@@ -21,7 +21,11 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cfg.CLI.BinaryDownload.RequireAuth {
 			token := bearerToken(r)
-			credential, err := validateConfiguredOwnerToken(r.Context(), cfg, token)
+			validateToken := validateConfiguredOwnerToken
+			if r.Method == http.MethodHead {
+				validateToken = validateConfiguredOwnerTokenReadOnly
+			}
+			credential, err := validateToken(r.Context(), cfg, token)
 			if err != nil {
 				if r.Method != http.MethodHead && token != "" && strings.HasPrefix(r.UserAgent(), paths.ProjectName+"-cli/") {
 					if auditErr := database.WriteAuditEventWithSource(r.Context(), "cli.token_revoked_detected", "", getClientIP(r), "cli", map[string]any{"token_prefix": ownerTokenPrefix(token)}); auditErr != nil {

@@ -147,7 +147,11 @@ func requireDebugOperatorToken(cfg *config.ServerConfig) func(http.Handler) http
 			}
 			got := sha256.Sum256([]byte(provided))
 			if cfg.Server.Token == "" || subtle.ConstantTimeCompare(got[:], expected[:]) != 1 {
-				if credential, err := validateConfiguredOwnerToken(r.Context(), cfg, provided); err == nil && credential.Kind != "operator" {
+				validateToken := validateConfiguredOwnerToken
+				if r.Method == http.MethodHead {
+					validateToken = validateConfiguredOwnerTokenReadOnly
+				}
+				if credential, err := validateToken(r.Context(), cfg, provided); err == nil && credential.Kind != "operator" {
 					writeEnvelopeError(w, http.StatusForbidden, "FORBIDDEN", i18n.Translate(i18n.LangFromRequest(r), "errors.forbidden"), nil)
 					return
 				}

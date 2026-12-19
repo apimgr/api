@@ -14,6 +14,7 @@ import (
 	"github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
 	"github.com/apimgr/api/src/scheduler"
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -111,7 +112,7 @@ func TestDebugRoutesRequireFlagAndOperatorToken(t *testing.T) {
 	require.Contains(t, recorder.Body.String(), "goroutine")
 }
 
-func TestDebugOperatorRoutesRejectOwnerTokensAsForbidden(t *testing.T) {
+func TestRFC9110Section932HEADDebugOwnerTokensDoNotRecordUsage(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Server.Token = "operator-secret"
 	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
@@ -122,17 +123,46 @@ func TestDebugOperatorRoutesRejectOwnerTokensAsForbidden(t *testing.T) {
 	require.NoError(t, err)
 	linked, _, err := database.CreateLinkedOwnerToken(t.Context(), database.GetServerDB(), key, owner.OwnerID, "debug-test", nil, 10)
 	require.NoError(t, err)
-
-	handler := requireDebugOperatorToken(cfg)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	router := chi.NewRouter()
+	router.With(requireDebugOperatorToken(cfg)).Get("/debug/config", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
+	httpServer := httptest.NewServer(headAwareRouter{Mux: router})
+	t.Cleanup(httpServer.Close)
 	for name, token := range map[string]string{"primary owner": primary, "linked owner": linked} {
 		t.Run(name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/debug/config", nil)
-			request.Header.Set("Authorization", "Bearer "+token)
-			recorder := httptest.NewRecorder()
-			handler.ServeHTTP(recorder, request)
-			require.Equal(t, http.StatusForbidden, recorder.Code)
+			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+"/debug/config", nil)
+			require.NoError(t, err)
+			headRequest.Header.Set("Authorization", "Bearer "+token)
+			headResponse, err := httpServer.Client().Do(headRequest)
+			require.NoError(t, err)
+			bodyLength, err := io.Copy(io.Discard, headResponse.Body)
+			require.NoError(t, err)
+			require.NoError(t, headResponse.Body.Close())
+			require.Zero(t, bodyLength)
+			require.Equal(t, http.StatusForbidden, headResponse.StatusCode)
+		})
+	}
+	require.NoError(t, database.Close())
+	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
+	tokensAfterHead, err := database.ListOwnerTokens(t.Context(), database.GetServerDB(), owner.OwnerID)
+	require.NoError(t, err)
+	require.Len(t, tokensAfterHead, 2)
+	for _, token := range tokensAfterHead {
+		require.Nil(t, token.LastUsed, "HEAD must not update rejected owner-token usage")
+	}
+
+	for name, token := range map[string]string{"primary owner": primary, "linked owner": linked} {
+		t.Run(name+" GET status", func(t *testing.T) {
+			getRequest, err := http.NewRequest(http.MethodGet, httpServer.URL+"/debug/config", nil)
+			require.NoError(t, err)
+			getRequest.Header.Set("Authorization", "Bearer "+token)
+			getResponse, err := httpServer.Client().Do(getRequest)
+			require.NoError(t, err)
+			_, err = io.Copy(io.Discard, getResponse.Body)
+			require.NoError(t, err)
+			require.NoError(t, getResponse.Body.Close())
+			require.Equal(t, http.StatusForbidden, getResponse.StatusCode)
 		})
 	}
 }
