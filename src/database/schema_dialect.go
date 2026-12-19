@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +19,19 @@ type schemaDB interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+var mysqlStringDefault = regexp.MustCompile(`(?i)\bDEFAULT\s+('(?:''|[^'])*')`)
+
+func mysqlDefaultExpressions(statement string) string {
+	statement = mysqlStringDefault.ReplaceAllString(statement, "DEFAULT ($1)")
+	return strings.ReplaceAll(statement, "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP(6)")
+}
+
 func schemaExec(ctx context.Context, db schemaDB, driver, query string, args ...any) (sql.Result, error) {
 	query, err := rewriteSQLDialect(driver, query)
+	if err != nil {
+		return nil, err
+	}
+	query, args, err = replaceMySQLApplicationTimeArgs(driver, query, args)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +82,9 @@ func createRemoteServerSchema(db schemaDB, driver string) error {
 	}
 	for _, table := range definitions {
 		statement := table.create
+		if driver == "mysql" {
+			statement = mysqlDefaultExpressions(statement)
+		}
 		if driver == "sqlserver" {
 			statement = strings.Replace(statement, "CREATE TABLE IF NOT EXISTS", "CREATE TABLE", 1)
 			statement = strings.Replace(statement, "CREATE TABLE "+table.name, "CREATE TABLE dbo."+table.name, 1)
@@ -361,6 +376,9 @@ func remoteIndexes(driver string) []remoteIndex {
 
 func ensureRemoteColumn(ctx context.Context, db schemaDB, driver, table, column, definition string) error {
 	driver = normalizeDriver(driver)
+	if driver == "mysql" {
+		definition = mysqlDefaultExpressions(definition)
+	}
 	exists, err := remoteColumnExists(ctx, db, driver, table, column)
 	if err != nil {
 		return fmt.Errorf("inspect %s.%s: %w", table, column, err)

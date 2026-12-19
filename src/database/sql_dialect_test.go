@@ -81,6 +81,29 @@ func TestRewriteSQLDialect(t *testing.T) {
 			t.Fatalf("unexpected no-op rewrite: %q", got)
 		}
 	})
+	t.Run("remote reserved key identifiers are quoted without changing syntax", func(t *testing.T) {
+		mysql, err := rewriteSQLDialect("mysql", `INSERT INTO config (key, value) VALUES (?, 'key') ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fragment := range []string{"config (`key`, value)", "VALUES (?, 'key')", "ON DUPLICATE KEY UPDATE"} {
+			if !strings.Contains(mysql, fragment) {
+				t.Fatalf("MySQL rewrite missing %q in %q", fragment, mysql)
+			}
+		}
+		if got := quoteRemoteReservedIdentifiers("mysql", "SELECT 'key' -- key\nWHERE key = ?"); got != "SELECT 'key' -- key\nWHERE `key` = ?" {
+			t.Fatalf("MySQL reserved identifier rewrite changed a literal or comment: %q", got)
+		}
+		mssql, err := rewriteSQLDialect("sqlserver", `INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fragment := range []string{"source.[key]", "target.[key]", "INSERT ([key], value)"} {
+			if !strings.Contains(mssql, fragment) {
+				t.Fatalf("SQL Server rewrite missing %q in %q", fragment, mssql)
+			}
+		}
+	})
 	t.Run("mssql emits locked merge and conditional update", func(t *testing.T) {
 		got, err := rewriteSQLDialect("mssql", conditional)
 		if err != nil {
@@ -106,6 +129,8 @@ func TestRewriteSQLDialect(t *testing.T) {
 		}
 	})
 	t.Run("remote unix time forms", func(t *testing.T) {
+		legacyTime := mysqlLegacyTime.Swap(false)
+		defer mysqlLegacyTime.Store(legacyTime)
 		query := `UPDATE x SET created = strftime('%s','now'), text='strftime(%s,now)' WHERE id = ? -- strftime('%s','now')`
 		for driver, want := range map[string]string{"pgx": "EXTRACT(EPOCH FROM NOW())::bigint", "mysql": "UNIX_TIMESTAMP()", "mssql": "DATEDIFF_BIG(SECOND, '1970-01-01', SYSUTCDATETIME())"} {
 			got, err := rewriteSQLDialect(driver, query)
@@ -191,5 +216,26 @@ func TestLegacyMySQLApplicationTimeKeepsPlaceholderOrder(t *testing.T) {
 		if args[1-test.timeIndex] != "owner" {
 			t.Errorf("original argument order changed: %#v", args)
 		}
+	}
+}
+
+func TestMySQLApplicationTimeMarkerIsDriverSpecific(t *testing.T) {
+	oldLegacy := mysqlLegacyTime.Swap(true)
+	t.Cleanup(func() { mysqlLegacyTime.Store(oldLegacy) })
+	query := "UPDATE owners SET updated_at = " + mysqlApplicationTimeMarker + " WHERE id = ?"
+	args := []any{"owner"}
+	gotQuery, gotArgs, err := replaceMySQLApplicationTimeArgs("sqlserver", query, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotQuery != query || len(gotArgs) != 1 || gotArgs[0] != "owner" {
+		t.Fatalf("non-MySQL marker rewrite = (%q, %#v), want unchanged query and arguments", gotQuery, gotArgs)
+	}
+	gotQuery, gotArgs, err = replaceMySQLApplicationTimeArgs("mariadb", query, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(gotQuery, mysqlApplicationTimeMarker) || len(gotArgs) != 2 || gotArgs[0] == "owner" || gotArgs[1] != "owner" {
+		t.Fatalf("MariaDB marker rewrite = (%q, %#v), want a timestamp argument before the owner", gotQuery, gotArgs)
 	}
 }

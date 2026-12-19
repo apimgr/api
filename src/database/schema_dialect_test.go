@@ -33,6 +33,14 @@ func TestRemoteTableDefinitionsUseDriverTypes(t *testing.T) {
 	}
 }
 
+func TestMySQLTextDefaultsUseExpressions(t *testing.T) {
+	got := mysqlDefaultExpressions("token_enc TEXT NOT NULL DEFAULT '', label VARCHAR(32) DEFAULT 'text''value', updated_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP")
+	want := "token_enc TEXT NOT NULL DEFAULT (''), label VARCHAR(32) DEFAULT ('text''value'), updated_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6)"
+	if got != want {
+		t.Fatalf("mysqlDefaultExpressions() = %q, want %q", got, want)
+	}
+}
+
 func TestRemoteDatabaseObjectsUseServerPrefix(t *testing.T) {
 	for _, driver := range []string{"libsql", "pgx", "mysql", "sqlserver"} {
 		if got := tableNameForDriver(driver, "security_reports"); got != "srv_security_reports" {

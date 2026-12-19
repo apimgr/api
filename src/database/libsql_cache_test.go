@@ -242,6 +242,41 @@ func TestMirrorSyncReplaysPendingJournalBeforeFullSync(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
+func TestJournalMirrorChangesStoresUpdatedRows(t *testing.T) {
+	ctx := context.Background()
+	cache, err := openLibSQLCache(filepath.Join(t.TempDir(), "cache.db"), 2, time.Second, time.Minute, true)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cache.store.Close() })
+	before := map[string]map[string]mirrorRowSnapshot{
+		"srv_config": {
+			`{"key":"server.name"}`: {
+				key:       map[string]any{"key": "server.name"},
+				row:       map[string]any{"key": "server.name", "value": "before", "updated_at": "2026-12-19T12:00:00Z"},
+				updatedAt: sql.NullString{String: "2026-12-19T12:00:00Z", Valid: true},
+			},
+		},
+	}
+	after := map[string]map[string]mirrorRowSnapshot{
+		"srv_config": {
+			`{"key":"server.name"}`: {
+				key:       map[string]any{"key": "server.name"},
+				row:       map[string]any{"key": "server.name", "value": "after", "updated_at": "2026-12-19T12:01:00Z"},
+				updatedAt: sql.NullString{String: "2026-12-19T12:01:00Z", Valid: true},
+			},
+		},
+	}
+	require.NoError(t, cache.store.Write(ctx, func(tx *sql.Tx) error {
+		return journalMirrorChanges(ctx, tx, before, after)
+	}))
+	entries, err := readMirrorJournal(ctx, cache.store.readDB)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "update", entries[0].Op)
+	var row map[string]any
+	require.NoError(t, json.Unmarshal(entries[0].RowData, &row))
+	assert.Equal(t, "after", row["value"])
+}
+
 func TestMirrorReplayKeepsRemoteUpdateOnConflict(t *testing.T) {
 	ctx := context.Background()
 	remote, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "remote.db"))

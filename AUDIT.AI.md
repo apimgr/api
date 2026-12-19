@@ -2,7 +2,7 @@
 
 Scope: implementation gaps against the current AI.md and IDEA.md requirements.
 
-## Implemented; live-engine validation remains
+## Implemented and live-validated
 
 - [x] Remote database drivers now have dialect-aware schema definitions and
   metadata introspection; `credit_name`, owner-token, scheduler, app-secret,
@@ -11,12 +11,20 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   `DB_TYPE`, `DATABASE_DRIVER`, and `DB_TOKEN` handling is implemented.
 - [x] MySQL/MariaDB server-version detection selects application timestamps
   below MySQL 8.0.28 and MariaDB 11.5.
+- [x] PostgreSQL 17, MySQL 8.0.27, MariaDB 11.4.8, and SQL Server 2022 passed
+  disposable live tests for legacy schema migration, config seed and trigger
+  timestamps, mirror index preservation, incremental sync, encrypted secrets,
+  journal replay during a live connection outage, conflict handling, full
+  resync, and recovery audit events.
 - [x] SQLite mirrors are enabled for remote drivers, journal degraded writes,
   replay in sequence, preserve secrets encrypted, and keep journaled data when
   cache reset or restored-cache replacement is attempted.
 - [x] Mirror sync serializes writes, gates mutating HTTP requests with
   `503`/`Retry-After: 5`, audits conflicts and recovery, and sends the
   `database_recovered` notification.
+- [x] The server maintenance tests assert `503`/`Retry-After`; live-engine
+  tests close and restore each remote database while exercising journal writes,
+  replay, and recovery audit events.
 - [x] Routine mirror sync applies `updated_at` watermarks, replays changed rows,
   and prunes rows deleted from the remote table.
 - [x] PostgreSQL, MySQL, and SQL Server `verify-ca` paths perform chain-only
@@ -26,11 +34,6 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   content for every shipped locale.
 
 ## Unresolved
-
-- [ ] Generic remote index preservation and live-engine mirror journal,
-  incremental-sync, conflict, and recovery validation remain incomplete.
-- [ ] MySQL/MariaDB legacy timestamp fallback does not yet cover direct SQL in
-  config-trigger DDL and initial seed statements.
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the
   required normative-reference inventory and per-MUST conformance test or
   explicit non-goal mapping from AI.md PART 14.

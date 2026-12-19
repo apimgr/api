@@ -29,11 +29,45 @@ func rewriteSQLDialect(driver, query string) (string, error) {
 	if driver != "mysql" && driver != "sqlserver" {
 		return query, nil
 	}
+	query = quoteRemoteReservedIdentifiers(driver, query)
 	start := findTopLevelKeyword(query, "ON CONFLICT", 0)
 	if start < 0 {
 		return query, nil
 	}
 	return rewriteConflictUpsert(driver, query, start)
+}
+
+func quoteRemoteReservedIdentifiers(driver, query string) string {
+	for offset := 0; offset < len(query); {
+		start := findUnquotedSQL(query, "key", offset)
+		if start < 0 {
+			return query
+		}
+		previous := strings.ToUpper(previousSQLWord(query, start))
+		if previous == "PRIMARY" || previous == "FOREIGN" || previous == "UNIQUE" || previous == "DUPLICATE" {
+			offset = start + len("key")
+			continue
+		}
+		quoted := mysqlIdentifier("key")
+		if normalizeDriver(driver) == "sqlserver" {
+			quoted = "[key]"
+		}
+		query = query[:start] + quoted + query[start+len("key"):]
+		offset = start + len(quoted)
+	}
+	return query
+}
+
+func previousSQLWord(query string, position int) string {
+	end := position
+	for end > 0 && (query[end-1] == ' ' || query[end-1] == '\t' || query[end-1] == '\n' || query[end-1] == '\r') {
+		end--
+	}
+	start := end
+	for start > 0 && isSQLWord(query[start-1]) {
+		start--
+	}
+	return query[start:end]
 }
 
 func rewriteUnixNow(driver, query string) string {
@@ -212,7 +246,7 @@ func mysqlIdentifier(value string) string {
 func makeMerge(query, table string, columns, valuesList, keys, assignments []string, condition string, conflict, valsOpen, valsEnd, colsOpen, colsEnd int) string {
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
-		k := cleanIdentifier(key)
+		k := remoteIdentifierForDriver("sqlserver", key)
 		parts = append(parts, "target."+k+" = source."+k)
 	}
 	prefix := query[:strings.Index(strings.ToUpper(query), "INSERT INTO")]
@@ -241,7 +275,7 @@ func makeMerge(query, table string, columns, valuesList, keys, assignments []str
 			if len(pair) != 2 {
 				continue
 			}
-			lhs := "target." + cleanIdentifier(pair[0])
+			lhs := "target." + remoteIdentifierForDriver("sqlserver", pair[0])
 			rhs := replaceExcluded(strings.TrimSpace(pair[1]), "source")
 			rhs = replaceTableQualifier(rhs, table, "target")
 			converted = append(converted, lhs+" = "+rhs)
@@ -256,7 +290,7 @@ func makeMerge(query, table string, columns, valuesList, keys, assignments []str
 			b.WriteString(", ")
 		}
 		b.WriteString("source.")
-		b.WriteString(cleanIdentifier(col))
+		b.WriteString(remoteIdentifierForDriver("sqlserver", col))
 	}
 	b.WriteString(");")
 	_ = valuesList
@@ -264,6 +298,14 @@ func makeMerge(query, table string, columns, valuesList, keys, assignments []str
 	_ = colsOpen
 	_ = colsEnd
 	return b.String()
+}
+
+func remoteIdentifierForDriver(driver, value string) string {
+	identifier := cleanIdentifier(value)
+	if strings.EqualFold(identifier, "key") {
+		return quoteIdentifierForDriver(driver, "key")
+	}
+	return identifier
 }
 
 func replaceExcluded(value, replacement string) string {
@@ -544,22 +586,29 @@ func rewriteServerSQLWithArgs(query string, args []any) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if !mysqlLegacyTime.Load() {
-		return rewritten, args, nil
+	mu.RLock()
+	driver := serverDriver
+	mu.RUnlock()
+	return replaceMySQLApplicationTimeArgs(driver, rewritten, args)
+}
+
+func replaceMySQLApplicationTimeArgs(driver, query string, args []any) (string, []any, error) {
+	if normalizeDriver(driver) != "mysql" || !mysqlLegacyTime.Load() {
+		return query, args, nil
 	}
 	for {
-		position := strings.Index(rewritten, mysqlApplicationTimeMarker)
+		position := strings.Index(query, mysqlApplicationTimeMarker)
 		if position < 0 {
-			return rewritten, args, nil
+			return query, args, nil
 		}
-		parameterIndex := countSQLParameters(rewritten[:position])
+		parameterIndex := countSQLParameters(query[:position])
 		if parameterIndex > len(args) {
 			return "", nil, fmt.Errorf("application timestamp parameter position %d exceeds %d query arguments", parameterIndex, len(args))
 		}
 		args = append(args, nil)
 		copy(args[parameterIndex+1:], args[parameterIndex:])
 		args[parameterIndex] = time.Now().UTC().Unix()
-		rewritten = rewritten[:position] + "?" + rewritten[position+len(mysqlApplicationTimeMarker):]
+		query = query[:position] + "?" + query[position+len(mysqlApplicationTimeMarker):]
 	}
 }
 

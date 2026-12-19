@@ -366,8 +366,13 @@ func journalMirrorChanges(ctx context.Context, tx *sql.Tx, before, after map[str
 				entry.Op = "delete"
 			} else if existed {
 				entry.Op = "update"
-			} else {
-				entry.RowData, _ = json.Marshal(newRow.row)
+			}
+			if entry.Op != "delete" {
+				rowData, err := json.Marshal(newRow.row)
+				if err != nil {
+					return err
+				}
+				entry.RowData = rowData
 			}
 			if _, err := appendMirrorJournal(ctx, tx, entry); err != nil {
 				return err
@@ -866,7 +871,9 @@ func (cache *libSQLCache) sync(ctx context.Context, forceFull bool) error {
 			return fmt.Errorf("seed restored database into empty remote: %w", err)
 		}
 	}
-	remoteTx, err := cache.remote.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	// The transaction is used only for a consistent read; SQL Server's driver
+	// rejects the database/sql ReadOnly option even for read-only credentials.
+	remoteTx, err := cache.remote.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -1573,12 +1580,12 @@ func remoteTablePrimaryKeys(ctx context.Context, db interface {
 		}
 		return keys, nil
 	}
-	query := `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = current_schema() AND tc.table_name = $1 ORDER BY kcu.ordinal_position`
+	query := `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = current_schema() AND tc.table_name = $1 ORDER BY kcu.ordinal_position`
 	switch normalizeDriver(driver) {
 	case "mysql":
-		query = `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = DATABASE() AND tc.table_name = ? ORDER BY kcu.ordinal_position`
+		query = `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = DATABASE() AND tc.table_name = ? ORDER BY kcu.ordinal_position`
 	case "sqlserver":
-		query = `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = 'dbo' AND tc.table_name = @p1 ORDER BY kcu.ordinal_position`
+		query = `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = 'dbo' AND tc.table_name = @p1 ORDER BY kcu.ordinal_position`
 	}
 	rows, err := db.QueryContext(ctx, query, table)
 	if err != nil {
@@ -1602,12 +1609,12 @@ func remoteTablePrimaryKeys(ctx context.Context, db interface {
 func remoteTableUniqueKeys(ctx context.Context, db interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, driver, table string) ([][]string, error) {
-	query := `SELECT tc.constraint_name, kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = current_schema() AND tc.table_name = $1 ORDER BY tc.constraint_name, kcu.ordinal_position`
+	query := `SELECT tc.constraint_name, kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = current_schema() AND tc.table_name = $1 ORDER BY tc.constraint_name, kcu.ordinal_position`
 	switch normalizeDriver(driver) {
 	case "mysql":
-		query = `SELECT tc.constraint_name, kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = DATABASE() AND tc.table_name = ? ORDER BY tc.constraint_name, kcu.ordinal_position`
+		query = `SELECT tc.constraint_name, kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = DATABASE() AND tc.table_name = ? ORDER BY tc.constraint_name, kcu.ordinal_position`
 	case "sqlserver":
-		query = `SELECT tc.constraint_name, kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = 'dbo' AND tc.table_name = @p1 ORDER BY tc.constraint_name, kcu.ordinal_position`
+		query = `SELECT tc.constraint_name, kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = 'dbo' AND tc.table_name = @p1 ORDER BY tc.constraint_name, kcu.ordinal_position`
 	}
 	rows, err := db.QueryContext(ctx, query, table)
 	if err != nil {
@@ -1677,7 +1684,7 @@ func ensureGenericRemoteCacheTable(ctx context.Context, target *sql.Tx, source i
 		definitions = append(definitions, "PRIMARY KEY ("+strings.Join(quotedKeys, ",")+")")
 	}
 	if _, err := target.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+quoteIdentifier(localTable)+` (`+strings.Join(definitions, ",")+`)`); err != nil {
-		return err
+		return fmt.Errorf("create mirror table %s with schema %s: %w", localTable, strings.Join(definitions, ","), err)
 	}
 	uniqueKeys, err := remoteTableUniqueKeys(ctx, source, driver, table)
 	if err != nil {
