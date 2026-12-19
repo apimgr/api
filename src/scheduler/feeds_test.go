@@ -105,6 +105,10 @@ func TestCleanupBlocklistStagingRemovesOnlyExactTemporaryFiles(t *testing.T) {
 	if err := os.WriteFile(operatorFile, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	numericOperatorFile := filepath.Join(directory, ".blocklist-test_list-00000000.tmp")
+	if err := os.WriteFile(numericOperatorFile, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := cleanupBlocklistStaging(directory, "test_list"); err != nil {
 		t.Fatalf("cleanupBlocklistStaging() error = %v", err)
@@ -114,9 +118,34 @@ func TestCleanupBlocklistStagingRemovesOnlyExactTemporaryFiles(t *testing.T) {
 			t.Errorf("staging path %q stat error = %v, want not-exist", path, err)
 		}
 	}
-	for _, path := range []string{otherPath, operatorFile} {
+	for _, path := range []string{otherPath, operatorFile, numericOperatorFile} {
 		if _, err := os.Lstat(path); err != nil {
 			t.Errorf("unowned path %q was removed: %v", path, err)
+		}
+	}
+}
+
+func TestIsTempRandomPartMatchesGoTempSuffix(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "", want: false},
+		{value: "0", want: true},
+		{value: "1", want: true},
+		{value: "12345678", want: true},
+		{value: "123456789", want: true},
+		{value: "1234567890", want: true},
+		{value: "4294967295", want: true},
+		{value: "4294967296", want: false},
+		{value: "12345678901", want: false},
+		{value: "00000000", want: false},
+		{value: "1234567!", want: false},
+		{value: "operator", want: false},
+		{value: "abcdefgh", want: false},
+	} {
+		if got := isTempRandomPart(test.value); got != test.want {
+			t.Errorf("isTempRandomPart(%q) = %v, want %v", test.value, got, test.want)
 		}
 	}
 }
@@ -176,7 +205,7 @@ func TestCleanupBlocklistRollbackUsesMarkerCommitState(t *testing.T) {
 				t.Fatal(err)
 			}
 			markerHash := sha256.Sum256(newMarker)
-			backup := filepath.Join(directory, ".blocklist-test_list-rollback-"+hex.EncodeToString(markerHash[:])+"-0123456789.tmp")
+			backup := filepath.Join(directory, ".blocklist-test_list-rollback-"+hex.EncodeToString(markerHash[:])+"-1234567890.tmp")
 			if err := os.WriteFile(backup, oldData, 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -224,7 +253,7 @@ func TestCleanupNVDStagingUsesMarkerCommitState(t *testing.T) {
 				t.Fatal(err)
 			}
 			markerHash := sha256.Sum256(newMarker)
-			backup := filepath.Join(directory, ".nvd-rollback-"+hex.EncodeToString(markerHash[:])+"-0123456789.tmp")
+			backup := filepath.Join(directory, ".nvd-rollback-"+hex.EncodeToString(markerHash[:])+"-1234567890.tmp")
 			if err := os.WriteFile(backup, oldData, 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -262,6 +291,10 @@ func TestCleanupTrivyStagingRemovesOnlyExactTemporaryDirectories(t *testing.T) {
 	if err := os.Mkdir(operatorDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	numericOperatorDir := filepath.Join(parent, ".trivy-stage-00000000.tmp")
+	if err := os.Mkdir(numericOperatorDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	stageLikeFile := filepath.Join(parent, ".trivy-stage-abcdef.tmp")
 	if err := os.WriteFile(stageLikeFile, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
@@ -273,7 +306,7 @@ func TestCleanupTrivyStagingRemovesOnlyExactTemporaryDirectories(t *testing.T) {
 	if _, err := os.Lstat(staged); !os.IsNotExist(err) {
 		t.Errorf("staging directory stat error = %v, want not-exist", err)
 	}
-	for _, path := range []string{operatorDir, stageLikeFile} {
+	for _, path := range []string{operatorDir, numericOperatorDir, stageLikeFile} {
 		if _, err := os.Lstat(path); err != nil {
 			t.Errorf("unowned path %q was removed: %v", path, err)
 		}

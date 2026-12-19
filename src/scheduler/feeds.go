@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -273,16 +274,11 @@ func cleanupBlocklistStaging(directory, sourceID string) error {
 }
 
 func isTempRandomPart(value string) bool {
-	if len(value) < 9 || len(value) > 10 {
+	if len(value) == 0 || len(value) > 10 || len(value) > 1 && value[0] == '0' {
 		return false
 	}
-	for _, char := range value {
-		if char >= '0' && char <= '9' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' {
-			continue
-		}
-		return false
-	}
-	return true
+	_, err := strconv.ParseUint(value, 10, 32)
+	return err == nil
 }
 
 // cveUpdateTask refreshes NVD CVE records and the optional Trivy vulnerability
