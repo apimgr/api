@@ -1,7 +1,8 @@
 # =============================================================================
 # Build Stage - Compile Go binary
 # =============================================================================
-FROM casjaysdev/go:latest AS builder
+# Run Go generation and compilation on the builder host, then cross-compile the target image architecture.
+FROM --platform=$BUILDPLATFORM casjaysdev/go:latest AS builder
 
 RUN apk add --no-cache git bash
 
