@@ -83,6 +83,13 @@ func TestServerPageConformance(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code)
 			require.Contains(t, rec.Header().Get("Content-Type"), "text/html")
 			body := rec.Body.String()
+			if pagePath == "/server/help" {
+				assert.Equal(t, 1, strings.Count(body, "data-install-action"))
+				assert.Contains(t, body, `class="section-card install-card"`)
+			} else {
+				assert.NotContains(t, body, "data-install-action")
+			}
+			assert.NotContains(t, body, "pwa-install-btn")
 			if pagePath == statusURL {
 				assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 				assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
@@ -281,6 +288,9 @@ func assertServerHTMLConformance(t *testing.T, srv *http.Server, pagePath, body 
 	var skipLinks []*nethtml.Node
 	var walk func(*nethtml.Node)
 	walk = func(node *nethtml.Node) {
+		if node.Type == nethtml.ElementNode && node.Data == "template" {
+			return
+		}
 		if node.Type == nethtml.ElementNode {
 			attrs := htmlAttributes(node)
 			if id := attrs["id"]; id != "" {

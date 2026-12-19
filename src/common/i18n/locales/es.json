@@ -400,7 +400,17 @@
       "fix_405": "Envía las solicitudes MCP mediante POST.",
       "project_title": "Uso de las herramientas de este proyecto",
       "breadcrumb": "Navegación de ruta"
-    }
+    },
+    "install_title": "Instalar la aplicación",
+    "install_why": "Al instalarla, este sitio se abre en su propia ventana, añade un icono al iniciador o a la pantalla de inicio, se inicia más rápido y permite abrir páginas almacenadas en caché sin conexión.",
+    "install_limits": "La instalación la gestiona el navegador o el sistema operativo. No requiere tienda de aplicaciones, cuenta ni permisos adicionales; puedes quitarla desde la configuración del navegador o del sistema.",
+    "install_how": "Cómo instalarla",
+    "install_chrome_edge": "Chrome y Edge: selecciona el icono de instalación en la barra de direcciones o elige Instalar en el menú del navegador.",
+    "install_safari_ios": "Safari en iPhone o iPad: toca Compartir y luego Añadir a pantalla de inicio.",
+    "install_safari_macos": "Safari en macOS: elige Archivo y luego Añadir al Dock.",
+    "install_firefox_android": "Firefox en Android: abre el menú y selecciona Instalar.",
+    "install_firefox_desktop": "Firefox para escritorio no permite instalar este sitio como aplicación.",
+    "install_action": "Instalar"
   },
   "privacy": {
     "title": "Política de privacidad",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "Mantenimiento programado"
   },
   "pwa": {
-    "install": "Instalar aplicación",
     "installed": "Aplicación instalada",
     "offline_message": "No hay conexión a internet. Mostrando contenido almacenado."
   },

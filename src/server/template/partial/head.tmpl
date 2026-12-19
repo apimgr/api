@@ -42,9 +42,7 @@
 <meta name="theme-color" content="#1a1b26">
 {{end}}
 
-{{/* iOS has no beforeinstallprompt event, so home-screen install relies on
-     these meta tags plus the manual "Add to Home Screen" instructions in
-     app.js's install-prompt UI. */}}
+{{/* iOS uses browser-provided Add to Home Screen steps on the help page. */}}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="{{.SiteTitle}}">

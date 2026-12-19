@@ -400,7 +400,17 @@
       "fix_405": "请使用 POST 发送 MCP 请求。",
       "project_title": "使用此项目的工具",
       "breadcrumb": "面包屑导航"
-    }
+    },
+    "install_title": "安装应用",
+    "install_why": "安装后，此网站会在独立窗口中打开，并添加启动器或主屏幕图标；启动更快，缓存页面也可离线打开。",
+    "install_limits": "安装由浏览器或操作系统处理。无需应用商店、账户或额外权限；可通过浏览器或系统设置移除。",
+    "install_how": "安装方法",
+    "install_chrome_edge": "Chrome 和 Edge：选择地址栏中的安装图标，或在浏览器菜单中选择“安装”。",
+    "install_safari_ios": "iPhone 或 iPad 上的 Safari：轻点“分享”，然后选择“添加到主屏幕”。",
+    "install_safari_macos": "macOS 上的 Safari：选择“文件”，然后选择“添加到程序坞”。",
+    "install_firefox_android": "Android 上的 Firefox：打开菜单并选择“安装”。",
+    "install_firefox_desktop": "桌面版 Firefox 不支持将此网站安装为应用。",
+    "install_action": "安装"
   },
   "privacy": {
     "title": "隐私政策",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "计划维护"
   },
   "pwa": {
-    "install": "安装应用",
     "installed": "应用已安装",
     "offline_message": "没有网络连接，正在显示缓存内容。"
   },

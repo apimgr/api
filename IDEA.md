@@ -50,12 +50,15 @@ owner_token: api_owner_token_suexgbvs
 - Optional I2P eepsite hosting: enabled by default in containers and opt-in on bare metal/VMs; Tor hidden-service support is also available
 - Machine-readable API documentation and a GraphQL endpoint alongside the REST API
 
+**HTTP protocol scope:** The server directly serves HTTP/1.1 and HTTP/2. Its cleartext listener serves HTTP/1.1; its TLS listener uses Go's `net/http` server. The required HTTP conformance baseline is RFC 9110 (semantics), RFC 9111 (caching), RFC 9112 (HTTP/1.1), RFC 9113 (HTTP/2), and RFC 3986 (URIs). RFC 7230–7235 are obsolete as stated by AI.md PART 14.
+
 **Non-goals:**
 - No user accounts, registration, or login of any kind
 - No admin web panel (server configured via `server.yml` only)
 - No persistent storage of user-submitted data
 - No paid tiers or API keys for ordinary utility access; no rate-limited access tiers
 - No tools that require external paid or keyed APIs (e.g., SMS, payment processing, commercial translation requiring a key, commercial weather/geocoding requiring a key) — every outbound integration must be free, keyless, and commercial-use-friendly per that provider's terms; this applies to any tool category, not only OSINT/weather (system DNS resolver, public WHOIS protocol, direct TLS handshake, sapics/ip-location-db GeoIP data, keyless weather provider, and other free/keyless public APIs such as arXiv, Open Library, Datamuse, Free Dictionary API). Providers whose terms restrict use to personal/non-commercial/educational purposes (e.g. RainViewer) do NOT qualify and must not be used.
+- HTTP/3 and QUIC (RFC 9114): the API process does not serve HTTP/3; deployments may terminate HTTP/3 at an external reverse proxy.
 - No client-hardware-only tools (e.g., camera/microphone recorder, local chronometer/stopwatch) — this is a server API/CLI, not a client-side SPA
 
 ### Roles & permissions
@@ -157,6 +160,479 @@ sections:
         description: Use formatters, HTTP utilities, and development helpers.
         url: /dev
 ```
+
+### Page routes
+
+Project-defined page and HTML form routes are listed here. Shared `/server/*`, documentation, health, static, locale, and well-known routes are owned by AI.md and are not repeated. Every tool page and fallback form action is generated from the registry-backed tool page templates; form fields and paired API endpoints below come from each template's declared form.
+
+| Path | Method | Page or action | Auth | Purpose | Form fields | Paired API route |
+|---|---|---|---|---|---|---|
+| `/` | GET | Tool directory homepage | None | Introduces and links to the API tool categories. | N/A | N/A |
+| `/text` | GET | Category page: text | None | Lists tools in this category. | N/A | N/A |
+| `/crypto` | GET | Category page: crypto | None | Lists tools in this category. | N/A | N/A |
+| `/datetime` | GET | Category page: datetime | None | Lists tools in this category. | N/A | N/A |
+| `/network` | GET | Category page: network | None | Lists tools in this category. | N/A | N/A |
+| `/categories` | GET | Category page: categories | None | Lists tools in this category. | N/A | N/A |
+| `/convert` | GET | Category page: convert | None | Lists tools in this category. | N/A | N/A |
+| `/dev` | GET | Category page: dev | None | Lists tools in this category. | N/A | N/A |
+| `/docker` | GET | Category page: docker | None | Lists tools in this category. | N/A | N/A |
+| `/fun` | GET | Category page: fun | None | Lists tools in this category. | N/A | N/A |
+| `/generate` | GET | Category page: generate | None | Lists tools in this category. | N/A | N/A |
+| `/geo` | GET | Category page: geo | None | Lists tools in this category. | N/A | N/A |
+| `/image` | GET | Category page: image | None | Lists tools in this category. | N/A | N/A |
+| `/language` | GET | Category page: language | None | Lists tools in this category. | N/A | N/A |
+| `/lorem` | GET | Category page: lorem | None | Lists tools in this category. | N/A | N/A |
+| `/math` | GET | Category page: math | None | Lists tools in this category. | N/A | N/A |
+| `/osint` | GET | Category page: osint | None | Lists tools in this category. | N/A | N/A |
+| `/parse` | GET | Category page: parse | None | Lists tools in this category. | N/A | N/A |
+| `/research` | GET | Category page: research | None | Lists tools in this category. | N/A | N/A |
+| `/system` | GET | Category page: system | None | Lists tools in this category. | N/A | N/A |
+| `/testing` | GET | Category page: testing | None | Lists tools in this category. | N/A | N/A |
+| `/validate` | GET | Category page: validate | None | Lists tools in this category. | N/A | N/A |
+| `/weather` | GET | Category page: weather | None | Lists tools in this category. | N/A | N/A |
+| `/crypto/hash` | GET | Tool page: Hash Generator | None | Generate cryptographic hashes using various algorithms (MD5, SHA-1, SHA-256, SHA-512, BLAKE3) | N/A | N/A |
+| `/crypto/hash` | POST | Tool form action: Hash Generator | None | Submits the Hash Generator form to its paired API operation. | `input`, `algorithm` | GET `/api/{api_version}/crypto/hash/{algorithm}/{input}` |
+| `/crypto/jwt` | GET | Tool page: JWT Decoder | None | Decode and inspect JSON Web Tokens (JWT). View header, payload, and signature details | N/A | N/A |
+| `/crypto/jwt` | POST | Tool form action: JWT Decoder | None | Submits the JWT Decoder form to its paired API operation. | `token` | GET `/api/{api_version}/crypto/jwt/{token}` |
+| `/crypto/totp` | GET | Tool page: TOTP Generator | None | Generate a time-based one-time password secret, provisioning URI, and current code | N/A | N/A |
+| `/crypto/totp` | POST | Tool form action: TOTP Generator | None | Submits the TOTP Generator form to its paired API operation. | `issuer`, `account` | GET `/api/{api_version}/crypto/totp/generate?issuer={issuer}&account={account}` |
+| `/crypto/random` | GET | Tool page: Random Bytes | None | Generate cryptographically secure random bytes as raw values and hex encoding | N/A | N/A |
+| `/crypto/random` | POST | Tool form action: Random Bytes | None | Submits the Random Bytes form to its paired API operation. | `count` | GET `/api/{api_version}/crypto/random/bytes/{count}` |
+| `/crypto/password` | GET | Tool page: Password Generator | None | Generate secure random passwords with customizable length and character sets | N/A | N/A |
+| `/crypto/password` | POST | Tool form action: Password Generator | None | Submits the Password Generator form to its paired API operation. | `length`, `uppercase`, `lowercase`, `numbers`, `symbols` | GET `/api/{api_version}/crypto/password/{length}.txt` |
+| `/crypto/encrypt` | GET | Tool page: AES Encrypt | None | Encrypt text with AES-256-GCM using a passphrase-derived key | N/A | N/A |
+| `/crypto/encrypt` | POST | Tool form action: AES Encrypt | None | Submits the AES Encrypt form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/encrypt` |
+| `/crypto/decrypt` | GET | Tool page: AES Decrypt | None | Decrypt AES-256-GCM ciphertext using the original passphrase | N/A | N/A |
+| `/crypto/decrypt` | POST | Tool form action: AES Decrypt | None | Submits the AES Decrypt form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/decrypt` |
+| `/crypto/rsa` | GET | Tool page: RSA Encrypt/Decrypt | None | Generate an RSA keypair, or encrypt/decrypt text with RSA-OAEP (SHA-256) | N/A | N/A |
+| `/crypto/rsa` | POST | Tool form action: RSA Encrypt/Decrypt | None | Submits the RSA Encrypt/Decrypt form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/rsa` |
+| `/crypto/hmac` | GET | Tool page: HMAC Generator | None | Compute an HMAC (SHA-1 or SHA-256) of a message using a secret key | N/A | N/A |
+| `/crypto/hmac` | POST | Tool form action: HMAC Generator | None | Submits the HMAC Generator form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/hmac` |
+| `/crypto/certificate` | GET | Tool page: X.509 Certificate | None | Generate a self-signed X.509 certificate, or parse an existing PEM certificate's details | N/A | N/A |
+| `/crypto/certificate` | POST | Tool form action: X.509 Certificate | None | Submits the X.509 Certificate form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/certificate` |
+| `/crypto/ed25519` | GET | Tool page: Ed25519 Sign/Verify | None | Generate an Ed25519 keypair, sign a message, or verify a signature | N/A | N/A |
+| `/crypto/ed25519` | POST | Tool form action: Ed25519 Sign/Verify | None | Submits the Ed25519 Sign/Verify form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/ed25519` |
+| `/crypto/pgp` | GET | Tool page: PGP Encrypt/Decrypt | None | Generate a PGP keypair, or encrypt/decrypt a message with PGP | N/A | N/A |
+| `/crypto/pgp` | POST | Tool form action: PGP Encrypt/Decrypt | None | Submits the PGP Encrypt/Decrypt form to its paired API operation. | `body` | POST `/api/{api_version}/crypto/pgp` |
+| `/datetime/now` | GET | Tool page: Current Time | None | Get the current timestamp in multiple formats including Unix, ISO 8601, and human-readable | N/A | N/A |
+| `/datetime/now` | POST | Tool form action: Current Time | None | Submits the Current Time form to its paired API operation. | `timezone` | GET `/api/{api_version}/datetime/now` |
+| `/network/ip` | GET | Tool page: IP Address Lookup | None | Get detailed information about any IP address including location, ISP, and network details | N/A | N/A |
+| `/network/ip` | POST | Tool form action: IP Address Lookup | None | Submits the IP Address Lookup form to its paired API operation. | `ip` | GET `/api/{api_version}/network/ip/{ip}` |
+| `/network/headers` | GET | Tool page: Request Headers | None | Inspect the caller-identifying headers sent with the request | N/A | N/A |
+| `/network/headers` | POST | Tool form action: Request Headers | None | Submits the Request Headers form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/network/headers` |
+| `/network/dns` | GET | Tool page: DNS Lookup | None | Query DNS records for any domain. Supports A, AAAA, CNAME, MX, TXT, and NS | N/A | N/A |
+| `/network/dns` | POST | Tool form action: DNS Lookup | None | Submits the DNS Lookup form to its paired API operation. | `domain`, `type` | GET `/api/{api_version}/network/dns/{domain}/{type}` |
+| `/text/uuid` | GET | Tool page: UUID Generator | None | Generate UUIDs (v1, v3, v4, v5, v6, v7) for use in applications and databases | N/A | N/A |
+| `/text/uuid` | POST | Tool form action: UUID Generator | None | Submits the UUID Generator form to its paired API operation. | `version`, `count` | GET `/api/{api_version}/text/uuid/{version}` |
+| `/text/hash` | GET | Tool page: Hash Generator | None | Generate cryptographic hashes of arbitrary text (MD5, SHA-1, SHA-256, SHA-512, BLAKE3) | N/A | N/A |
+| `/text/hash` | POST | Tool form action: Hash Generator | None | Submits the Hash Generator form to its paired API operation. | `algorithm`, `input` | GET `/api/{api_version}/text/hash/{algorithm}/{input}.txt` |
+| `/crypto/bcrypt` | GET | Tool page: Bcrypt Hash | None | Hash a password using bcrypt with a configurable cost factor | N/A | N/A |
+| `/crypto/bcrypt` | POST | Tool form action: Bcrypt Hash | None | Submits the Bcrypt Hash form to its paired API operation. | `password`, `cost` | GET `/api/{api_version}/crypto/bcrypt/{cost}/{password}` |
+| `/crypto/pin` | GET | Tool page: PIN Generator | None | Generate a random numeric PIN of a given length | N/A | N/A |
+| `/crypto/pin` | POST | Tool form action: PIN Generator | None | Submits the PIN Generator form to its paired API operation. | `length` | GET `/api/{api_version}/crypto/pin/{length}.txt` |
+| `/crypto/password-strength` | GET | Tool page: Password Strength Checker | None | Check the estimated strength of a password | N/A | N/A |
+| `/crypto/password-strength` | POST | Tool form action: Password Strength Checker | None | Submits the Password Strength Checker form to its paired API operation. | `password` | GET `/api/{api_version}/crypto/password/strength/{password}` |
+| `/datetime/timestamp` | GET | Tool page: Unix Timestamp | None | Get the current Unix timestamp | N/A | N/A |
+| `/datetime/timestamp` | POST | Tool form action: Unix Timestamp | None | Submits the Unix Timestamp form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/datetime/timestamp.txt` |
+| `/network/user-agent` | GET | Tool page: User-Agent Lookup | None | Inspect the User-Agent header sent with the request | N/A | N/A |
+| `/network/user-agent` | POST | Tool form action: User-Agent Lookup | None | Submits the User-Agent Lookup form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/network/user-agent` |
+| `/network/mac` | GET | Tool page: MAC Vendor Lookup | None | Look up the hardware vendor for a MAC address | N/A | N/A |
+| `/network/mac` | POST | Tool form action: MAC Vendor Lookup | None | Submits the MAC Vendor Lookup form to its paired API operation. | `mac` | GET `/api/{api_version}/network/mac/{mac}` |
+| `/docker/version` | GET | Tool page: Docker Version | None | Look up the latest available Docker Engine version | N/A | N/A |
+| `/docker/version` | POST | Tool form action: Docker Version | None | Submits the Docker Version form to its paired API operation. | `image` | GET `/api/{api_version}/docker/version?image={image}` |
+| `/docker/port-mapping` | GET | Tool page: Port Mapping Helper | None | Format or parse a Docker host:container port mapping | N/A | N/A |
+| `/docker/port-mapping` | POST | Tool form action: Port Mapping Helper | None | Submits the Port Mapping Helper form to its paired API operation. | `action`, `host`, `container`, `protocol`, `mapping` | GET `/api/{api_version}/docker/port-mapping` |
+| `/docker/volume-helper` | GET | Tool page: Volume Mount Helper | None | Format a Docker host:container volume mount string | N/A | N/A |
+| `/docker/volume-helper` | POST | Tool form action: Volume Mount Helper | None | Submits the Volume Mount Helper form to its paired API operation. | `host`, `container`, `readonly` | GET `/api/{api_version}/docker/volume-helper` |
+| `/docker/dockerfile-generate` | GET | Tool page: Dockerfile Generator | None | Generate a Dockerfile from a structured configuration | N/A | N/A |
+| `/docker/dockerfile-generate` | POST | Tool form action: Dockerfile Generator | None | Submits the Dockerfile Generator form to its paired API operation. | `body` | POST `/api/{api_version}/docker/dockerfile-generate` |
+| `/docker/run-to-compose` | GET | Tool page: Run to Compose | None | Convert docker run to docker-compose | N/A | N/A |
+| `/docker/run-to-compose` | POST | Tool form action: Run to Compose | None | Submits the Run to Compose form to its paired API operation. | `body` | POST `/api/{api_version}/docker/run-to-compose` |
+| `/docker/compose-to-run` | GET | Tool page: Compose to Run | None | Convert docker-compose to docker run | N/A | N/A |
+| `/docker/compose-to-run` | POST | Tool form action: Compose to Run | None | Submits the Compose to Run form to its paired API operation. | `body`, `service` | POST `/api/{api_version}/docker/compose-to-run` |
+| `/docker/dockerfile-lint` | GET | Tool page: Dockerfile Linter | None | Lint and validate Dockerfiles | N/A | N/A |
+| `/docker/dockerfile-lint` | POST | Tool form action: Dockerfile Linter | None | Submits the Dockerfile Linter form to its paired API operation. | `body` | POST `/api/{api_version}/docker/dockerfile-lint` |
+| `/docker/compose-validate` | GET | Tool page: Compose Validator | None | Validate docker-compose files | N/A | N/A |
+| `/docker/compose-validate` | POST | Tool form action: Compose Validator | None | Submits the Compose Validator form to its paired API operation. | `body` | POST `/api/{api_version}/docker/compose-validate` |
+| `/docker/env-parser` | GET | Tool page: ENV Parser | None | Parse environment variables | N/A | N/A |
+| `/docker/env-parser` | POST | Tool form action: ENV Parser | None | Submits the ENV Parser form to its paired API operation. | `body` | POST `/api/{api_version}/docker/env-parser` |
+| `/docker/network-helper` | GET | Tool page: Network Helper | None | Generate network configurations | N/A | N/A |
+| `/docker/network-helper` | POST | Tool form action: Network Helper | None | Submits the Network Helper form to its paired API operation. | `name`, `driver`, `subnet`, `gateway`, `internal` | GET `/api/{api_version}/docker/network-helper` |
+| `/docker/best-practices` | GET | Tool page: Best Practices | None | Docker best practices guide | N/A | N/A |
+| `/docker/best-practices` | POST | Tool form action: Best Practices | None | Submits the Best Practices form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/docker/best-practices` |
+| `/docker/security-scan` | GET | Tool page: Security Scanner | None | Scan for security issues | N/A | N/A |
+| `/docker/security-scan` | POST | Tool form action: Security Scanner | None | Submits the Security Scanner form to its paired API operation. | `body` | POST `/api/{api_version}/docker/security-scan` |
+| `/docker/size-optimizer` | GET | Tool page: Size Optimizer | None | Optimize image size | N/A | N/A |
+| `/docker/size-optimizer` | POST | Tool form action: Size Optimizer | None | Submits the Size Optimizer form to its paired API operation. | `body` | POST `/api/{api_version}/docker/size-optimizer` |
+| `/network/subnet` | GET | Tool page: Subnet Calculator | None | Calculate network, broadcast, and host range details for a CIDR block | N/A | N/A |
+| `/network/subnet` | POST | Tool form action: Subnet Calculator | None | Submits the Subnet Calculator form to its paired API operation. | `cidr` | GET `/api/{api_version}/network/subnet` |
+| `/network/ula` | GET | Tool page: ULA Generator | None | Generate an RFC 4193 IPv6 unique-local-address prefix | N/A | N/A |
+| `/network/ula` | POST | Tool form action: ULA Generator | None | Submits the ULA Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/network/ula` |
+| `/network/port` | GET | Tool page: Random Port | None | Suggest a random unprivileged TCP/UDP port | N/A | N/A |
+| `/network/port` | POST | Tool form action: Random Port | None | Submits the Random Port form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/network/port` |
+| `/network/ping` | GET | Tool page: Ping Tool | None | Measure TCP connect round-trip latency to a host | N/A | N/A |
+| `/network/ping` | POST | Tool form action: Ping Tool | None | Submits the Ping Tool form to its paired API operation. | `host`, `count` | GET `/api/{api_version}/network/ping` |
+| `/network/ssl` | GET | Tool page: SSL Certificate Info | None | Check SSL certificate subject, issuer, and validity for a host | N/A | N/A |
+| `/network/ssl` | POST | Tool form action: SSL Certificate Info | None | Submits the SSL Certificate Info form to its paired API operation. | `host` | GET `/api/{api_version}/network/ssl` |
+| `/network/url` | GET | Tool page: URL Parser | None | Parse and analyze a URL into its component parts | N/A | N/A |
+| `/network/url` | POST | Tool form action: URL Parser | None | Submits the URL Parser form to its paired API operation. | `url` | GET `/api/{api_version}/network/url` |
+| `/network/whois` | GET | Tool page: WHOIS Lookup | None | Look up domain and IP WHOIS registration information | N/A | N/A |
+| `/network/whois` | POST | Tool form action: WHOIS Lookup | None | Submits the WHOIS Lookup form to its paired API operation. | `domain` | GET `/api/{api_version}/network/whois` |
+| `/weather/current` | GET | Tool page: Current Weather | None | Get current weather conditions for a location | N/A | N/A |
+| `/weather/current` | POST | Tool form action: Current Weather | None | Submits the Current Weather form to its paired API operation. | `location` | GET `/api/{api_version}/weather/current/{location}` |
+| `/weather/forecast` | GET | Tool page: Weather Forecast | None | Get a 1-16 day weather forecast for a location | N/A | N/A |
+| `/weather/forecast` | POST | Tool form action: Weather Forecast | None | Submits the Weather Forecast form to its paired API operation. | `location` | GET `/api/{api_version}/weather/forecast/{location}` |
+| `/weather/air-quality` | GET | Tool page: Air Quality | None | Get current air quality index and pollutant levels for a location | N/A | N/A |
+| `/weather/air-quality` | POST | Tool form action: Air Quality | None | Submits the Air Quality form to its paired API operation. | `location` | GET `/api/{api_version}/weather/air-quality/{location}` |
+| `/weather/alerts` | GET | Tool page: Weather Alerts | None | Get active government weather alerts for a location (NWS, Environment Canada, MeteoAlarm) | N/A | N/A |
+| `/weather/alerts` | POST | Tool form action: Weather Alerts | None | Submits the Weather Alerts form to its paired API operation. | `location` | GET `/api/{api_version}/weather/alerts/{location}` |
+| `/weather/astronomy` | GET | Tool page: Astronomy | None | Get sunrise, sunset, and daylight data for a location | N/A | N/A |
+| `/weather/astronomy` | POST | Tool form action: Astronomy | None | Submits the Astronomy form to its paired API operation. | `location` | GET `/api/{api_version}/weather/astronomy/{location}` |
+| `/weather/historical` | GET | Tool page: Historical Weather | None | Get historical daily weather for a location over a date range | N/A | N/A |
+| `/weather/historical` | POST | Tool form action: Historical Weather | None | Submits the Historical Weather form to its paired API operation. | `location`, `start`, `end` | GET `/api/{api_version}/weather/historical/{location}?start={start}&end={end}` |
+| `/weather/hourly` | GET | Tool page: Hourly Forecast | None | Get an hourly weather forecast for a location | N/A | N/A |
+| `/weather/hourly` | POST | Tool form action: Hourly Forecast | None | Submits the Hourly Forecast form to its paired API operation. | `location` | GET `/api/{api_version}/weather/hourly/{location}` |
+| `/weather/marine` | GET | Tool page: Marine Conditions | None | Get current marine and ocean conditions for a coastal location | N/A | N/A |
+| `/weather/marine` | POST | Tool form action: Marine Conditions | None | Submits the Marine Conditions form to its paired API operation. | `location` | GET `/api/{api_version}/weather/marine/{location}` |
+| `/weather/pollen` | GET | Tool page: Pollen Count | None | Get current pollen counts for a location | N/A | N/A |
+| `/weather/pollen` | POST | Tool form action: Pollen Count | None | Submits the Pollen Count form to its paired API operation. | `location` | GET `/api/{api_version}/weather/pollen/{location}` |
+| `/weather/uv` | GET | Tool page: UV Index | None | Get the current UV index for a location | N/A | N/A |
+| `/weather/uv` | POST | Tool form action: UV Index | None | Submits the UV Index form to its paired API operation. | `location` | GET `/api/{api_version}/weather/uv/{location}` |
+| `/geo/ip` | GET | Tool page: IP Geolocation | None | Look up geolocation details for a public IP address | N/A | N/A |
+| `/geo/ip` | POST | Tool form action: IP Geolocation | None | Submits the IP Geolocation form to its paired API operation. | `ip` | GET `/api/{api_version}/geo/ip/{ip}` |
+| `/geo/distance` | GET | Tool page: Distance Calculator | None | Calculate the great-circle distance between two coordinates | N/A | N/A |
+| `/geo/distance` | POST | Tool form action: Distance Calculator | None | Submits the Distance Calculator form to its paired API operation. | `lat1`, `lon1`, `lat2`, `lon2`, `unit` | GET `/api/{api_version}/geo/distance` |
+| `/geo/bearing` | GET | Tool page: Bearing Calculator | None | Calculate the initial compass bearing from one coordinate to another | N/A | N/A |
+| `/geo/bearing` | POST | Tool form action: Bearing Calculator | None | Submits the Bearing Calculator form to its paired API operation. | `lat1`, `lon1`, `lat2`, `lon2` | GET `/api/{api_version}/geo/bearing` |
+| `/geo/midpoint` | GET | Tool page: Midpoint Calculator | None | Calculate the geographic midpoint between two coordinates | N/A | N/A |
+| `/geo/midpoint` | POST | Tool form action: Midpoint Calculator | None | Submits the Midpoint Calculator form to its paired API operation. | `lat1`, `lon1`, `lat2`, `lon2` | GET `/api/{api_version}/geo/midpoint` |
+| `/geo/geocode` | GET | Tool page: Geocode Address | None | Convert address to coordinates | N/A | N/A |
+| `/geo/geocode` | POST | Tool form action: Geocode Address | None | Submits the Geocode Address form to its paired API operation. | `q` | GET `/api/{api_version}/geo/geocode` |
+| `/geo/reverse` | GET | Tool page: Reverse Geocode | None | Get address from coordinates | N/A | N/A |
+| `/geo/reverse` | POST | Tool form action: Reverse Geocode | None | Submits the Reverse Geocode form to its paired API operation. | `lat`, `lon` | GET `/api/{api_version}/geo/reverse` |
+| `/geo/timezone` | GET | Tool page: Timezone Lookup | None | Get timezone from coordinates | N/A | N/A |
+| `/geo/timezone` | POST | Tool form action: Timezone Lookup | None | Submits the Timezone Lookup form to its paired API operation. | `lat`, `lon` | GET `/api/{api_version}/geo/timezone` |
+| `/geo/country` | GET | Tool page: Country Info | None | Get country information and codes | N/A | N/A |
+| `/geo/country` | POST | Tool form action: Country Info | None | Submits the Country Info form to its paired API operation. | `q` | GET `/api/{api_version}/geo/country` |
+| `/geo/geohash` | GET | Tool page: Geohash Encoder | None | Encode coordinates to geohash | N/A | N/A |
+| `/geo/geohash` | POST | Tool form action: Geohash Encoder | None | Submits the Geohash Encoder form to its paired API operation. | `lat`, `lon`, `precision`, `hash` | GET `/api/{api_version}/geo/geohash` |
+| `/geo/h3` | GET | Tool page: H3 Encoder | None | Uber H3 hexagonal indexing | N/A | N/A |
+| `/geo/h3` | POST | Tool form action: H3 Encoder | None | Submits the H3 Encoder form to its paired API operation. | `lat`, `lon`, `resolution` | GET `/api/{api_version}/geo/h3` |
+| `/geo/pluscode` | GET | Tool page: Plus Codes | None | Google Plus Codes encoding | N/A | N/A |
+| `/geo/pluscode` | POST | Tool form action: Plus Codes | None | Submits the Plus Codes form to its paired API operation. | `lat`, `lon`, `code` | GET `/api/{api_version}/geo/pluscode` |
+| `/geo/bbox` | GET | Tool page: Bounding Box | None | Calculate bounding boxes | N/A | N/A |
+| `/geo/bbox` | POST | Tool form action: Bounding Box | None | Submits the Bounding Box form to its paired API operation. | `lat`, `lon`, `radius`, `coords` | GET `/api/{api_version}/geo/bbox` |
+| `/convert/length` | GET | Tool page: Length Converter | None | Convert a length value between feet, meters, inches, centimeters, miles, and kilometers | N/A | N/A |
+| `/convert/length` | POST | Tool form action: Length Converter | None | Submits the Length Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/length/{value}/{from}/{to}` |
+| `/convert/temperature` | GET | Tool page: Temperature Converter | None | Convert a temperature value between Celsius, Fahrenheit, and Kelvin | N/A | N/A |
+| `/convert/temperature` | POST | Tool form action: Temperature Converter | None | Submits the Temperature Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/temperature/{value}/{from}/{to}` |
+| `/convert/weight` | GET | Tool page: Weight Converter | None | Convert a weight value between pounds, kilograms, ounces, and grams | N/A | N/A |
+| `/convert/weight` | POST | Tool form action: Weight Converter | None | Submits the Weight Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/weight/{value}/{from}/{to}` |
+| `/convert/volume` | GET | Tool page: Volume Converter | None | Convert a volume value between gallons and liters | N/A | N/A |
+| `/convert/volume` | POST | Tool form action: Volume Converter | None | Submits the Volume Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/volume/{value}/{from}/{to}` |
+| `/convert/time` | GET | Tool page: Time Converter | None | Convert a time value between seconds, minutes, hours, and days | N/A | N/A |
+| `/convert/time` | POST | Tool form action: Time Converter | None | Submits the Time Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/time/{value}/{from}/{to}` |
+| `/convert/area` | GET | Tool page: Area Converter | None | Convert an area value between square meters, square feet, acres, and hectares | N/A | N/A |
+| `/convert/area` | POST | Tool form action: Area Converter | None | Submits the Area Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/area/{value}/{from}/{to}` |
+| `/convert/data` | GET | Tool page: Data Size Converter | None | Convert a data size value between bytes, kilobytes, megabytes, gigabytes, and terabytes | N/A | N/A |
+| `/convert/data` | POST | Tool form action: Data Size Converter | None | Submits the Data Size Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/data/{value}/{from}/{to}` |
+| `/convert/energy` | GET | Tool page: Energy Converter | None | Convert an energy value between joules, calories, and kilowatt-hours | N/A | N/A |
+| `/convert/energy` | POST | Tool form action: Energy Converter | None | Submits the Energy Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/energy/{value}/{from}/{to}` |
+| `/convert/pressure` | GET | Tool page: Pressure Converter | None | Convert a pressure value between pascals, bar, PSI, and atmospheres | N/A | N/A |
+| `/convert/pressure` | POST | Tool form action: Pressure Converter | None | Submits the Pressure Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/pressure/{value}/{from}/{to}` |
+| `/convert/speed` | GET | Tool page: Speed Converter | None | Convert a speed value between mph, km/h, m/s, and knots | N/A | N/A |
+| `/convert/speed` | POST | Tool form action: Speed Converter | None | Submits the Speed Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/speed/{value}/{from}/{to}` |
+| `/convert/color` | GET | Tool page: Color Converter | None | Convert a color between hex, RGB, and HSL representations | N/A | N/A |
+| `/convert/color` | POST | Tool form action: Color Converter | None | Submits the Color Converter form to its paired API operation. | `value`, `from`, `to` | GET `/api/{api_version}/convert/color` |
+| `/convert/currency` | GET | Tool page: Currency Converter | None | Convert an amount between currencies using live ECB reference rates | N/A | N/A |
+| `/convert/currency` | POST | Tool form action: Currency Converter | None | Submits the Currency Converter form to its paired API operation. | `amount`, `from`, `to` | GET `/api/{api_version}/convert/currency` |
+| `/math/calculate` | GET | Tool page: Calculator | None | Run add/subtract/multiply/divide and other math operations | N/A | N/A |
+| `/math/calculate` | POST | Tool form action: Calculator | None | Submits the Calculator form to its paired API operation. | `operation`, `a`, `b`, `n` | GET `/api/{api_version}/math/calculate` |
+| `/math/gcd` | GET | Tool page: GCD Calculator | None | Find the greatest common divisor of two integers | N/A | N/A |
+| `/math/gcd` | POST | Tool form action: GCD Calculator | None | Submits the GCD Calculator form to its paired API operation. | `operation`, `a`, `b` | GET `/api/{api_version}/math/calculate` |
+| `/math/percentage` | GET | Tool page: Percentage Calculator | None | Calculate a percentage of a value or the percentage change between two values | N/A | N/A |
+| `/math/percentage` | POST | Tool form action: Percentage Calculator | None | Submits the Percentage Calculator form to its paired API operation. | `operation`, `a`, `b` | GET `/api/{api_version}/math/calculate` |
+| `/math/logarithm` | GET | Tool page: Logarithm Calculator | None | Calculate natural, base-10, or base-2 logarithms | N/A | N/A |
+| `/math/logarithm` | POST | Tool form action: Logarithm Calculator | None | Submits the Logarithm Calculator form to its paired API operation. | `operation`, `n` | GET `/api/{api_version}/math/calculate` |
+| `/math/trigonometry` | GET | Tool page: Trigonometry Calculator | None | Calculate sine, cosine, and tangent of an angle in radians | N/A | N/A |
+| `/math/trigonometry` | POST | Tool form action: Trigonometry Calculator | None | Submits the Trigonometry Calculator form to its paired API operation. | `operation`, `n` | GET `/api/{api_version}/math/calculate` |
+| `/math/prime` | GET | Tool page: Prime Checker | None | Check whether a number is prime | N/A | N/A |
+| `/math/prime` | POST | Tool form action: Prime Checker | None | Submits the Prime Checker form to its paired API operation. | `n` | GET `/api/{api_version}/math/prime/{n}` |
+| `/math/random` | GET | Tool page: Random Number Generator | None | Generate a random integer within a range | N/A | N/A |
+| `/math/random` | POST | Tool form action: Random Number Generator | None | Submits the Random Number Generator form to its paired API operation. | `min`, `max` | GET `/api/{api_version}/math/random/{min}/{max}` |
+| `/math/stats` | GET | Tool page: Statistics Calculator | None | Calculate min, max, sum, average, and median of a list of numbers | N/A | N/A |
+| `/math/stats` | POST | Tool form action: Statistics Calculator | None | Submits the Statistics Calculator form to its paired API operation. | `numbers` | GET `/api/{api_version}/math/stats` |
+| `/math/fibonacci` | GET | Tool page: Fibonacci Generator | None | Generate the first N numbers of the Fibonacci sequence | N/A | N/A |
+| `/math/fibonacci` | POST | Tool form action: Fibonacci Generator | None | Submits the Fibonacci Generator form to its paired API operation. | `count` | GET `/api/{api_version}/math/fibonacci` |
+| `/math/base` | GET | Tool page: Base Converter | None | Convert a number between bases 2-36 | N/A | N/A |
+| `/math/base` | POST | Tool form action: Base Converter | None | Submits the Base Converter form to its paired API operation. | `number`, `from_base`, `to_base` | GET `/api/{api_version}/math/base` |
+| `/math/matrix` | GET | Tool page: Matrix Calculator | None | Add, multiply, or find the determinant of matrices | N/A | N/A |
+| `/math/matrix` | POST | Tool form action: Matrix Calculator | None | Submits the Matrix Calculator form to its paired API operation. | `body` | POST `/api/{api_version}/math/matrix` |
+| `/math/sequence` | GET | Tool page: Sequence Generator | None | Generate arithmetic or geometric number sequences | N/A | N/A |
+| `/math/sequence` | POST | Tool form action: Sequence Generator | None | Submits the Sequence Generator form to its paired API operation. | `type`, `start`, `step`, `count` | GET `/api/{api_version}/math/sequence` |
+| `/parse/json` | GET | Tool page: JSON Parser | None | Parse a raw JSON document and view the decoded structure | N/A | N/A |
+| `/parse/json` | POST | Tool form action: JSON Parser | None | Submits the JSON Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/json` |
+| `/parse/xml` | GET | Tool page: XML Parser | None | Parse a raw XML document and view the decoded structure | N/A | N/A |
+| `/parse/xml` | POST | Tool form action: XML Parser | None | Submits the XML Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/xml` |
+| `/parse/csv` | GET | Tool page: CSV Parser | None | Parse a CSV document (first row as headers) into structured rows | N/A | N/A |
+| `/parse/csv` | POST | Tool form action: CSV Parser | None | Submits the CSV Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/csv` |
+| `/parse/jwt` | GET | Tool page: JWT Parser | None | Decode and inspect the header, payload, and signature of a JSON Web Token | N/A | N/A |
+| `/parse/jwt` | POST | Tool form action: JWT Parser | None | Submits the JWT Parser form to its paired API operation. | `token` | GET `/api/{api_version}/parse/jwt/{token}` |
+| `/parse/env` | GET | Tool page: Env Parser | None | Parse .env-style KEY=VALUE documents into a key/value map | N/A | N/A |
+| `/parse/env` | POST | Tool form action: Env Parser | None | Submits the Env Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/env` |
+| `/parse/html` | GET | Tool page: HTML Parser | None | Parse an HTML document into a structural summary (title, meta, headings, links, images, forms) | N/A | N/A |
+| `/parse/html` | POST | Tool form action: HTML Parser | None | Submits the HTML Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/html` |
+| `/parse/ini` | GET | Tool page: INI Parser | None | Parse an INI document into sections of key/value pairs | N/A | N/A |
+| `/parse/ini` | POST | Tool form action: INI Parser | None | Submits the INI Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/ini` |
+| `/parse/log` | GET | Tool page: Log Parser | None | Best-effort parse of log lines into timestamp, level, and message | N/A | N/A |
+| `/parse/log` | POST | Tool form action: Log Parser | None | Submits the Log Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/log` |
+| `/parse/markdown` | GET | Tool page: Markdown Structure Parser | None | Extract headings, links, and code blocks from a Markdown document | N/A | N/A |
+| `/parse/markdown` | POST | Tool form action: Markdown Structure Parser | None | Submits the Markdown Structure Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/markdown` |
+| `/parse/sql` | GET | Tool page: SQL Structure Parser | None | Best-effort extraction of statement type, tables, and columns from a SQL statement | N/A | N/A |
+| `/parse/sql` | POST | Tool form action: SQL Structure Parser | None | Submits the SQL Structure Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/sql` |
+| `/parse/toml` | GET | Tool page: TOML Parser | None | Parse a TOML document into a structured map | N/A | N/A |
+| `/parse/toml` | POST | Tool form action: TOML Parser | None | Submits the TOML Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/toml` |
+| `/parse/yaml` | GET | Tool page: YAML Parser | None | Parse a YAML document into a structured map | N/A | N/A |
+| `/parse/yaml` | POST | Tool form action: YAML Parser | None | Submits the YAML Parser form to its paired API operation. | `body` | POST `/api/{api_version}/parse/yaml` |
+| `/research/citation` | GET | Tool page: Citation Formatter | None | Format a reference into an APA, MLA, or Chicago style citation | N/A | N/A |
+| `/research/citation` | POST | Tool form action: Citation Formatter | None | Submits the Citation Formatter form to its paired API operation. | `body` | POST `/api/{api_version}/research/citation` |
+| `/research/doi` | GET | Tool page: DOI Validator | None | Validate a DOI and get its canonical https://doi.org resolver URL | N/A | N/A |
+| `/research/doi` | POST | Tool form action: DOI Validator | None | Submits the DOI Validator form to its paired API operation. | `doi` | GET `/api/{api_version}/research/doi/{doi}` |
+| `/research/arxiv` | GET | Tool page: arXiv Lookup | None | Look up an arXiv paper by ID using the free, keyless arXiv API | N/A | N/A |
+| `/research/arxiv` | POST | Tool form action: arXiv Lookup | None | Submits the arXiv Lookup form to its paired API operation. | `id` | POST `/api/{api_version}/research/arxiv` |
+| `/research/isbn` | GET | Tool page: ISBN Lookup | None | Look up book metadata by ISBN using the free, keyless Open Library API | N/A | N/A |
+| `/research/isbn` | POST | Tool form action: ISBN Lookup | None | Submits the ISBN Lookup form to its paired API operation. | `isbn` | POST `/api/{api_version}/research/isbn` |
+| `/fun/joke` | GET | Tool page: Random Joke | None | Get a random joke type paired with a fortune-cookie style saying | N/A | N/A |
+| `/fun/joke` | POST | Tool form action: Random Joke | None | Submits the Random Joke form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/joke` |
+| `/fun/fortune` | GET | Tool page: Random Fortune | None | Get a single random fortune-cookie style saying | N/A | N/A |
+| `/fun/fortune` | POST | Tool form action: Random Fortune | None | Submits the Random Fortune form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/fortune` |
+| `/fun/dad-joke` | GET | Tool page: Dad Jokes | None | Classic dad jokes | N/A | N/A |
+| `/fun/dad-joke` | POST | Tool form action: Dad Jokes | None | Submits the Dad Jokes form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/dad-joke` |
+| `/fun/programming-joke` | GET | Tool page: Programming Jokes | None | Jokes for developers | N/A | N/A |
+| `/fun/programming-joke` | POST | Tool form action: Programming Jokes | None | Submits the Programming Jokes form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/programming-joke` |
+| `/fun/quote` | GET | Tool page: Random Quote | None | Inspirational quotes | N/A | N/A |
+| `/fun/quote` | POST | Tool form action: Random Quote | None | Submits the Random Quote form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/quote` |
+| `/fun/fact` | GET | Tool page: Random Fact | None | Interesting facts | N/A | N/A |
+| `/fun/fact` | POST | Tool form action: Random Fact | None | Submits the Random Fact form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/fact` |
+| `/fun/riddle` | GET | Tool page: Riddles | None | Brain teasers and riddles | N/A | N/A |
+| `/fun/riddle` | POST | Tool form action: Riddles | None | Submits the Riddles form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/riddle` |
+| `/fun/trivia` | GET | Tool page: Trivia Questions | None | Random trivia | N/A | N/A |
+| `/fun/trivia` | POST | Tool form action: Trivia Questions | None | Submits the Trivia Questions form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/trivia` |
+| `/fun/motivational` | GET | Tool page: Motivational Quote | None | Get motivated | N/A | N/A |
+| `/fun/motivational` | POST | Tool form action: Motivational Quote | None | Submits the Motivational Quote form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/motivational` |
+| `/fun/insult` | GET | Tool page: Insult Generator | None | Playful, harmless roasts and mock insults | N/A | N/A |
+| `/fun/insult` | POST | Tool form action: Insult Generator | None | Submits the Insult Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/insult` |
+| `/fun/compliment` | GET | Tool page: Compliment Generator | None | Random compliments | N/A | N/A |
+| `/fun/compliment` | POST | Tool form action: Compliment Generator | None | Submits the Compliment Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/compliment` |
+| `/fun/meme` | GET | Tool page: Meme Generator | None | Classic meme caption text | N/A | N/A |
+| `/fun/meme` | POST | Tool form action: Meme Generator | None | Submits the Meme Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/fun/meme` |
+| `/lorem/person` | GET | Tool page: Fake Person | None | Generate a fake person with a name, email, and phone number | N/A | N/A |
+| `/lorem/person` | POST | Tool form action: Fake Person | None | Submits the Fake Person form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/lorem/person` |
+| `/lorem/address` | GET | Tool page: Fake Address | None | Generate a fake street address | N/A | N/A |
+| `/lorem/address` | POST | Tool form action: Fake Address | None | Submits the Fake Address form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/lorem/address` |
+| `/lorem/company` | GET | Tool page: Fake Company | None | Generate a fake company name and catchphrase | N/A | N/A |
+| `/lorem/company` | POST | Tool form action: Fake Company | None | Submits the Fake Company form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/lorem/company` |
+| `/testing/http` | GET | Tool page: Mock HTTP Response | None | Generate a mock API response fixture and measure execution time | N/A | N/A |
+| `/testing/http` | POST | Tool form action: Mock HTTP Response | None | Submits the Mock HTTP Response form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/test/http` |
+| `/testing/assertions` | GET | Tool page: Assertion Runner | None | Run an equal, not_equal, contains, true, or false assertion and get a pass/fail result | N/A | N/A |
+| `/testing/assertions` | POST | Tool form action: Assertion Runner | None | Submits the Assertion Runner form to its paired API operation. | `body` | POST `/api/{api_version}/test/assert` |
+| `/testing/fixtures` | GET | Tool page: Test Fixture Generator | None | Generate a named test fixture (user, api_response, or custom type) | N/A | N/A |
+| `/testing/fixtures` | POST | Tool form action: Test Fixture Generator | None | Submits the Test Fixture Generator form to its paired API operation. | `type` | GET `/api/{api_version}/test/fixture/{type}` |
+| `/testing/fake-data` | GET | Tool page: Fake Data Generator | None | Generate a fake test email, username, or mock user | N/A | N/A |
+| `/testing/fake-data` | POST | Tool form action: Fake Data Generator | None | Submits the Fake Data Generator form to its paired API operation. | `type`, `prefix` | GET `/api/{api_version}/test/fake-data` |
+| `/testing/api-client` | GET | Tool page: API Client Code Generator | None | Generate curl, JavaScript, Python, and Go client code for an HTTP request | N/A | N/A |
+| `/testing/api-client` | POST | Tool form action: API Client Code Generator | None | Submits the API Client Code Generator form to its paired API operation. | `body` | POST `/api/{api_version}/test/api-client` |
+| `/testing/curl-generator` | GET | Tool page: curl Command Generator | None | Generate a single curl command from a method, URL, headers, and body | N/A | N/A |
+| `/testing/curl-generator` | POST | Tool form action: curl Command Generator | None | Submits the curl Command Generator form to its paired API operation. | `body` | POST `/api/{api_version}/test/curl-generator` |
+| `/testing/postman` | GET | Tool page: Postman Collection Generator | None | Generate a minimal Postman Collection v2.1 JSON for an HTTP request | N/A | N/A |
+| `/testing/postman` | POST | Tool form action: Postman Collection Generator | None | Submits the Postman Collection Generator form to its paired API operation. | `body` | POST `/api/{api_version}/test/postman` |
+| `/testing/request-inspector` | GET | Tool page: Request Inspector | None | Inspect the method, headers, query parameters, and body of the current request | N/A | N/A |
+| `/testing/request-inspector` | POST | Tool form action: Request Inspector | None | Submits the Request Inspector form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/test/request-inspector` |
+| `/testing/status-codes` | GET | Tool page: HTTP Status Code Reference | None | Look up an HTTP status code's reason phrase and description, or browse the full table | N/A | N/A |
+| `/testing/status-codes` | POST | Tool form action: HTTP Status Code Reference | None | Submits the HTTP Status Code Reference form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/test/status-codes` |
+| `/testing/response-generator` | GET | Tool page: Mock Response Generator | None | Generate a mock API response fixture | N/A | N/A |
+| `/testing/response-generator` | POST | Tool form action: Mock Response Generator | None | Submits the Mock Response Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/test/response-generator` |
+| `/testing/webhook` | GET | Tool page: Webhook Inspector | None | POST a payload and get back an inspection of its headers and body | N/A | N/A |
+| `/testing/webhook` | POST | Tool form action: Webhook Inspector | None | Submits the Webhook Inspector form to its paired API operation. | `body` | POST `/api/{api_version}/test/webhook` |
+| `/osint/email` | GET | Tool page: Email Intelligence | None | Validate an email address and check for MX records | N/A | N/A |
+| `/osint/email` | POST | Tool form action: Email Intelligence | None | Submits the Email Intelligence form to its paired API operation. | `email` | GET `/api/{api_version}/osint/email/{email}` |
+| `/osint/domain` | GET | Tool page: WHOIS Lookup | None | Look up registrar, creation/expiry dates, and nameservers for a domain | N/A | N/A |
+| `/osint/domain` | POST | Tool form action: WHOIS Lookup | None | Submits the WHOIS Lookup form to its paired API operation. | `domain` | GET `/api/{api_version}/osint/domain/{domain}` |
+| `/osint/ip` | GET | Tool page: IP Intelligence | None | Look up geolocation and ISP information for a public IP address | N/A | N/A |
+| `/osint/ip` | POST | Tool form action: IP Intelligence | None | Submits the IP Intelligence form to its paired API operation. | `ip` | GET `/api/{api_version}/osint/ip/{ip}` |
+| `/osint/cert` | GET | Tool page: TLS Certificate Lookup | None | Inspect a domain's TLS certificate details | N/A | N/A |
+| `/osint/cert` | POST | Tool form action: TLS Certificate Lookup | None | Submits the TLS Certificate Lookup form to its paired API operation. | `domain` | GET `/api/{api_version}/osint/cert/{domain}` |
+| `/osint/subdomain` | GET | Tool page: Subdomain Discovery | None | Discover subdomains of a domain by resolving common subdomain labels | N/A | N/A |
+| `/osint/subdomain` | POST | Tool form action: Subdomain Discovery | None | Submits the Subdomain Discovery form to its paired API operation. | `domain` | GET `/api/{api_version}/osint/subdomain/{domain}` |
+| `/osint/tech-stack` | GET | Tool page: Tech Stack Detection | None | Detect web server, framework, and CMS signatures from a site's HTTP response | N/A | N/A |
+| `/osint/tech-stack` | POST | Tool form action: Tech Stack Detection | None | Submits the Tech Stack Detection form to its paired API operation. | `url` | GET `/api/{api_version}/osint/tech-stack` |
+| `/dev/format-json` | GET | Tool page: Format JSON | None | Pretty-print and re-indent a raw JSON document | N/A | N/A |
+| `/dev/format-json` | POST | Tool form action: Format JSON | None | Submits the Format JSON form to its paired API operation. | `body` | POST `/api/{api_version}/dev/format/json` |
+| `/dev/base64` | GET | Tool page: Base64 Encode/Decode | None | Encode or decode text using standard or URL-safe base64 | N/A | N/A |
+| `/dev/base64` | POST | Tool form action: Base64 Encode/Decode | None | Submits the Base64 Encode/Decode form to its paired API operation. | `action`, `urlsafe`, `body` | POST `/api/{api_version}/dev/base64` |
+| `/dev/url-encode` | GET | Tool page: URL Encode/Decode | None | Encode or decode text for safe use in URLs | N/A | N/A |
+| `/dev/url-encode` | POST | Tool form action: URL Encode/Decode | None | Submits the URL Encode/Decode form to its paired API operation. | `action`, `body` | POST `/api/{api_version}/dev/url-encode` |
+| `/validate/email` | GET | Tool page: Validate Email | None | Check whether an email address is correctly formatted | N/A | N/A |
+| `/validate/email` | POST | Tool form action: Validate Email | None | Submits the Validate Email form to its paired API operation. | `email` | POST `/api/{api_version}/validate/email` |
+| `/validate/credit-card` | GET | Tool page: Validate Credit Card | None | Check a credit card number against the Luhn algorithm | N/A | N/A |
+| `/validate/credit-card` | POST | Tool form action: Validate Credit Card | None | Submits the Validate Credit Card form to its paired API operation. | `number` | POST `/api/{api_version}/validate/credit-card` |
+| `/validate/domain` | GET | Tool page: Validate Domain | None | Check whether a domain name is correctly formatted | N/A | N/A |
+| `/validate/domain` | POST | Tool form action: Validate Domain | None | Submits the Validate Domain form to its paired API operation. | `domain` | POST `/api/{api_version}/validate/domain` |
+| `/validate/ip` | GET | Tool page: Validate IP Address | None | Check whether a string is a valid IPv4 or IPv6 address | N/A | N/A |
+| `/validate/ip` | POST | Tool form action: Validate IP Address | None | Submits the Validate IP Address form to its paired API operation. | `ip` | POST `/api/{api_version}/validate/ip` |
+| `/validate/json` | GET | Tool page: Validate JSON | None | Check whether a request body is well-formed JSON | N/A | N/A |
+| `/validate/json` | POST | Tool form action: Validate JSON | None | Submits the Validate JSON form to its paired API operation. | `body` | POST `/api/{api_version}/validate/json` |
+| `/validate/mac` | GET | Tool page: Validate MAC Address | None | Check whether a string is a correctly formatted MAC address | N/A | N/A |
+| `/validate/mac` | POST | Tool form action: Validate MAC Address | None | Submits the Validate MAC Address form to its paired API operation. | `mac` | POST `/api/{api_version}/validate/mac` |
+| `/validate/phone` | GET | Tool page: Validate Phone Number | None | Check whether a string is a correctly formatted phone number | N/A | N/A |
+| `/validate/phone` | POST | Tool form action: Validate Phone Number | None | Submits the Validate Phone Number form to its paired API operation. | `phone` | POST `/api/{api_version}/validate/phone` |
+| `/validate/url` | GET | Tool page: Validate URL | None | Check whether a string is a correctly formatted URL | N/A | N/A |
+| `/validate/url` | POST | Tool form action: Validate URL | None | Submits the Validate URL form to its paired API operation. | `url` | POST `/api/{api_version}/validate/url` |
+| `/validate/uuid` | GET | Tool page: Validate UUID | None | Check whether a string is a correctly formatted UUID | N/A | N/A |
+| `/validate/uuid` | POST | Tool form action: Validate UUID | None | Submits the Validate UUID form to its paired API operation. | `uuid` | POST `/api/{api_version}/validate/uuid` |
+| `/validate/iban` | GET | Tool page: Validate IBAN | None | Check an IBAN against the ISO 13616 mod-97 checksum | N/A | N/A |
+| `/validate/iban` | POST | Tool form action: Validate IBAN | None | Submits the Validate IBAN form to its paired API operation. | `iban` | POST `/api/{api_version}/validate/iban` |
+| `/validate/isbn` | GET | Tool page: Validate ISBN | None | Check an ISBN-10 or ISBN-13 book number's check digit | N/A | N/A |
+| `/validate/isbn` | POST | Tool form action: Validate ISBN | None | Submits the Validate ISBN form to its paired API operation. | `isbn` | POST `/api/{api_version}/validate/isbn` |
+| `/validate/vat` | GET | Tool page: Validate VAT Number | None | Check an EU/UK/CH/NO VAT number's structural format | N/A | N/A |
+| `/validate/vat` | POST | Tool form action: Validate VAT Number | None | Submits the Validate VAT Number form to its paired API operation. | `vat` | POST `/api/{api_version}/validate/vat` |
+| `/image/placeholder` | GET | Tool page: Placeholder Image | None | Generate a placeholder image of any size, format, and background color | N/A | N/A |
+| `/image/placeholder` | POST | Tool form action: Placeholder Image | None | Submits the Placeholder Image form to its paired API operation. | `width`, `height`, `format`, `bg` | GET `/api/{api_version}/image/placeholder/{width}/{height}` |
+| `/image/resize` | GET | Tool page: Resize Image | None | Upload an image and resize it to a new width and height | N/A | N/A |
+| `/image/resize` | POST | Tool form action: Resize Image | None | Submits the Resize Image form to its paired API operation. | `image`, `width`, `height`, `format` | POST `/api/{api_version}/image/resize` |
+| `/image/crop` | GET | Tool page: Crop Image | None | Upload an image and crop a region out of it | N/A | N/A |
+| `/image/crop` | POST | Tool form action: Crop Image | None | Submits the Crop Image form to its paired API operation. | `image`, `x`, `y`, `width`, `height`, `format` | POST `/api/{api_version}/image/crop` |
+| `/image/metadata` | GET | Tool page: Image Metadata | None | Upload an image and inspect its dimensions, format, and size | N/A | N/A |
+| `/image/metadata` | POST | Tool form action: Image Metadata | None | Submits the Image Metadata form to its paired API operation. | `image` | POST `/api/{api_version}/image/metadata` |
+| `/image/convert` | GET | Tool page: Convert Image Format | None | Upload an image and convert it to PNG, JPEG, or GIF | N/A | N/A |
+| `/image/convert` | POST | Tool form action: Convert Image Format | None | Submits the Convert Image Format form to its paired API operation. | `image`, `format` | POST `/api/{api_version}/image/convert` |
+| `/image/avatar` | GET | Tool page: Generate Avatar | None | Generate an initials-based avatar image | N/A | N/A |
+| `/image/avatar` | POST | Tool form action: Generate Avatar | None | Submits the Generate Avatar form to its paired API operation. | `initials`, `size` | GET `/api/{api_version}/image/avatar` |
+| `/image/barcode` | GET | Tool page: Generate Barcode | None | Generate a 1D barcode image from text data | N/A | N/A |
+| `/image/barcode` | POST | Tool form action: Generate Barcode | None | Submits the Generate Barcode form to its paired API operation. | `format`, `data`, `width`, `height` | GET `/api/{api_version}/image/barcode` |
+| `/image/qr` | GET | Tool page: Generate QR Code | None | Generate a QR code image from text data or a Wi-Fi join payload | N/A | N/A |
+| `/image/qr` | POST | Tool form action: Generate QR Code | None | Submits the Generate QR Code form to its paired API operation. | `data`, `ssid`, `password`, `security`, `hidden`, `width`, `height` | GET `/api/{api_version}/image/qr` |
+| `/image/identicon` | GET | Tool page: Generate Identicon | None | Generate a deterministic identicon image from a seed | N/A | N/A |
+| `/image/identicon` | POST | Tool form action: Generate Identicon | None | Submits the Generate Identicon form to its paired API operation. | `seed`, `size` | GET `/api/{api_version}/image/identicon` |
+| `/image/filter` | GET | Tool page: Apply Image Filter | None | Upload an image and apply a grayscale, sepia, invert, blur, brighten, or darken filter | N/A | N/A |
+| `/image/filter` | POST | Tool form action: Apply Image Filter | None | Submits the Apply Image Filter form to its paired API operation. | `image`, `name`, `amount`, `format` | POST `/api/{api_version}/image/filter` |
+| `/image/optimize` | GET | Tool page: Optimize Image | None | Upload an image and re-encode it to reduce file size | N/A | N/A |
+| `/image/optimize` | POST | Tool form action: Optimize Image | None | Submits the Optimize Image form to its paired API operation. | `image`, `format`, `quality` | POST `/api/{api_version}/image/optimize` |
+| `/image/watermark` | GET | Tool page: Watermark Image | None | Upload an image and tile a text watermark across it | N/A | N/A |
+| `/image/watermark` | POST | Tool form action: Watermark Image | None | Submits the Watermark Image form to its paired API operation. | `image`, `text`, `opacity`, `format` | POST `/api/{api_version}/image/watermark` |
+| `/language/phonetic` | GET | Tool page: Phonetic Encoding | None | Generate the Soundex and Metaphone phonetic codes for a word | N/A | N/A |
+| `/language/phonetic` | POST | Tool form action: Phonetic Encoding | None | Submits the Phonetic Encoding form to its paired API operation. | `word` | GET `/api/{api_version}/language/phonetic` |
+| `/language/word-count` | GET | Tool page: Word Count | None | Count words, characters, lines, and sentences in text | N/A | N/A |
+| `/language/word-count` | POST | Tool form action: Word Count | None | Submits the Word Count form to its paired API operation. | `body` | POST `/api/{api_version}/language/word-count` |
+| `/language/keywords` | GET | Tool page: Keyword Extraction | None | Extract the most frequent non-stopword keywords from text | N/A | N/A |
+| `/language/keywords` | POST | Tool form action: Keyword Extraction | None | Submits the Keyword Extraction form to its paired API operation. | `body` | POST `/api/{api_version}/language/keywords` |
+| `/language/readability` | GET | Tool page: Readability Scores | None | Compute Flesch Reading Ease, Flesch-Kincaid Grade, and Gunning Fog scores for text | N/A | N/A |
+| `/language/readability` | POST | Tool form action: Readability Scores | None | Submits the Readability Scores form to its paired API operation. | `body` | POST `/api/{api_version}/language/readability` |
+| `/language/reading-time` | GET | Tool page: Reading Time | None | Estimate reading time for text at a given words-per-minute rate | N/A | N/A |
+| `/language/reading-time` | POST | Tool form action: Reading Time | None | Submits the Reading Time form to its paired API operation. | `body` | POST `/api/{api_version}/language/reading-time` |
+| `/language/sentiment` | GET | Tool page: Sentiment Analysis | None | Score text as positive, negative, or neutral using a lexicon-based heuristic | N/A | N/A |
+| `/language/sentiment` | POST | Tool form action: Sentiment Analysis | None | Submits the Sentiment Analysis form to its paired API operation. | `body` | POST `/api/{api_version}/language/sentiment` |
+| `/language/dictionary` | GET | Tool page: Dictionary Lookup | None | Look up word definitions using the free, keyless Dictionary API | N/A | N/A |
+| `/language/dictionary` | POST | Tool form action: Dictionary Lookup | None | Submits the Dictionary Lookup form to its paired API operation. | `word` | POST `/api/{api_version}/language/dictionary` |
+| `/language/thesaurus` | GET | Tool page: Thesaurus | None | Look up word synonyms and antonyms using the free, keyless Datamuse API | N/A | N/A |
+| `/language/thesaurus` | POST | Tool form action: Thesaurus | None | Submits the Thesaurus form to its paired API operation. | `word` | POST `/api/{api_version}/language/thesaurus` |
+| `/text/encode` | GET | Tool page: Encode | None | Encode text using base64, base32, hex, URL, or HTML encoding | N/A | N/A |
+| `/text/encode` | POST | Tool form action: Encode | None | Submits the Encode form to its paired API operation. | `encoding`, `input` | GET `/api/{api_version}/text/encode/{encoding}/{input}` |
+| `/text/decode` | GET | Tool page: Decode | None | Decode text encoded with base64, base32, hex, URL, or HTML encoding | N/A | N/A |
+| `/text/decode` | POST | Tool form action: Decode | None | Submits the Decode form to its paired API operation. | `encoding`, `input` | GET `/api/{api_version}/text/decode/{encoding}/{input}` |
+| `/text/case` | GET | Tool page: Case Converter | None | Convert text between upper, lower, title, camel, snake, kebab, and other case styles | N/A | N/A |
+| `/text/case` | POST | Tool form action: Case Converter | None | Submits the Case Converter form to its paired API operation. | `style`, `input` | GET `/api/{api_version}/text/case/{style}/{input}` |
+| `/text/lorem` | GET | Tool page: Lorem Ipsum | None | Generate placeholder Lorem Ipsum text by word, sentence, or paragraph | N/A | N/A |
+| `/text/lorem` | POST | Tool form action: Lorem Ipsum | None | Submits the Lorem Ipsum form to its paired API operation. | `type`, `count` | GET `/api/{api_version}/text/lorem/{type}/{count}` |
+| `/datetime/convert` | GET | Tool page: Convert Timestamp | None | Convert a Unix timestamp to a human-readable date/time in any timezone | N/A | N/A |
+| `/datetime/convert` | POST | Tool form action: Convert Timestamp | None | Submits the Convert Timestamp form to its paired API operation. | `timestamp`, `timezone` | GET `/api/{api_version}/datetime/convert/{timestamp}/{timezone}` |
+| `/datetime/unix` | GET | Tool page: To Unix Timestamp | None | Convert a human-readable date/time string to a Unix timestamp | N/A | N/A |
+| `/datetime/unix` | POST | Tool form action: To Unix Timestamp | None | Submits the To Unix Timestamp form to its paired API operation. | `datetime` | GET `/api/{api_version}/datetime/to-unix/{datetime}` |
+| `/datetime/add` | GET | Tool page: Add Duration | None | Add a duration to a Unix timestamp | N/A | N/A |
+| `/datetime/add` | POST | Tool form action: Add Duration | None | Submits the Add Duration form to its paired API operation. | `timestamp`, `duration` | GET `/api/{api_version}/datetime/add/{timestamp}/{duration}` |
+| `/datetime/diff` | GET | Tool page: Timestamp Diff | None | Compute the difference between two Unix timestamps | N/A | N/A |
+| `/datetime/diff` | POST | Tool form action: Timestamp Diff | None | Submits the Timestamp Diff form to its paired API operation. | `timestamp1`, `timestamp2` | GET `/api/{api_version}/datetime/diff/{timestamp1}/{timestamp2}` |
+| `/datetime/format` | GET | Tool page: Date Formatter | None | Format dates in various styles | N/A | N/A |
+| `/datetime/format` | POST | Tool form action: Date Formatter | None | Submits the Date Formatter form to its paired API operation. | `timestamp`, `format` | GET `/api/{api_version}/datetime/format/{timestamp}/{format}` |
+| `/datetime/parse` | GET | Tool page: Date Parser | None | Parse date strings to timestamps | N/A | N/A |
+| `/datetime/parse` | POST | Tool form action: Date Parser | None | Submits the Date Parser form to its paired API operation. | `value` | GET `/api/{api_version}/datetime/parse/{value}` |
+| `/datetime/cron` | GET | Tool page: Cron Parser | None | Parse and explain cron expressions | N/A | N/A |
+| `/datetime/cron` | POST | Tool form action: Cron Parser | None | Submits the Cron Parser form to its paired API operation. | `expression` | GET `/api/{api_version}/datetime/cron` |
+| `/datetime/calendar` | GET | Tool page: Calendar | None | View calendar for any month/year | N/A | N/A |
+| `/datetime/calendar` | POST | Tool form action: Calendar | None | Submits the Calendar form to its paired API operation. | `year`, `month` | GET `/api/{api_version}/datetime/calendar/{year}/{month}` |
+| `/datetime/workdays` | GET | Tool page: Business Days | None | Calculate working days between dates | N/A | N/A |
+| `/datetime/workdays` | POST | Tool form action: Business Days | None | Submits the Business Days form to its paired API operation. | `start`, `end` | GET `/api/{api_version}/datetime/workdays/{start}/{end}` |
+| `/datetime/sunrise` | GET | Tool page: Sunrise/Sunset | None | Calculate sunrise and sunset times | N/A | N/A |
+| `/datetime/sunrise` | POST | Tool form action: Sunrise/Sunset | None | Submits the Sunrise/Sunset form to its paired API operation. | `lat`, `lon`, `date` | GET `/api/{api_version}/datetime/sunrise/{lat}/{lon}/{date}` |
+| `/datetime/moon` | GET | Tool page: Moon Phase | None | Calculate current moon phase | N/A | N/A |
+| `/datetime/moon` | POST | Tool form action: Moon Phase | None | Submits the Moon Phase form to its paired API operation. | `date` | GET `/api/{api_version}/datetime/moon/{date}` |
+| `/text/compress` | GET | Tool page: Compress/Decompress | None | Compress or decompress text using gzip, zlib, or flate/deflate | N/A | N/A |
+| `/text/compress` | POST | Tool form action: Compress/Decompress | None | Submits the Compress/Decompress form to its paired API operation. | `body` | POST `/api/{api_version}/text/compress` |
+| `/text/diff` | GET | Tool page: Text Diff | None | Compare two blocks of text and show the differences | N/A | N/A |
+| `/text/diff` | POST | Tool form action: Text Diff | None | Submits the Text Diff form to its paired API operation. | `body` | POST `/api/{api_version}/text/diff` |
+| `/text/extract` | GET | Tool page: Extract | None | Extract emails, URLs, IP addresses, or phone numbers from text | N/A | N/A |
+| `/text/extract` | POST | Tool form action: Extract | None | Submits the Extract form to its paired API operation. | `body` | POST `/api/{api_version}/text/extract` |
+| `/text/nanoid` | GET | Tool page: NanoID Generator | None | Generate a compact, URL-friendly unique ID | N/A | N/A |
+| `/text/nanoid` | POST | Tool form action: NanoID Generator | None | Submits the NanoID Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/text/nanoid` |
+| `/text/ulid` | GET | Tool page: ULID Generator | None | Generate a sortable, timestamp-based unique ID | N/A | N/A |
+| `/text/ulid` | POST | Tool form action: ULID Generator | None | Submits the ULID Generator form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/text/ulid` |
+| `/text/regex` | GET | Tool page: Regex Tester | None | Test a regular expression against text: match, replace, or explain | N/A | N/A |
+| `/text/regex` | POST | Tool form action: Regex Tester | None | Submits the Regex Tester form to its paired API operation. | `body` | POST `/api/{api_version}/text/regex` |
+| `/dev/regex` | GET | Tool page: Regex Tester | None | Test a regular expression against text: match, replace, or explain | N/A | N/A |
+| `/dev/regex` | POST | Tool form action: Regex Tester | None | Submits the Regex Tester form to its paired API operation. | `body` | POST `/api/{api_version}/dev/regex` |
+| `/dev/echo` | GET | Tool page: HTTP Echo | None | Echo back request details | N/A | N/A |
+| `/dev/echo` | POST | Tool form action: HTTP Echo | None | Submits the HTTP Echo form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/dev/echo` |
+| `/dev/xml-format` | GET | Tool page: XML Formatter | None | Format/minify XML | N/A | N/A |
+| `/dev/xml-format` | POST | Tool form action: XML Formatter | None | Submits the XML Formatter form to its paired API operation. | `body`, `minify` | POST `/api/{api_version}/dev/format/xml` |
+| `/dev/html-format` | GET | Tool page: HTML Formatter | None | Format/minify HTML | N/A | N/A |
+| `/dev/html-format` | POST | Tool form action: HTML Formatter | None | Submits the HTML Formatter form to its paired API operation. | `body`, `minify` | POST `/api/{api_version}/dev/format/html` |
+| `/dev/css-format` | GET | Tool page: CSS Formatter | None | Format/minify CSS | N/A | N/A |
+| `/dev/css-format` | POST | Tool form action: CSS Formatter | None | Submits the CSS Formatter form to its paired API operation. | `body`, `minify` | POST `/api/{api_version}/dev/format/css` |
+| `/dev/js-format` | GET | Tool page: JavaScript Formatter | None | Format/minify JavaScript | N/A | N/A |
+| `/dev/js-format` | POST | Tool form action: JavaScript Formatter | None | Submits the JavaScript Formatter form to its paired API operation. | `body`, `minify` | POST `/api/{api_version}/dev/format/js` |
+| `/dev/sql-format` | GET | Tool page: SQL Formatter | None | Format SQL queries | N/A | N/A |
+| `/dev/sql-format` | POST | Tool form action: SQL Formatter | None | Submits the SQL Formatter form to its paired API operation. | `body` | POST `/api/{api_version}/dev/format/sql` |
+| `/dev/cron` | GET | Tool page: Cron Tester | None | Test cron expressions | N/A | N/A |
+| `/dev/cron` | POST | Tool form action: Cron Tester | None | Submits the Cron Tester form to its paired API operation. | `expression` | GET `/api/{api_version}/dev/cron` |
+| `/dev/jwt` | GET | Tool page: JWT Debugger | None | Debug JSON Web Tokens | N/A | N/A |
+| `/dev/jwt` | POST | Tool form action: JWT Debugger | None | Submits the JWT Debugger form to its paired API operation. | `token` | GET `/api/{api_version}/dev/jwt/{token}` |
+| `/generate/barcode` | GET | Tool page: Barcode | None | EAN, UPC, Code128, Code39 | N/A | N/A |
+| `/generate/barcode` | POST | Tool form action: Barcode | None | Submits the Barcode form to its paired API operation. | `format`, `data`, `width`, `height` | GET `/api/{api_version}/generate/barcode` |
+| `/generate/qr` | GET | Tool page: QR Code | None | QR code from text data or a Wi-Fi join payload | N/A | N/A |
+| `/generate/qr` | POST | Tool form action: QR Code | None | Submits the QR Code form to its paired API operation. | `data`, `ssid`, `password`, `security`, `hidden`, `width`, `height` | GET `/api/{api_version}/generate/qr` |
+| `/generate/avatar` | GET | Tool page: Avatar | None | Generate avatars from initials | N/A | N/A |
+| `/generate/avatar` | POST | Tool form action: Avatar | None | Submits the Avatar form to its paired API operation. | `initials`, `size` | GET `/api/{api_version}/generate/avatar` |
+| `/generate/config` | GET | Tool page: Config Files | None | Generate configuration templates | N/A | N/A |
+| `/generate/config` | POST | Tool form action: Config Files | None | Submits the Config Files form to its paired API operation. | `format`, `host`, `port`, `name`, `debug` | GET `/api/{api_version}/generate/config?format={format}&host={host}&port={port}&name={name}&debug={debug}` |
+| `/generate/sql` | GET | Tool page: SQL Schema | None | Generate SQL database schemas | N/A | N/A |
+| `/generate/sql` | POST | Tool form action: SQL Schema | None | Submits the SQL Schema form to its paired API operation. | `body` | POST `/api/{api_version}/generate/sql` |
+| `/generate/api-docs` | GET | Tool page: API Documentation | None | Generate API documentation | N/A | N/A |
+| `/generate/api-docs` | POST | Tool form action: API Documentation | None | Submits the API Documentation form to its paired API operation. | `format`, `version` | GET `/api/{api_version}/generate/api-docs?format={format}&version={version}` |
+| `/generate/license` | GET | Tool page: License File | None | Generate license files | N/A | N/A |
+| `/generate/license` | POST | Tool form action: License File | None | Submits the License File form to its paired API operation. | `type`, `author`, `year` | GET `/api/{api_version}/generate/license?type={type}&author={author}&year={year}` |
+| `/generate/gitignore` | GET | Tool page: .gitignore | None | Generate .gitignore files | N/A | N/A |
+| `/generate/gitignore` | POST | Tool form action: .gitignore | None | Submits the .gitignore form to its paired API operation. | `lang` | GET `/api/{api_version}/generate/gitignore?lang={lang}` |
+| `/generate/dockerfile` | GET | Tool page: Dockerfile | None | Generate Dockerfile templates | N/A | N/A |
+| `/generate/dockerfile` | POST | Tool form action: Dockerfile | None | Submits the Dockerfile form to its paired API operation. | `lang` | GET `/api/{api_version}/generate/dockerfile?lang={lang}` |
+| `/generate/ssh-key` | GET | Tool page: SSH Key | None | Generate SSH key pairs | N/A | N/A |
+| `/generate/ssh-key` | POST | Tool form action: SSH Key | None | Submits the SSH Key form to its paired API operation. | None; the tool uses generated defaults. | GET `/api/{api_version}/generate/ssh-key` |
+| `/generate/identicon` | GET | Tool page: Identicon | None | Generate identicons from hashes | N/A | N/A |
+| `/generate/identicon` | POST | Tool form action: Identicon | None | Submits the Identicon form to its paired API operation. | `seed`, `size` | GET `/api/{api_version}/generate/identicon` |
+| `/generate/placeholder` | GET | Tool page: Placeholder Image | None | Generate placeholder images | N/A | N/A |
+| `/generate/placeholder` | POST | Tool form action: Placeholder Image | None | Submits the Placeholder Image form to its paired API operation. | `width`, `height`, `format`, `bg` | GET `/api/{api_version}/generate/placeholder/{width}/{height}` |
+
+### JavaScript features
+
+JavaScript is optional enhancement. Core pages and tool form actions remain usable without it. The following project behaviors in `static/js/app.js` exceed AI.md's shared closed list and are tracked here; browser-only state remains local to the visitor's browser.
+
+| File | Page or component | User action | Why HTML and CSS cannot do it |
+|---|---|---|---|
+| `static/js/app.js` | Interactive tool pages | Submit a tool form and view the API result without navigating away | HTML forms can submit, but cannot consume the asynchronous API response and update the result region in place. Each form also has a server-rendered POST fallback. |
+| `static/js/app.js` | Tool directory and category pages | Type a search query to filter tool and category cards | HTML and CSS cannot compare arbitrary user-entered text with rendered card content. |
+| `static/js/app.js` | Tool cards | Add a tool to browser-local favorites | HTML and CSS cannot persist visitor-owned state between page loads; favorites are stored only in browser `localStorage`. |
+| `static/js/app.js` | Tool usage history | Record the most recently used tools in browser-local history | HTML and CSS cannot update browser-local state after a tool action; the history stays in browser `localStorage`. |
+| `static/js/app.js` | Tool directory search | Press Ctrl+K or Cmd+K to focus the search field | HTML and CSS cannot handle this global keyboard shortcut. |
+| `static/js/app.js` | Offline startup recovery | Recover from a stalled first render by clearing stale service-worker caches and reloading once | HTML and CSS cannot inspect service-worker/cache state or coordinate a bounded recovery reload. |
 
 ### API routes
 

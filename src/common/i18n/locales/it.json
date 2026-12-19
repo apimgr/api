@@ -400,7 +400,17 @@
       "fix_405": "Invia le richieste MCP con POST.",
       "project_title": "Usare gli strumenti di questo progetto",
       "breadcrumb": "Navigazione breadcrumb"
-    }
+    },
+    "install_title": "Installa l’app",
+    "install_why": "L’installazione apre questo sito in una finestra dedicata, aggiunge un’icona al launcher o alla schermata Home, avvia il sito più rapidamente e consente di aprire offline le pagine memorizzate nella cache.",
+    "install_limits": "L’installazione è gestita dal browser o dal sistema operativo. Non servono app store, account o autorizzazioni aggiuntive; puoi rimuoverla dalle impostazioni del browser o del sistema.",
+    "install_how": "Come installare",
+    "install_chrome_edge": "Chrome ed Edge: seleziona l’icona di installazione nella barra degli indirizzi oppure scegli Installa dal menu del browser.",
+    "install_safari_ios": "Safari su iPhone o iPad: tocca Condividi, quindi Aggiungi alla schermata Home.",
+    "install_safari_macos": "Safari su macOS: scegli File, quindi Aggiungi al Dock.",
+    "install_firefox_android": "Firefox su Android: apri il menu e seleziona Installa.",
+    "install_firefox_desktop": "Firefox per desktop non supporta l’installazione di questo sito come app.",
+    "install_action": "Installa"
   },
   "privacy": {
     "title": "Informativa sulla privacy",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "Manutenzione programmata"
   },
   "pwa": {
-    "install": "Installa app",
     "installed": "App installata",
     "offline_message": "Connessione Internet assente. Viene mostrato il contenuto memorizzato nella cache."
   },

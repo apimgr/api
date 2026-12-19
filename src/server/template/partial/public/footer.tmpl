@@ -21,8 +21,7 @@
       <button type="button" class="copy-btn" data-copy="{{.I2PAddress}}" data-copied-label="{{t .Lang "common.copied"}}" aria-live="polite" aria-label="{{t .Lang "common.i2p_address"}}"><span aria-hidden="true">📋</span></button>
     </p>
     {{end}}
-    <p class="footer-install">
-      <button id="pwa-install-btn" class="btn btn-sm" type="button" hidden>{{t .Lang "pwa.install"}}</button>
+    <p class="footer-status">
       <span id="offline-indicator" class="offline-indicator" role="status" aria-live="polite" hidden>{{t .Lang "pwa.offline_message"}}</span>
     </p>
     {{/* The bullet separators are purely visual - aria-hidden keeps screen

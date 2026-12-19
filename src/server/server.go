@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	stdhtml "html"
 	"html/template"
@@ -834,6 +835,7 @@ type PageData struct {
 	OfflineHeading         string
 	OfflineMessage         string
 	OfflineReload          string
+	JavaScriptMessages     string
 	SEOKeywords            string
 	SEOAuthor              string
 	SEOImage               string
@@ -963,6 +965,7 @@ func newPageData(cfg *config.ServerConfig, r *http.Request, activePage string) P
 		OfflineHeading:         i18n.Translate(lang, "offline.heading"),
 		OfflineMessage:         i18n.Translate(lang, "offline.message"),
 		OfflineReload:          i18n.Translate(lang, "common.refresh"),
+		JavaScriptMessages:     javascriptMessagesJSON(lang),
 		NoIndex:                cfg.Server.SEO.NoIndex || !publicIndexableRoute(r.URL.Path),
 		SEOKeywords:            strings.Join(cfg.Server.SEO.Keywords, ", "),
 		SEOAuthor:              cfg.Server.SEO.Author,
@@ -1142,6 +1145,35 @@ func templateFuncs() template.FuncMap {
 		// Cycle Logic"), so repeated clicks keep cycling.
 		"nextTheme": NextTheme,
 	}
+}
+
+func javascriptMessagesJSON(language string) string {
+	keys := []string{
+		"common.loading",
+		"javascript.copied",
+		"javascript.copy_failed",
+		"javascript.processing",
+		"javascript.error",
+		"javascript.request_failed",
+		"javascript.generated_image",
+		"javascript.loading",
+		"javascript.looking_up",
+		"javascript.generating",
+		"javascript.favorite_added",
+		"javascript.favorite_removed",
+		"javascript.update_available",
+		"javascript.update_now",
+		"javascript.later",
+	}
+	messages := make(map[string]string, len(keys))
+	for _, key := range keys {
+		messages[key] = i18n.Translate(language, key)
+	}
+	encoded, err := json.Marshal(messages)
+	if err != nil {
+		return "{}"
+	}
+	return string(encoded)
 }
 
 func homepageURL(baseURL string, rawValue any) string {

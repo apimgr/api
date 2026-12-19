@@ -19,7 +19,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var projectRoutePattern = regexp.MustCompile(`^- (GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\S+):`)
+var (
+	projectRoutePattern     = regexp.MustCompile(`^- (GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\S+):`)
+	projectPageRoutePattern = regexp.MustCompile("^`(/[^`]*)`$")
+	pairedAPIRoutePattern   = regexp.MustCompile("^(GET|POST) `(/[^`]+)`$")
+)
 var markdownRoutePathPattern = regexp.MustCompile("`(/[^`]+)`")
 var optionalRouteSegmentPattern = regexp.MustCompile(`\[([^\]]+)\]`)
 var routeParameterPattern = regexp.MustCompile(`\{[^{}]+\}`)
@@ -111,6 +115,93 @@ func TestAPIRouteContractDrift(t *testing.T) {
 		}
 	}
 	require.Equal(t, wantServed, gotServed, "served OpenAPI operations must match the enabled route inventory")
+}
+
+func TestProjectPageRouteContractDrift(t *testing.T) {
+	cfg := newTestConfig(t)
+	srv := newTestServer(t, cfg)
+	router, ok := srv.Handler.(*chi.Mux)
+	require.True(t, ok, "server handler should be a chi router")
+
+	want := readIDEAProjectPageRoutes(t, cfg, router)
+	expected := make(map[string]struct{})
+	addExpected := func(method, path string) {
+		expected[routeKey(method, normalizeContractPath(path, cfg))] = struct{}{}
+		require.True(t, RoutePatternMatches(router, method, path), "IDEA.md project page route must be registered: %s %s", method, path)
+	}
+	addExpected(http.MethodGet, "/")
+	addExpected(http.MethodGet, "/categories")
+	for _, category := range allCategories() {
+		addExpected(http.MethodGet, category.Path)
+	}
+	for _, page := range toolPages() {
+		path := "/" + page.category + "/" + page.tool
+		addExpected(http.MethodGet, path)
+		addExpected(http.MethodPost, path)
+	}
+	require.Equal(t, expected, want, "IDEA.md page and form routes must match the registered project pages and actions")
+}
+
+func readIDEAProjectPageRoutes(t *testing.T, cfg *config.ServerConfig, router chi.Router) map[string]struct{} {
+	t.Helper()
+	contents, err := os.ReadFile("../../IDEA.md")
+	require.NoError(t, err)
+	lines := strings.Split(string(contents), "\n")
+	inRoutes := false
+	columns := make(map[string]int)
+	routes := make(map[string]struct{})
+	pairedRoutes := 0
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "### Page routes" {
+			inRoutes = true
+			continue
+		}
+		if inRoutes && strings.HasPrefix(trimmed, "### ") {
+			break
+		}
+		if !inRoutes || !strings.HasPrefix(trimmed, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(trimmed, "|"), "|")
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		if len(columns) == 0 {
+			for i, name := range cells {
+				columns[strings.ToLower(name)] = i
+			}
+			require.Contains(t, columns, "path", "IDEA.md Page routes table needs a Path column")
+			require.Contains(t, columns, "method", "IDEA.md Page routes table needs a Method column")
+			continue
+		}
+		if len(cells) < len(columns) || strings.Trim(cells[0], "-:") == "" {
+			continue
+		}
+		pathCell := cells[columns["path"]]
+		pathMatch := projectPageRoutePattern.FindStringSubmatch(pathCell)
+		require.NotNil(t, pathMatch, "IDEA.md page route path must be one backticked path: %q", pathCell)
+		method := cells[columns["method"]]
+		require.Contains(t, []string{http.MethodGet, http.MethodPost}, method, "IDEA.md page route method must be explicit")
+		path := normalizeContractPath(pathMatch[1], cfg)
+		key := routeKey(method, path)
+		require.NotContains(t, routes, key, "IDEA.md page route must appear once: %s", key)
+		routes[key] = struct{}{}
+
+		paired := strings.TrimSpace(cells[columns["paired api route"]])
+		if paired == "N/A" {
+			continue
+		}
+		pairMatch := pairedAPIRoutePattern.FindStringSubmatch(paired)
+		require.NotNil(t, pairMatch, "IDEA.md paired API route must name one method and path: %q", paired)
+		pairRoutePath, _, _ := strings.Cut(pairMatch[2], "?")
+		pairPath := normalizeContractPath(pairRoutePath, cfg)
+		require.True(t, RoutePatternMatches(router, pairMatch[1], pairPath), "IDEA.md paired API route must be registered: %s %s", pairMatch[1], pairPath)
+		pairedRoutes++
+	}
+	require.NotEmpty(t, routes, "IDEA.md must contain project page routes")
+	require.Positive(t, pairedRoutes, "IDEA.md project tool form actions must identify paired API routes")
+	return routes
 }
 
 func swaggerSpecRouteKeys(spec *swagger.Spec, cfg *config.ServerConfig) map[string]struct{} {

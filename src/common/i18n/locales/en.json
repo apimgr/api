@@ -400,7 +400,17 @@
       "fix_405": "Send MCP requests with POST.",
       "project_title": "Using this project’s tools",
       "breadcrumb": "Breadcrumb navigation"
-    }
+    },
+    "install_title": "Install the app",
+    "install_why": "Installing opens this site in its own window, adds a launcher or home-screen icon, starts faster, and lets cached pages open offline.",
+    "install_limits": "Installation uses your browser or operating system. There is no app store, account, or extra permission; remove it through your browser or system settings.",
+    "install_how": "How to install",
+    "install_chrome_edge": "Chrome and Edge: select the install icon in the address bar, or choose Install from the browser menu.",
+    "install_safari_ios": "Safari on iPhone or iPad: tap Share, then Add to Home Screen.",
+    "install_safari_macos": "Safari on macOS: choose File, then Add to Dock.",
+    "install_firefox_android": "Firefox on Android: open the menu and select Install.",
+    "install_firefox_desktop": "Firefox on desktop does not support installing this site as an app.",
+    "install_action": "Install"
   },
   "privacy": {
     "title": "Privacy Policy",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "Scheduled Maintenance"
   },
   "pwa": {
-    "install": "Install App",
     "installed": "App Installed",
     "offline_message": "No internet connection. Showing cached content."
   },

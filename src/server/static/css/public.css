@@ -638,3 +638,9 @@ footer .container {
     margin-left: auto;
   }
 }
+
+@media (display-mode: standalone) {
+  .install-card {
+    display: none;
+  }
+}

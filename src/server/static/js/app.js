@@ -66,16 +66,13 @@ async function showBootRecoveryFailure() {
   let strings = await withBootTimeout(readStoredOfflineStrings(), 500, bootRecoveryDefaults);
   if (!strings) strings = bootRecoveryDefaults;
   document.title = strings.title;
-  const main = document.createElement('main');
-  main.setAttribute('role', 'alert');
-  const heading = document.createElement('h1');
-  heading.textContent = strings.heading;
-  const message = document.createElement('p');
-  message.textContent = strings.message;
-  const reload = document.createElement('a');
+  const main = cloneTemplateElement('offline-recovery-template');
+  if (!main) return;
+  main.querySelector('[data-recovery-heading]').textContent = strings.heading;
+  main.querySelector('[data-recovery-message]').textContent = strings.message;
+  const reload = main.querySelector('[data-recovery-reload]');
   reload.href = window.location.href;
   reload.textContent = strings.reload;
-  main.append(heading, message, reload);
   document.body.replaceChildren(main);
 }
 
@@ -126,19 +123,23 @@ function storeOfflineStrings() {
 
 const offlineStringsReady = storeOfflineStrings();
 
-// Dynamic UI text comes from the same embedded locale files as server templates.
-const appLocale = {};
-const appLocaleReady = fetch(appPath(`/locales/${encodeURIComponent(document.documentElement.lang || 'en')}.json`), {
-  headers: { Accept: 'application/json' },
-})
-  .then(response => {
-    if (!response.ok) throw new Error('Locale request failed');
-    return response.json();
-  })
-  .catch(() => fetch(appPath('/locales/en.json'), { headers: { Accept: 'application/json' } })
-    .then(response => response.ok ? response.json() : {}))
-  .then(messages => Object.assign(appLocale, messages))
-  .catch(() => {});
+let appMessages = {};
+try {
+  appMessages = JSON.parse(document.body?.dataset.jsLabels || '{}');
+} catch (_) {
+  appMessages = {};
+}
+
+function cloneTemplateElement(templateId) {
+  const template = document.getElementById(templateId);
+  const element = template?.content.firstElementChild;
+  return element ? element.cloneNode(true) : null;
+}
+
+function showLoadingIndicator(container) {
+  const indicator = cloneTemplateElement('loading-indicator-template');
+  if (indicator) container.replaceChildren(indicator);
+}
 
 document.addEventListener('submit', async function(event) {
   const form = event.target.closest('.cookie-banner form, .site-banner-dismiss');
@@ -147,7 +148,6 @@ document.addEventListener('submit', async function(event) {
   const button = event.submitter || form.querySelector('button[type="submit"]');
   const originalLabel = button ? button.textContent : '';
   if (button) {
-    await appLocaleReady;
     button.disabled = true;
     button.textContent = appText('common.loading');
   }
@@ -190,7 +190,7 @@ window.fetch = async function(...args) {
 };
 
 function appText(key, values = {}) {
-  const message = key.split('.').reduce((value, part) => value && value[part], appLocale);
+  const message = appMessages[key];
   if (typeof message !== 'string') return key;
   return message.replace(/\{([a-zA-Z0-9_]+)\}/g, (placeholder, name) =>
     Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : placeholder);
@@ -222,7 +222,6 @@ function csrfHeaders(headers) {
 async function copyToClipboard(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
-    await appLocaleReady;
     const original = btn.textContent;
     btn.textContent = appText('javascript.copied');
     btn.classList.add('copied');
@@ -231,7 +230,6 @@ async function copyToClipboard(text, btn) {
       btn.classList.remove('copied');
     }, 2000);
   } catch (err) {
-    await appLocaleReady;
     showToast(appText('javascript.copy_failed'), 'danger');
   }
 }
@@ -251,8 +249,9 @@ function copyCode(btn) {
 // Toast notifications per PART 17
 // ============================================================================
 function showToast(message, type = 'info', duration = 3000) {
-  const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
+  const toast = cloneTemplateElement('toast-template');
+  if (!toast) return;
+  toast.classList.add(`toast-${type}`);
   toast.textContent = message;
   document.body.appendChild(toast);
   
@@ -324,7 +323,6 @@ function toolResultElement(form, toolId) {
 }
 
 async function executeTool(toolId, endpoint) {
-  await appLocaleReady;
   const form = document.getElementById(toolId);
   const resultDiv = toolResultElement(form, toolId);
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -338,7 +336,7 @@ async function executeTool(toolId, endpoint) {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.processing');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   // Make API request
   fetch(`${appPath(endpoint)}?${params}`)
@@ -360,7 +358,6 @@ async function executeTool(toolId, endpoint) {
 // in a path template with the matching form field's value, for tools backed
 // by path-param API routes (e.g. /api/v1/text/hash/{algorithm}/{input}).
 async function executeToolTemplate(toolId, urlTemplate) {
-  await appLocaleReady;
   const form = document.getElementById(toolId);
   const resultDiv = toolResultElement(form, toolId);
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -382,7 +379,7 @@ async function executeToolTemplate(toolId, urlTemplate) {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.processing');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   fetch(appPath(url))
     .then(response => response.text())
@@ -403,7 +400,6 @@ async function executeToolTemplate(toolId, urlTemplate) {
 // request body, for tools backed by raw-body POST API routes
 // (e.g. /api/v1/parse/json).
 async function executeToolBody(toolId, endpoint) {
-  await appLocaleReady;
   const form = document.getElementById(toolId);
   const resultDiv = toolResultElement(form, toolId);
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -427,7 +423,7 @@ async function executeToolBody(toolId, endpoint) {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.processing');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   fetch(appPath(url), { method: 'POST', body: body })
     .then(response => response.text())
@@ -446,15 +442,12 @@ async function executeToolBody(toolId, endpoint) {
 
 // executeToolMultipart submits upload forms without a document navigation.
 async function executeToolMultipart(toolId, endpoint) {
-  await appLocaleReady;
   const form = document.getElementById(toolId);
   let resultDiv = toolResultElement(form, toolId);
   if (!resultDiv) {
-    resultDiv = document.createElement('div');
+    resultDiv = cloneTemplateElement('tool-result-template');
+    if (!resultDiv) return;
     resultDiv.id = `${toolId.replace(/-form$/, '')}-result`;
-    resultDiv.className = 'tool-result';
-    resultDiv.setAttribute('role', 'status');
-    resultDiv.setAttribute('aria-live', 'polite');
     form.insertAdjacentElement('afterend', resultDiv);
   }
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -463,7 +456,7 @@ async function executeToolMultipart(toolId, endpoint) {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.processing');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   try {
     const response = await fetch(appPath(endpoint), {
@@ -477,10 +470,10 @@ async function executeToolMultipart(toolId, endpoint) {
 
     const contentType = response.headers.get('content-type') || '';
     if (contentType.startsWith('image/')) {
-      const image = document.createElement('img');
+      const image = cloneTemplateElement('tool-image-template');
+      if (!image) return;
       image.src = URL.createObjectURL(await response.blob());
       image.alt = appText('javascript.generated_image');
-      image.className = 'tool-result-image';
       image.addEventListener('load', function() {
         URL.revokeObjectURL(image.src);
       }, { once: true });
@@ -504,7 +497,6 @@ async function executeToolMultipart(toolId, endpoint) {
 // than text, for tools backed by binary-image API routes
 // (e.g. /api/v1/image/placeholder/{width}/{height}?format=&bg=).
 async function executeToolImage(toolId, urlTemplate) {
-  await appLocaleReady;
   const form = document.getElementById(toolId);
   const resultDiv = document.getElementById(`${toolId}-result`);
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -530,10 +522,10 @@ async function executeToolImage(toolId, urlTemplate) {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.processing');
   resultDiv.hidden = false;
-  const image = document.createElement('img');
+  const image = cloneTemplateElement('tool-image-template');
+  if (!image) return;
   image.src = url;
   image.alt = appText('javascript.generated_image');
-  image.className = 'tool-result-image';
   resultDiv.replaceChildren(image);
   submitBtn.disabled = false;
   submitBtn.textContent = originalLabel;
@@ -543,7 +535,6 @@ async function executeToolImage(toolId, urlTemplate) {
 // JSON body), for tools backed by POST-only API routes that read their
 // parameters via query string (e.g. /api/v1/validate/email?email=...).
 async function executeToolQueryPost(toolId, endpoint) {
-  await appLocaleReady;
   const form = document.getElementById(toolId);
   const resultDiv = document.getElementById(`${toolId}-result`);
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -554,7 +545,7 @@ async function executeToolQueryPost(toolId, endpoint) {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.processing');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   fetch(`${appPath(endpoint)}?${params}`, { method: 'POST' })
     .then(response => response.text())
@@ -576,7 +567,6 @@ async function executeToolQueryPost(toolId, endpoint) {
 // blocks so pages carry zero inline JS; the API call shape is unchanged)
 // ============================================================================
 async function executeDateTimeTool() {
-  await appLocaleReady;
   const form = document.getElementById('datetime-form');
   const timezone = form.timezone.value;
   const resultDiv = document.getElementById('datetime-result');
@@ -586,7 +576,7 @@ async function executeDateTimeTool() {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.loading');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   // The handler reads the query key `timezone`, matching its path parameter;
   // the older `tz` key was never read, so the field silently did nothing.
@@ -595,7 +585,8 @@ async function executeDateTimeTool() {
   fetch(url)
     .then(response => response.json())
     .then(data => {
-      const output = document.createElement('pre');
+      const output = cloneTemplateElement('tool-output-template');
+      if (!output) return;
       output.textContent = JSON.stringify(data, null, 2);
       resultDiv.replaceChildren(output);
       submitBtn.disabled = false;
@@ -611,7 +602,6 @@ async function executeDateTimeTool() {
 }
 
 async function executeIPTool() {
-  await appLocaleReady;
   const form = document.getElementById('network-ip-form');
   const ip = form.ip.value || '';
   const resultDiv = document.getElementById('network-ip-result');
@@ -621,14 +611,15 @@ async function executeIPTool() {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.looking_up');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   const url = appPath(ip ? `/api/v1/network/ip/${encodeURIComponent(ip)}` : '/api/v1/network/ip');
 
   fetch(url)
     .then(response => response.json())
     .then(data => {
-      const output = document.createElement('pre');
+      const output = cloneTemplateElement('tool-output-template');
+      if (!output) return;
       output.textContent = JSON.stringify(data, null, 2);
       resultDiv.replaceChildren(output);
       submitBtn.disabled = false;
@@ -644,7 +635,6 @@ async function executeIPTool() {
 }
 
 async function executePasswordTool() {
-  await appLocaleReady;
   const form = document.getElementById('password-form');
   const length = form.length.value;
   const resultDiv = document.getElementById('password-result');
@@ -654,7 +644,7 @@ async function executePasswordTool() {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.generating');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   fetch(appPath(`/api/v1/crypto/password/${length}.txt`))
     .then(response => response.text())
@@ -673,7 +663,6 @@ async function executePasswordTool() {
 }
 
 async function executeUUIDTool() {
-  await appLocaleReady;
   const form = document.getElementById('uuid-form');
   const version = form.version.value;
   const count = form.count.value;
@@ -684,7 +673,7 @@ async function executeUUIDTool() {
   submitBtn.disabled = true;
   submitBtn.textContent = appText('javascript.generating');
   resultDiv.hidden = false;
-  resultDiv.innerHTML = '<div class="spinner"></div>';
+  showLoadingIndicator(resultDiv);
 
   const endpoint = count > 1
     ? `/api/v1/text/uuid/${version}/${count}`
@@ -717,11 +706,7 @@ function filterTools(searchTerm) {
     const title = tool.querySelector('.tool-title, .category-title')?.textContent.toLowerCase() || '';
     const description = tool.querySelector('.tool-description, .category-description')?.textContent.toLowerCase() || '';
     
-    if (title.includes(term) || description.includes(term)) {
-      tool.style.display = '';
-    } else {
-      tool.style.display = 'none';
-    }
+    tool.hidden = !(title.includes(term) || description.includes(term));
   });
 }
 
@@ -729,7 +714,6 @@ function filterTools(searchTerm) {
 // localStorage helpers (for favorites/history)
 // ============================================================================
 async function addToFavorites(toolId) {
-  await appLocaleReady;
   const favorites = JSON.parse(localStorage.getItem('castools-favorites') || '[]');
   if (!favorites.includes(toolId)){
     favorites.push(toolId);
@@ -739,7 +723,6 @@ async function addToFavorites(toolId) {
 }
 
 async function removeFromFavorites(toolId) {
-  await appLocaleReady;
   let favorites = JSON.parse(localStorage.getItem('castools-favorites') || '[]');
   favorites = favorites.filter(id => id !== toolId);
   localStorage.setItem('castools-favorites', JSON.stringify(favorites));
@@ -878,19 +861,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // Install prompt button per PART 16 "App Install Prompt" - hidden until
-  // beforeinstallprompt fires (Android/desktop) or shown with manual
-  // instructions on iOS, which never fires that event
-  const installBtn = document.getElementById('pwa-install-btn');
-  if (installBtn) {
-    installBtn.addEventListener('click', installApp);
-    if (isIOSSafari() && !isInstalledPWA()) {
-      installBtn.hidden = false;
-      installBtn.addEventListener('click', function() {
-        appLocaleReady.then(() => showToast(appText('javascript.ios_install'), 'info', 5000));
-      });
-    }
-  }
 });
 
 // ============================================================================
@@ -926,21 +896,17 @@ if ('serviceWorker' in navigator) {
 
 // Show a dismissible banner prompting the user to activate a waiting SW
 async function showUpdateNotification() {
-  await appLocaleReady;
   if (document.querySelector('.update-banner')) return;
-  const banner = document.createElement('div');
-  banner.className = 'update-banner';
-  const label = document.createElement('span');
+  const banner = cloneTemplateElement('update-banner-template');
+  if (!banner) return;
+  const label = banner.querySelector('[data-update-label]');
   label.textContent = appText('javascript.update_available');
-  const updateBtn = document.createElement('button');
-  updateBtn.className = 'btn btn-sm btn-primary';
+  const updateBtn = banner.querySelector('[data-update-now]');
   updateBtn.textContent = appText('javascript.update_now');
   updateBtn.addEventListener('click', updateApp);
-  const laterBtn = document.createElement('button');
-  laterBtn.className = 'btn btn-sm';
+  const laterBtn = banner.querySelector('[data-update-later]');
   laterBtn.textContent = appText('javascript.later');
   laterBtn.addEventListener('click', function() { banner.remove(); });
-  banner.append(label, updateBtn, laterBtn);
   const bannerRegion = document.getElementById('site-banners') || document.body;
   bannerRegion.appendChild(banner);
 }
@@ -1010,47 +976,28 @@ function updateApp() {
   }).catch(reloadAfterUpdate);
 }
 
-// App install prompt (Android/desktop) - captured and replayed from the
-// header's Install App button instead of the browser's default mini-infobar
-let deferredInstallPrompt;
+const installAction = document.querySelector('[data-install-action]');
+if (installAction) {
+  let deferredInstallPrompt;
 
-window.addEventListener('beforeinstallprompt', function(event) {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  const installBtn = document.getElementById('pwa-install-btn');
-  if (installBtn) installBtn.hidden = false;
-});
-
-function installApp() {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  deferredInstallPrompt.userChoice.then(function() {
-    deferredInstallPrompt = null;
-    const installBtn = document.getElementById('pwa-install-btn');
-    if (installBtn) installBtn.hidden = true;
+  window.addEventListener('beforeinstallprompt', function(event) {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installAction.hidden = false;
   });
-}
 
-window.addEventListener('appinstalled', function() {
-  deferredInstallPrompt = null;
-  const installBtn = document.getElementById('pwa-install-btn');
-  if (installBtn) installBtn.hidden = true;
-});
+  installAction.addEventListener('click', function() {
+    if (!deferredInstallPrompt) return;
+    const prompt = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    installAction.hidden = true;
+    prompt.prompt();
+  });
 
-// Detect standalone/installed mode (Android/desktop display-mode, iOS
-// navigator.standalone)
-function isInstalledPWA() {
-  return window.matchMedia('(display-mode: standalone)').matches
-    || window.navigator.standalone === true;
-}
-
-// iOS Safari never fires beforeinstallprompt - detect it so the Install
-// App button can fall back to manual "Add to Home Screen" instructions
-function isIOSSafari() {
-  const ua = window.navigator.userAgent;
-  const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
-  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
-  return isIOS && isSafari;
+  window.addEventListener('appinstalled', function() {
+    deferredInstallPrompt = null;
+    installAction.hidden = true;
+  });
 }
 
 // Theme changes are real form submissions; this only previews the next mode

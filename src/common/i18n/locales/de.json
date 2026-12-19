@@ -400,7 +400,17 @@
       "fix_405": "Senden Sie MCP-Anfragen per POST.",
       "project_title": "Werkzeuge dieses Projekts verwenden",
       "breadcrumb": "Brotkrumennavigation"
-    }
+    },
+    "install_title": "App installieren",
+    "install_why": "Bei der Installation öffnet sich diese Website in einem eigenen Fenster, erhält ein Start- oder Home-Bildschirm-Symbol, startet schneller und kann zwischengespeicherte Seiten offline öffnen.",
+    "install_limits": "Die Installation erfolgt über Ihren Browser oder Ihr Betriebssystem. Es gibt keinen App-Store, kein Konto und keine zusätzlichen Berechtigungen; entfernt wird die App über die Browser- oder Systemeinstellungen.",
+    "install_how": "So installieren Sie die App",
+    "install_chrome_edge": "Chrome und Edge: Wählen Sie das Installationssymbol in der Adressleiste oder im Browsermenü „Installieren“.",
+    "install_safari_ios": "Safari auf iPhone oder iPad: Tippen Sie auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
+    "install_safari_macos": "Safari unter macOS: Wählen Sie „Ablage“ und dann „Zum Dock hinzufügen“.",
+    "install_firefox_android": "Firefox unter Android: Öffnen Sie das Menü und wählen Sie „Installieren“.",
+    "install_firefox_desktop": "Firefox für Desktop unterstützt die Installation dieser Website als App nicht.",
+    "install_action": "Installieren"
   },
   "privacy": {
     "title": "Datenschutzerklärung",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "Geplante Wartung"
   },
   "pwa": {
-    "install": "App installieren",
     "installed": "App installiert",
     "offline_message": "Keine Internetverbindung. Zwischengespeicherte Inhalte werden angezeigt."
   },

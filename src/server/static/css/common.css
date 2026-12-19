@@ -475,3 +475,7 @@ button,
     page-break-after: avoid;
   }
 }
+
+[hidden] {
+  display: none;
+}

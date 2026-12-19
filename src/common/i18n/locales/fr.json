@@ -400,7 +400,17 @@
       "fix_405": "Envoyez les requêtes MCP avec POST.",
       "project_title": "Utiliser les outils de ce projet",
       "breadcrumb": "Navigation par fil d’Ariane"
-    }
+    },
+    "install_title": "Installer l’application",
+    "install_why": "L’installation ouvre ce site dans sa propre fenêtre, ajoute une icône de lancement ou à l’écran d’accueil, démarre plus vite et permet d’ouvrir hors ligne les pages mises en cache.",
+    "install_limits": "L’installation est gérée par votre navigateur ou votre système. Aucun magasin d’applications, compte ou autorisation supplémentaire n’est nécessaire. Vous pouvez la supprimer dans les réglages du navigateur ou du système.",
+    "install_how": "Comment installer",
+    "install_chrome_edge": "Chrome et Edge : sélectionnez l’icône d’installation dans la barre d’adresse ou choisissez Installer dans le menu du navigateur.",
+    "install_safari_ios": "Safari sur iPhone ou iPad : touchez Partager, puis Sur l’écran d’accueil.",
+    "install_safari_macos": "Safari sur macOS : choisissez Fichier, puis Ajouter au Dock.",
+    "install_firefox_android": "Firefox sur Android : ouvrez le menu et sélectionnez Installer.",
+    "install_firefox_desktop": "Firefox sur ordinateur ne permet pas d’installer ce site comme application.",
+    "install_action": "Installer"
   },
   "privacy": {
     "title": "Politique de confidentialité",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "Maintenance planifiée"
   },
   "pwa": {
-    "install": "Installer l'application",
     "installed": "Application installée",
     "offline_message": "Aucune connexion Internet. Affichage du contenu mis en cache."
   },

@@ -4,7 +4,7 @@
 <head>
   {{template "head" .}}
 </head>
-<body>
+<body data-js-labels="{{.JavaScriptMessages}}">
   {{.TrackingNoscript}}
   {{/* Skip links per PART 30: the first focusable elements on every page,
        off-screen until focused. Pure anchors - no JavaScript involved. */}}
@@ -35,6 +35,22 @@
        Neither is required for any core feature to work. */}}
   <div id="a11y-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="a11y-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+  <template id="loading-indicator-template"><span class="spinner" aria-hidden="true"></span></template>
+  <template id="tool-result-template"><div class="tool-result" role="status" aria-live="polite"></div></template>
+  <template id="tool-output-template"><pre></pre></template>
+  <template id="tool-image-template"><img class="tool-result-image" alt=""></template>
+  <template id="toast-template"><div class="toast" role="status" aria-live="polite"></div></template>
+  <template id="offline-recovery-template">
+    <main role="alert"><h1 data-recovery-heading></h1><p data-recovery-message></p><a data-recovery-reload></a></main>
+  </template>
+  <template id="update-banner-template">
+    <div class="update-banner">
+      <span data-update-label></span>
+      <button type="button" class="btn btn-sm btn-primary" data-update-now></button>
+      <button type="button" class="btn btn-sm" data-update-later></button>
+    </div>
+  </template>
 
   {{template "scripts" .}}
 </body>

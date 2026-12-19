@@ -28,6 +28,21 @@
     <p>{{tf .Lang "help.rate_limit_message" (dict "requests" (printf "%d" .RateLimitRequests) "window" (printf "%d" .RateLimitWindow))}}</p>
   </section>
 
+  <section class="section-card install-card" id="install" aria-labelledby="install-heading">
+    <h2 id="install-heading">{{t .Lang "help.install_title"}}</h2>
+    <p>{{t .Lang "help.install_why"}}</p>
+    <p>{{t .Lang "help.install_limits"}}</p>
+    <h3>{{t .Lang "help.install_how"}}</h3>
+    <ul class="install-steps">
+      <li>{{t .Lang "help.install_chrome_edge"}}</li>
+      <li>{{t .Lang "help.install_safari_ios"}}</li>
+      <li>{{t .Lang "help.install_safari_macos"}}</li>
+      <li>{{t .Lang "help.install_firefox_android"}}</li>
+      <li>{{t .Lang "help.install_firefox_desktop"}}</li>
+    </ul>
+    <button type="button" class="btn btn-primary" data-install-action hidden>{{t .Lang "help.install_action"}}</button>
+  </section>
+
   <section class="section-card" aria-labelledby="help-more">
     <h2 id="help-more">{{t .Lang "help.more_help"}}</h2>
     <ul class="hub-list">

@@ -400,7 +400,17 @@
       "fix_405": "MCPリクエストにはPOSTを使用してください。",
       "project_title": "このプロジェクトのツールを使う",
       "breadcrumb": "パンくずナビゲーション"
-    }
+    },
+    "install_title": "アプリをインストール",
+    "install_why": "インストールすると、このサイトが専用ウィンドウで開き、ランチャーまたはホーム画面にアイコンが追加されます。起動が速くなり、キャッシュ済みのページはオフラインでも開けます。",
+    "install_limits": "インストールはブラウザーまたは OS が管理します。アプリストア、アカウント、追加の権限は不要です。削除するにはブラウザーまたはシステムの設定を使用します。",
+    "install_how": "インストール方法",
+    "install_chrome_edge": "Chrome と Edge：アドレスバーのインストールアイコンを選ぶか、ブラウザーのメニューから「インストール」を選択します。",
+    "install_safari_ios": "iPhone または iPad の Safari：「共有」をタップし、「ホーム画面に追加」を選択します。",
+    "install_safari_macos": "macOS の Safari：「ファイル」から「Dock に追加」を選択します。",
+    "install_firefox_android": "Android の Firefox：メニューを開き、「インストール」を選択します。",
+    "install_firefox_desktop": "デスクトップ版 Firefox は、このサイトのアプリとしてのインストールに対応していません。",
+    "install_action": "インストール"
   },
   "privacy": {
     "title": "プライバシーポリシー",
@@ -537,7 +547,6 @@
     "scheduled_maintenance": "メンテナンス予定"
   },
   "pwa": {
-    "install": "アプリをインストール",
     "installed": "アプリがインストールされました",
     "offline_message": "インターネット接続がありません。キャッシュされたコンテンツを表示しています。"
   },
