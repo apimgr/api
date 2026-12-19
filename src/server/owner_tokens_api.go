@@ -350,12 +350,12 @@ func primaryOwnerCredential(w http.ResponseWriter, r *http.Request, cfg *config.
 	}
 	credential, err := validate(r.Context(), cfg, token)
 	if err != nil {
-		w.Header().Set("WWW-Authenticate", "Bearer")
+		setBearerUnauthorizedChallenge(w, token, err)
 		writeTokenAPIError(w, r, "UNAUTHORIZED", "errors.unauthorized", http.StatusUnauthorized)
 		return database.OwnerCredential{}, false
 	}
 	if credential.Kind != "primary" {
-		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope"`)
+		setBearerInsufficientScopeChallenge(w)
 		writeTokenAPIError(w, r, "FORBIDDEN", "errors.forbidden", http.StatusForbidden)
 		return database.OwnerCredential{}, false
 	}

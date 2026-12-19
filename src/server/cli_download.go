@@ -32,7 +32,7 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 						log.Printf("CLI download: could not record invalid-token audit event: %v", auditErr)
 					}
 				}
-				w.Header().Set("WWW-Authenticate", "Bearer")
+				setBearerUnauthorizedChallenge(w, token, err)
 				writeTokenAPIError(w, r, "TOKEN_REVOKED", "errors.unauthorized", http.StatusUnauthorized)
 				return
 			}

@@ -38,6 +38,31 @@ func TestWriteTokenAPIErrorUsesTranslatedCanonicalEnvelope(t *testing.T) {
 	}
 }
 
+func TestRFC9110Section113PrimaryOwnerCredentialBearerChallenges(t *testing.T) {
+	cfg := newTestConfig(t)
+	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
+	t.Cleanup(func() { _ = database.Close() })
+
+	for _, test := range []struct {
+		name, token, want string
+	}{
+		{name: "missing token", want: `Bearer realm="` + paths.ProjectName + `"`},
+		{name: "invalid token", token: "invalid", want: `Bearer realm="` + paths.ProjectName + `", error="invalid_token"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/server/preferences/tokens", nil)
+			if test.token != "" {
+				request.Header.Set("Authorization", "Bearer "+test.token)
+			}
+			recorder := httptest.NewRecorder()
+			_, ok := primaryOwnerCredential(recorder, request, cfg)
+			require.False(t, ok)
+			require.Equal(t, http.StatusUnauthorized, recorder.Code)
+			require.Equal(t, test.want, recorder.Header().Get("WWW-Authenticate"))
+		})
+	}
+}
+
 func TestLinkedTokenMutationErrorStatuses(t *testing.T) {
 	for _, test := range []struct {
 		name string

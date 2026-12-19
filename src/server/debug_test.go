@@ -82,7 +82,7 @@ func TestDebugMiddlewareReplaysRequestBody(t *testing.T) {
 	require.Equal(t, `{"ok":true}`, recorder.Body.String())
 }
 
-func TestDebugRoutesRequireFlagAndOperatorToken(t *testing.T) {
+func TestRFC9110Section113DebugBearerChallengesAndOperatorAccess(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Server.Token = "operator-secret"
 	setDebugModeForTest(t, false)
@@ -97,8 +97,16 @@ func TestDebugRoutesRequireFlagAndOperatorToken(t *testing.T) {
 	recorder = httptest.NewRecorder()
 	srv.Handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/debug/memory", nil))
 	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`"`, recorder.Header().Get("WWW-Authenticate"))
 
 	request := httptest.NewRequest(http.MethodGet, "/debug/memory", nil)
+	request.Header.Set("Authorization", "Bearer invalid")
+	recorder = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, recorder.Header().Get("WWW-Authenticate"))
+
+	request = httptest.NewRequest(http.MethodGet, "/debug/memory", nil)
 	request.Header.Set("Authorization", "Bearer operator-secret")
 	recorder = httptest.NewRecorder()
 	srv.Handler.ServeHTTP(recorder, request)
@@ -141,6 +149,7 @@ func TestRFC9110Section932HEADDebugOwnerTokensDoNotRecordUsage(t *testing.T) {
 			require.NoError(t, headResponse.Body.Close())
 			require.Zero(t, bodyLength)
 			require.Equal(t, http.StatusForbidden, headResponse.StatusCode)
+			require.Equal(t, `Bearer error="insufficient_scope"`, headResponse.Header.Get("WWW-Authenticate"))
 		})
 	}
 	require.NoError(t, database.Close())

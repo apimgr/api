@@ -11,12 +11,13 @@ import (
 	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
+	"github.com/apimgr/api/src/paths"
 	"github.com/apimgr/api/src/swagger"
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 )
 
-func TestMCPRejectsMissingBearerAndLegacyInitialize(t *testing.T) {
+func TestRFC9110Section113MCPBearerChallengeAndLegacyInitialize(t *testing.T) {
 	cfg := config.DefaultConfig()
 	auth := func(_ context.Context, token string) (database.OwnerCredential, error) {
 		if token != "valid" {
@@ -30,7 +31,14 @@ func TestMCPRejectsMissingBearerAndLegacyInitialize(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "http://example.test/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	handler.ServeHTTP(unauthorized, request)
 	require.Equal(t, http.StatusUnauthorized, unauthorized.Code)
-	require.Equal(t, "Bearer", unauthorized.Header().Get("WWW-Authenticate"))
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`"`, unauthorized.Header().Get("WWW-Authenticate"))
+
+	invalid := httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPost, "http://example.test/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	request.Header.Set("Authorization", "Bearer invalid")
+	handler.ServeHTTP(invalid, request)
+	require.Equal(t, http.StatusUnauthorized, invalid.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, invalid.Header().Get("WWW-Authenticate"))
 
 	legacy := httptest.NewRecorder()
 	request = httptest.NewRequest(http.MethodPost, "http://example.test/mcp?lang=es", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))

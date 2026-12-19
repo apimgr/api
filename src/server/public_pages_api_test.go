@@ -36,7 +36,7 @@ func TestAboutAndPrivacyAPIUseSourceContent(t *testing.T) {
 	require.NotContains(t, privacy.Body.String(), "<p>")
 }
 
-func TestAuthCheckAPIIsReadOnlyAndNeverReturnsCredential(t *testing.T) {
+func TestRFC9110Section113AuthCheckBearerChallengesAndReadOnly(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Server.Token = "operator-secret"
 	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
@@ -48,8 +48,10 @@ func TestAuthCheckAPIIsReadOnlyAndNeverReturnsCredential(t *testing.T) {
 
 	missing := doAuthCheck(t, cfg, "")
 	require.Equal(t, http.StatusUnauthorized, missing.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`"`, missing.Header().Get("WWW-Authenticate"))
 	invalid := doAuthCheck(t, cfg, "invalid")
 	require.Equal(t, http.StatusUnauthorized, invalid.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, invalid.Header().Get("WWW-Authenticate"))
 	require.NotContains(t, invalid.Body.String(), "invalid")
 
 	operator := doAuthCheck(t, cfg, cfg.Server.Token)

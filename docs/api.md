@@ -40,6 +40,8 @@ Use the method shown in the route table. Path and query values are supplied in t
 
 Owners are anonymous, credential-only identities. There are no user accounts or passwords. The primary owner token grants access to that owner's resources and manages linked tokens; linked tokens grant the same resource access but cannot manage credentials. API routes accept Bearer credentials only and ignore browser cookies. Token-management operations require the primary owner token, except issuing a new primary token, which requires no credential and returns `409` if a valid token is already supplied.
 
+Routes that require configured Bearer credentials return `401` with `WWW-Authenticate: Bearer realm="{project_name}"` when the credential is missing. Invalid, expired, or revoked credentials also include `error="invalid_token"`. A valid credential without the required scope returns `403` with `WWW-Authenticate: Bearer error="insufficient_scope"`.
+
 | Method | API route | Credential | Behavior |
 |--------|-----------|------------|----------|
 | `POST` | `/api/{api_version}/server/preferences/tokens/primary` | None | Issues a new owner and primary token (`201`). |

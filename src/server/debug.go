@@ -151,7 +151,9 @@ func requireDebugOperatorToken(cfg *config.ServerConfig) func(http.Handler) http
 				if r.Method == http.MethodHead {
 					validateToken = validateConfiguredOwnerTokenReadOnly
 				}
-				if credential, err := validateToken(r.Context(), cfg, provided); err == nil && credential.Kind != "operator" {
+				credential, validationErr := validateToken(r.Context(), cfg, provided)
+				if validationErr == nil && credential.Kind != "operator" {
+					setBearerInsufficientScopeChallenge(w)
 					writeEnvelopeError(w, http.StatusForbidden, "FORBIDDEN", i18n.Translate(i18n.LangFromRequest(r), "errors.forbidden"), nil)
 					return
 				}
@@ -160,6 +162,7 @@ func requireDebugOperatorToken(cfg *config.ServerConfig) func(http.Handler) http
 					writeRateLimitExceeded(w, r, limit, reset)
 					return
 				}
+				setBearerUnauthorizedChallenge(w, provided, validationErr)
 				writeEnvelopeError(w, http.StatusUnauthorized, "UNAUTHORIZED", i18n.Translate(i18n.LangFromRequest(r), "errors.forbidden"), nil)
 				return
 			}

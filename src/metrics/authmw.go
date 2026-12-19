@@ -4,6 +4,8 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"strings"
+
+	"github.com/apimgr/api/src/paths"
 )
 
 const bearerPrefix = "Bearer "
@@ -42,12 +44,14 @@ func AuthMiddleware(token string, allowUnauthenticated bool, next http.Handler) 
 		auth := r.Header.Get("Authorization")
 		if !strings.HasPrefix(auth, bearerPrefix) {
 			m.RecordAuthAttempt("api_token", "failed")
+			setBearerUnauthorizedChallenge(w, "")
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		supplied := auth[len(bearerPrefix):]
 		if len(supplied) != len(token) || subtle.ConstantTimeCompare([]byte(supplied), []byte(token)) != 1 {
 			m.RecordAuthAttempt("api_token", "failed")
+			setBearerUnauthorizedChallenge(w, supplied)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -55,4 +59,12 @@ func AuthMiddleware(token string, allowUnauthenticated bool, next http.Handler) 
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func setBearerUnauthorizedChallenge(w http.ResponseWriter, token string) {
+	challenge := `Bearer realm="` + paths.ProjectName + `"`
+	if token != "" {
+		challenge += `, error="invalid_token"`
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
 }

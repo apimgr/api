@@ -83,6 +83,8 @@ The client has a separate `cli.yml` file. See the [server configuration referenc
 
 The REST API base path is `/api/{api_version}/`; the default version is `v1`. Utility operations are public. Credentials are used for owner-linked and operator-protected features according to the server's credential model.
 
+Routes that require configured Bearer credentials return `401` with a `WWW-Authenticate` realm challenge when credentials are missing; invalid, expired, or revoked credentials identify `invalid_token`. A valid credential without the required scope returns `403` with an `insufficient_scope` challenge. See the [API reference](docs/api.md#owner-and-linked-token-management) for details.
+
 ```bash
 curl -q -LSsf http://172.17.0.1:64580/api/v1/text/uuid
 curl -q -LSsf 'http://172.17.0.1:64580/api/v1/datetime/now?timezone=UTC'

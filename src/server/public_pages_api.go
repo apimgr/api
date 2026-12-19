@@ -106,9 +106,10 @@ func authCheckAPIHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		if cfg != nil {
 			operator = cfg.Server.Token
 		}
-		credential, err := database.ValidateOwnerTokenReadOnly(r.Context(), database.GetServerDB(), bearerToken(r), operator)
+		token := bearerToken(r)
+		credential, err := database.ValidateOwnerTokenReadOnly(r.Context(), database.GetServerDB(), token, operator)
 		if err != nil {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			setBearerUnauthorizedChallenge(w, token, err)
 			writeTokenAPIError(w, r, "UNAUTHORIZED", "errors.unauthorized", http.StatusUnauthorized)
 			return
 		}

@@ -88,7 +88,7 @@ func mcpHandler(cfg *config.ServerConfig, routes chi.Routes, dispatch http.Handl
 		credential, err := authenticateMCPRequest(r.Context(), r, authenticate)
 		if err != nil {
 			_ = database.WriteAuditEventWithSource(r.Context(), "mcp.auth_failed", "", getClientIP(r), "mcp", map[string]any{"reason": "invalid_token"})
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			setBearerUnauthorizedChallenge(w, bearerToken(r), err)
 			writeMCPError(w, r, nil, -32001, "errors.unauthorized", http.StatusUnauthorized, nil)
 			return
 		}
@@ -150,7 +150,7 @@ func mcpHandler(cfg *config.ServerConfig, routes chi.Routes, dispatch http.Handl
 				return
 			}
 			if credential.Kind == "linked" && credential.Scope == "read" && !ownerTokenScopeAllowsMethod(credential.Scope, tool.method) {
-				w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope"`)
+				setBearerInsufficientScopeChallenge(w)
 				writeMCPTransportError(w, r, http.StatusForbidden, "FORBIDDEN", "errors.forbidden")
 				return
 			}

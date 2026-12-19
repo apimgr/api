@@ -123,6 +123,7 @@ func TestRFC9110Section932HEADInvalidCLITokenDoesNotAudit(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, getResponse.Body.Close())
 	require.Equal(t, http.StatusUnauthorized, getResponse.StatusCode)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, getResponse.Header.Get("WWW-Authenticate"))
 
 	databaseConn := database.GetServerDB()
 	var eventsBefore int

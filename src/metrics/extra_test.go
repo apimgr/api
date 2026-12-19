@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apimgr/api/src/paths"
 	"github.com/go-chi/chi/v5"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
@@ -84,7 +85,7 @@ func TestCacheSchedulerTorRateLimitRecorders(t *testing.T) {
 	}
 }
 
-func TestAuthMiddleware(t *testing.T) {
+func TestRFC9110Section113MetricsBearerChallenges(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -110,6 +111,9 @@ func TestAuthMiddleware(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("no header: status = %d, want 401", rec.Code)
 	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != `Bearer realm="`+paths.ProjectName+`"` {
+		t.Fatalf("no header: WWW-Authenticate = %q, want Bearer challenge", got)
+	}
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("Authorization", "Bearer wrong")
@@ -117,6 +121,9 @@ func TestAuthMiddleware(t *testing.T) {
 	guarded.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong token: status = %d, want 401", rec.Code)
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != `Bearer realm="`+paths.ProjectName+`", error="invalid_token"` {
+		t.Fatalf("wrong token: WWW-Authenticate = %q, want invalid-token challenge", got)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
