@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestPathSecurityMiddleware(t *testing.T) {
+func TestRFC3986Section524RemoveDotSegmentsRejectsTraversal(t *testing.T) {
 	tests := []struct {
 		name         string
 		path         string

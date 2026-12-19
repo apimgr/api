@@ -210,7 +210,7 @@ func TestAPINetworkSSLHandler(t *testing.T) {
 // with INVALID_URL for a URL missing a scheme/host, and 200 with the parsed
 // components for a well-formed URL. url.Parse has no network dependency, so
 // the success path is safe to test deterministically.
-func TestAPINetworkURLHandler(t *testing.T) {
+func TestRFC3986Section3APINetworkURIComponents(t *testing.T) {
 	t.Run("missing url", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url", nil)
 		w := httptest.NewRecorder()
