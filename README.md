@@ -48,7 +48,7 @@ chmod +x api-linux-amd64
 ./api-linux-amd64 --help
 ```
 
-The server chooses its configuration, data, and log directories according to the operating system. When it resolves a safe startup origin, the banner shows that URL and the Swagger and GraphQL links; unresolved URLs are omitted. Use `--config`, `--data`, `--log`, and the other directory flags to select explicit locations.
+The server chooses its configuration, data, and log directories according to the operating system. When it resolves a safe startup origin, the banner shows that URL and the Swagger and GraphQL links; unresolved URLs are omitted. Request URLs follow the effective listener and proxy settings after a configuration reload. Use `--config`, `--data`, `--log`, and the other directory flags to select explicit locations.
 
 ### System Service
 

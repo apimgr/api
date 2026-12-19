@@ -789,6 +789,9 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	handler.SetGeoIPProbe(geoip.GetGeoIPDatabase().HasCountryDB)
 	log.Println("Scheduler started with default tasks")
 
+	server.ConfigureURLResolver(cfg)
+	defer server.ConfigureURLResolver(nil)
+
 	// Start config file watcher for hot reload
 	configWatcher := config.NewConfigWatcherWithAuditCallbacks(func(newCfg *config.ServerConfig) {
 		log.Printf("Configuration reloaded")
@@ -799,6 +802,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 				log.Printf("Could not record compliance standard changes after config reload: %v", err)
 			}
 		}
+		server.ConfigureURLResolver(newCfg)
 		// Update global config - server will pick up changes via config.Get()
 		config.Set(newCfg)
 		if err := geoip.GetGeoIPDatabase().LoadFromConfig(newCfg.Server.GeoIP, paths.DataDir()); err != nil {

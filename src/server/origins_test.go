@@ -165,6 +165,26 @@ func TestBuildStartupURLOmitsUnresolvedOrigin(t *testing.T) {
 	assert.Empty(t, got)
 }
 
+func TestURLResolverUsesReloadedConfigForRequests(t *testing.T) {
+	t.Setenv("DOMAIN", "api.example.com")
+	previous := activeURLConfig.Load()
+	t.Cleanup(func() { ConfigureURLResolver(previous) })
+	initial := config.DefaultConfig()
+	initial.Server.Port = "8080"
+	initial.Server.BaseURL = "/old"
+	ConfigureURLResolver(initial)
+
+	req := httptest.NewRequest(http.MethodGet, "http://api.example.com/", nil)
+	req = requestWithServerConfig(req, initial)
+	assert.Equal(t, "http://api.example.com:8080/old", BuildURL(req, "/"))
+
+	reloaded := config.DefaultConfig()
+	reloaded.Server.Port = "8443"
+	reloaded.Server.BaseURL = "/new"
+	ConfigureURLResolver(reloaded)
+	assert.Equal(t, "http://api.example.com:8443/new", BuildURL(req, "/"))
+}
+
 func TestIsDevTLD(t *testing.T) {
 	for _, host := range []string{"localhost", "api", "dev.api", "example.test", "node.home.arpa", "node.localhost"} {
 		assert.True(t, isDevTLD(host, "api"), host)

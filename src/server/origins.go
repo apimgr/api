@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/apimgr/api/src/config"
@@ -19,13 +20,35 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+var activeURLConfig atomic.Pointer[config.ServerConfig]
+
+// ConfigureURLResolver atomically publishes the current URL-related server
+// configuration for request and startup URL resolution.
+func ConfigureURLResolver(cfg *config.ServerConfig) {
+	activeURLConfig.Store(cfg)
+}
+
+func effectiveURLConfig(fallback *config.ServerConfig) *config.ServerConfig {
+	if cfg := activeURLConfig.Load(); cfg != nil {
+		return cfg
+	}
+	return fallback
+}
+
 // GetURLVars resolves the public origin for a request. Forwarded values are
 // considered only when the original TCP peer is a configured trusted proxy.
 func GetURLVars(r *http.Request) (proto, fqdn, port string) {
+	var cfg *config.ServerConfig
+	if r != nil {
+		cfg, _ = r.Context().Value(serverConfigKey).(*config.ServerConfig)
+	}
+	return getURLVarsResolved(r, effectiveURLConfig(cfg))
+}
+
+func getURLVarsResolved(r *http.Request, cfg *config.ServerConfig) (proto, fqdn, port string) {
 	if r == nil {
 		return "http", GetFQDN(""), ""
 	}
-	cfg, _ := r.Context().Value(serverConfigKey).(*config.ServerConfig)
 	peer := originalPeerAddr(r)
 	trusted := cfg != nil && isTrustedPeer(cfg, peer)
 	if manager := tor.Get(); manager != nil {
@@ -112,7 +135,12 @@ func GetURLVars(r *http.Request) (proto, fqdn, port string) {
 
 // BuildURL returns an absolute URL using the request's resolved public origin.
 func BuildURL(r *http.Request, path string) string {
-	proto, host, port := GetURLVars(r)
+	var cfg *config.ServerConfig
+	if r != nil {
+		cfg, _ = r.Context().Value(serverConfigKey).(*config.ServerConfig)
+	}
+	cfg = effectiveURLConfig(cfg)
+	proto, host, port := getURLVarsResolved(r, cfg)
 	if host == "" {
 		return ""
 	}
@@ -125,7 +153,7 @@ func BuildURL(r *http.Request, path string) string {
 		path = "/" + path
 	}
 	if r != nil {
-		if cfg, ok := r.Context().Value(serverConfigKey).(*config.ServerConfig); ok && cfg != nil && isTrustedPeer(cfg, originalPeerAddr(r)) {
+		if cfg != nil && isTrustedPeer(cfg, originalPeerAddr(r)) {
 			prefix := firstForwardedValue(r.Header.Get("X-Forwarded-Prefix"))
 			if prefix == "" {
 				prefix = firstForwardedValue(r.Header.Get("X-Forwarded-Path"))
@@ -138,7 +166,7 @@ func BuildURL(r *http.Request, path string) string {
 				return applyURLPrefix(path, prefix, proto, host)
 			}
 		}
-		if cfg, ok := r.Context().Value(serverConfigKey).(*config.ServerConfig); ok && cfg != nil {
+		if cfg != nil {
 			if prefix := validURLPrefix(cfg.Server.BaseURL); prefix != "" {
 				return applyURLPrefix(path, prefix, proto, host)
 			}
@@ -150,7 +178,7 @@ func BuildURL(r *http.Request, path string) string {
 // BuildStartupURL resolves an absolute URL from the effective startup
 // configuration without using request headers or a request Host value.
 func BuildStartupURL(path string) (string, bool) {
-	cfg := config.Get()
+	cfg := effectiveURLConfig(config.Get())
 	if cfg == nil {
 		return "", false
 	}
@@ -693,6 +721,7 @@ func originalPeerAddr(r *http.Request) string {
 // and the "*" fallback (step 4), since those aren't "learned", they're
 // configured or defaulted.
 func learnedOrigins(cfg *config.ServerConfig, r *http.Request) []string {
+	cfg = effectiveURLConfig(cfg)
 	result := domainEnvOrigins()
 
 	if r != nil {
@@ -750,6 +779,7 @@ func learnedOrigins(cfg *config.ServerConfig, r *http.Request) []string {
 // same Access-Control-Allow-Origin response is not meaningful and would
 // make "credentials never sent with *" ambiguous to enforce.
 func resolveCORSOrigins(cfg *config.ServerConfig, r *http.Request) (origins []string, disabled bool) {
+	cfg = effectiveURLConfig(cfg)
 	explicit := cfg.Web.CORS.AllowedOrigins
 
 	if len(explicit) == 1 && explicit[0] == "" {

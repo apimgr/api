@@ -43,7 +43,7 @@ owner_token: api_owner_token_suexgbvs
 - **Testing/QA helpers**: mock data generation (email/username/user/API response), assertion helpers, execution-time measurement, fixture generation
 - **System**: health, liveness/readiness probes, system info, version info
 - Full web frontend (dark/light/auto theme, mobile-first, installable as a PWA)
-- Startup banner shows the resolved server URL and Swagger/GraphQL links when a safe origin is known; unresolved URLs are omitted.
+- Startup banner shows the resolved server URL and Swagger/GraphQL links when a safe origin is known; unresolved URLs are omitted. Request URLs use the current listener and proxy settings after configuration reload.
 - Interactive tool pages where users input data and receive processed output
 - Informational server pages (about, help, health, privacy, data protection, and contact)
 - CLI client (`api-cli`) for using all tools from the terminal, with public operator-provisioned release downloads and server discovery
