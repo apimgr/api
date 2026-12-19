@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +65,9 @@ func outputSanitizationMiddleware(cfg *config.ServerConfig) func(http.Handler) h
 				status := capture.status
 				if status == 0 {
 					status = http.StatusOK
+				}
+				if len(body) > 0 && status != http.StatusNoContent && status != http.StatusNotModified {
+					capture.Header().Set("Content-Length", strconv.Itoa(len(body)))
 				}
 				w.WriteHeader(status)
 				if r.Method != http.MethodHead {

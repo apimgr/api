@@ -6,6 +6,8 @@ The REST API uses the version configured by `server.api_version` in `server.yml`
 
 Use the method shown in the route table. Path and query values are supplied in the URL; POST operations accept JSON or form data as supported by the endpoint. Successful JSON responses use the `{"ok": true, "data": ...}` envelope (HTTP 200 unless the route table specifies another success status). Errors use the canonical `{"ok": false, "error": "CODE", "message": "...", "details": {...}}` envelope; `details` is omitted when there is no structured context, and the HTTP status carries the status code. Health endpoints use their documented flat health response. Routes ending in `.txt` return `text/plain`. Image routes return raw image bytes with a format-specific image content type; generated QR codes, avatars, barcodes, and identicons return PNG.
 
+Every GET route other than a WebSocket upgrade also accepts HEAD. HEAD uses the GET status and representation headers, including `Content-Length` when known, and returns no body.
+
 ## Shared server endpoints
 
 - `GET /api/autodiscover` is the unversioned CLI discovery endpoint. It returns the running project/API version and checksum-verified operator-provisioned CLI artifacts; exposed Tor/I2P addresses appear only when the service is active and its `expose` setting is enabled. See [Integrations](integrations.md) for public discovery behavior.

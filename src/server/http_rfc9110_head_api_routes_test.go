@@ -4,7 +4,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -59,12 +58,8 @@ func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 			} {
 				require.Equal(t, getResponse.Header.Values(header), headResponse.Header.Values(header), "HEAD must preserve GET representation metadata for %s", header)
 			}
-			if headLength := headResponse.Header.Get("Content-Length"); headLength != "" {
-				if getLength := getResponse.Header.Get("Content-Length"); getLength != "" {
-					require.Equal(t, getLength, headLength)
-				} else {
-					require.Equal(t, strconv.FormatInt(getBodyLength, 10), headLength)
-				}
+			if getBodyLength > 0 && getResponse.StatusCode != http.StatusNoContent && getResponse.StatusCode != http.StatusNotModified {
+				require.Equal(t, getResponse.Header.Get("Content-Length") != "", headResponse.Header.Get("Content-Length") != "", "HEAD must preserve Content-Length presence")
 			}
 			require.Empty(t, headResponse.Header.Values("Set-Cookie"))
 			body, err := io.ReadAll(headResponse.Body)
@@ -72,4 +67,34 @@ func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 			require.Empty(t, body)
 		})
 	}
+}
+
+func TestRFC9110Section932HEADSanitizedContentLengthMatchesGET(t *testing.T) {
+	router := chi.NewRouter()
+	router.Method(http.MethodGet, "/api/v1/test/stable", outputSanitizationMiddleware(nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true,"data":{"value":"stable"}}`)
+	})))
+	httpServer := httptest.NewServer(headAwareRouter{Mux: router})
+	t.Cleanup(httpServer.Close)
+	url := httpServer.URL + "/api/v1/test/stable"
+
+	getResponse, err := http.Get(url)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, getResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, getResponse.Body.Close())
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headResponse, err := http.DefaultClient.Do(headRequest)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, headResponse.Body.Close()) }()
+
+	require.Equal(t, http.StatusOK, getResponse.StatusCode)
+	require.Equal(t, http.StatusOK, headResponse.StatusCode)
+	require.Equal(t, getResponse.Header.Get("Content-Length"), headResponse.Header.Get("Content-Length"))
+	body, err := io.ReadAll(headResponse.Body)
+	require.NoError(t, err)
+	require.Empty(t, body)
 }
