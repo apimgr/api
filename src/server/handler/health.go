@@ -44,6 +44,9 @@ var (
 	BuildDate = "N/A"
 	// dbPinger for health checks (set from main)
 	dbPinger interface{ PingContext(context.Context) error }
+	// databaseFallbackProbe reports whether the server is currently serving
+	// from its local mirror because the remote database is unavailable.
+	databaseFallbackProbe func() bool
 	// schedulerProbe reports the internal scheduler's health (set from main).
 	// The scheduler is mandatory and always running per AI.md PART 18, so this
 	// is a health probe, not an enable/disable toggle.
@@ -136,9 +139,14 @@ type BuildInfo struct {
 
 // FeaturesInfo lists PUBLIC, non-negotiable features only
 type FeaturesInfo struct {
-	Tor   TorInfo `json:"tor"`
-	I2P   I2PInfo `json:"i2p"`
-	GeoIP bool    `json:"geoip"`
+	Database DatabaseFeatureInfo `json:"database"`
+	Tor      TorInfo             `json:"tor"`
+	I2P      I2PInfo             `json:"i2p"`
+	GeoIP    bool                `json:"geoip"`
+}
+
+type DatabaseFeatureInfo struct {
+	Fallback bool `json:"fallback"`
 }
 
 // TorInfo is sourced from the Tor manager (PART 31.1)
@@ -242,6 +250,10 @@ type StatsInfo struct {
 // SetDatabase sets the database connection for health checks
 func SetDatabase(db interface{ PingContext(context.Context) error }) {
 	dbPinger = db
+}
+
+func SetDatabaseFallbackProbe(probe func() bool) {
+	databaseFallbackProbe = probe
 }
 
 // SetSchedulerProbe registers the function that reports the internal
@@ -378,6 +390,7 @@ func lifecycleState() (maintenance, shutdown, pending bool, reason []string, mai
 func BuildHealthResponse(cfg *config.ServerConfig) HealthResponse {
 	torInfo := torFeature()
 	i2pInfo := i2pFeature()
+	databaseFallback := databaseFallbackProbe != nil && databaseFallbackProbe()
 
 	checks := ChecksInfo{
 		Database:  checkDatabase(),
@@ -387,6 +400,9 @@ func BuildHealthResponse(cfg *config.ServerConfig) HealthResponse {
 		Tor:       overlayCheck(torInfo.Enabled, torInfo.Status),
 		I2P:       overlayCheck(i2pInfo.Enabled, i2pInfo.Status),
 		Datasets:  health.Snapshot(),
+	}
+	if databaseFallback {
+		checks.Database = "degraded"
 	}
 
 	maintenance, shutdown, pending, reason, maintenanceDetails := lifecycleState()
@@ -424,9 +440,10 @@ func BuildHealthResponse(cfg *config.ServerConfig) HealthResponse {
 		DBLocality: healthDatabaseLocality(cfg.Server.Database.Driver),
 		Timestamp:  time.Now().UTC().Truncate(time.Second),
 		Features: FeaturesInfo{
-			Tor:   torInfo,
-			I2P:   i2pInfo,
-			GeoIP: geoipFeature(cfg),
+			Database: DatabaseFeatureInfo{Fallback: databaseFallback},
+			Tor:      torInfo,
+			I2P:      i2pInfo,
+			GeoIP:    geoipFeature(cfg),
 		},
 		Checks: checks,
 		Stats: StatsInfo{
@@ -476,7 +493,7 @@ func overallStatus(checks ChecksInfo) string {
 	if checks.Database == "error" || checks.Disk == "error" {
 		return StatusUnhealthy
 	}
-	degraded := checks.Cache == "error" || checks.Cache == "degraded" || checks.Scheduler == "error" || checks.Scheduler == "degraded" || checks.Tor == "degraded" || checks.I2P == "degraded"
+	degraded := checks.Database == "degraded" || checks.Cache == "error" || checks.Cache == "degraded" || checks.Scheduler == "error" || checks.Scheduler == "degraded" || checks.Tor == "degraded" || checks.I2P == "degraded"
 	if checks.Cache != "ok" && checks.Cache != "" {
 		degraded = true
 	}
@@ -684,6 +701,7 @@ func writeHealthText(w http.ResponseWriter, code int, r HealthResponse) {
 		geoIPStatus = "enabled"
 	}
 	_, _ = fmt.Fprintf(w, "features.geoip: %s\n", geoIPStatus)
+	_, _ = fmt.Fprintf(w, "features.database.fallback: %t\n", r.Features.Database.Fallback)
 
 	_, _ = fmt.Fprint(w, "# 6. Checks\n")
 	_, _ = fmt.Fprintf(w, "checks.database: %s\n", r.Checks.Database)

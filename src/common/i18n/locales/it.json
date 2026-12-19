@@ -674,7 +674,8 @@
       "startup": "Server avviato - {app_name}",
       "shutdown": "Server arrestato - {app_name}",
       "disk_low": "Spazio su disco insufficiente - {app_name}",
-      "database_error": "Problema di connessione al database - {app_name}"
+      "database_error": "Problema di connessione al database - {app_name}",
+      "database_recovered": "Database ripristinato - {app_name}"
     },
     "body": {
       "security_alert_heading": "AVVISO DI SICUREZZA",
@@ -730,6 +731,9 @@
       },
       "database_error": {
         "body": "PROBLEMA DI CONNESSIONE AL DATABASE\n\nDa: {app_name} ({fqdn})\nOra: {timestamp}\n\nLa connessione al database non è disponibile da {since}.\n\nErrore: {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "DATABASE RIPRISTINATO\n\nDa: {app_name} ({fqdn})\nOra: {timestamp}\n\nLa connessione al database remoto è stata ripristinata dopo {duration} in modalità degradata con la copia locale. L'interruzione è iniziata il {since}.\n\nScritture locali riprodotte sul database remoto: {replayed}\nConflitti in cui è stato mantenuto il valore remoto: {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2952,7 +2956,20 @@
   },
   "homepage": {
     "title": "Esplora gli strumenti di {project_name}",
-    "description": "Esplora l’API e i suoi strumenti."
+    "description": "Esplora l’API e i suoi strumenti.",
+    "sections": {
+      "tool-categories": {
+        "title": "Categorie di strumenti",
+        "description": "Scegli una categoria per esplorare i relativi strumenti.",
+        "items": {
+          "text": {"label": "Strumenti di testo", "description": "Codifica, decodifica, crea hash, confronta e trasforma il testo."},
+          "convert": {"label": "Strumenti di conversione", "description": "Converti unità, valute, colori e formati di dati."},
+          "datetime": {"label": "Data e ora", "description": "Esplora fusi orari, timestamp, calendari e calcoli delle date."},
+          "network": {"label": "Strumenti di rete", "description": "Esamina indirizzi IP, DNS, WHOIS, certificati TLS e dettagli di rete."},
+          "developer": {"label": "Strumenti per sviluppatori", "description": "Usa formattatori, utilità HTTP e strumenti di sviluppo."}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "Termini e condizioni",

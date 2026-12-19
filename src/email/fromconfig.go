@@ -11,21 +11,22 @@ import (
 // src/config stays free of any dependency on src/email.
 func EventTogglesFromConfig(events config.EmailEventsConfig) EventToggles {
 	return EventToggles{
-		Startup:          events.Startup,
-		Shutdown:         events.Shutdown,
-		BackupComplete:   events.BackupComplete,
-		BackupFailed:     events.BackupFailed,
-		SSLExpiring:      events.SSLExpiring,
-		SSLRenewed:       events.SSLRenewed,
-		SSLRenewalFailed: events.SSLRenewalFailed,
-		SecurityAlert:    events.SecurityAlert,
-		SchedulerError:   events.SchedulerError,
-		DiskLow:          events.DiskLow,
-		DatabaseError:    events.DatabaseError,
-		UpdateAvailable:  events.UpdateAvailable,
-		UpdateInstalled:  events.UpdateInstalled,
-		UpdateFailed:     events.UpdateFailed,
-		UpdateStaged:     events.UpdateStaged,
+		Startup:           events.Startup,
+		Shutdown:          events.Shutdown,
+		BackupComplete:    events.BackupComplete,
+		BackupFailed:      events.BackupFailed,
+		SSLExpiring:       events.SSLExpiring,
+		SSLRenewed:        events.SSLRenewed,
+		SSLRenewalFailed:  events.SSLRenewalFailed,
+		SecurityAlert:     events.SecurityAlert,
+		SchedulerError:    events.SchedulerError,
+		DiskLow:           events.DiskLow,
+		DatabaseError:     events.DatabaseError,
+		DatabaseRecovered: events.DatabaseError,
+		UpdateAvailable:   events.UpdateAvailable,
+		UpdateInstalled:   events.UpdateInstalled,
+		UpdateFailed:      events.UpdateFailed,
+		UpdateStaged:      events.UpdateStaged,
 	}
 }
 

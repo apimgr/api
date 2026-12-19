@@ -126,6 +126,38 @@ Failure mode for GeoIP: if databases unavailable, the geo/network tools return I
 - **MD5 and SHA-1 available in hash tool**: intentional. These are provided as utility tools for interoperability (legacy systems, checksum verification), not for password hashing. The API documentation explicitly notes they are cryptographically broken for security purposes.
 - **I2P eepsite lifecycle**: optional outside containers and enabled by the computed default inside containers. The operator can publish its address only by setting `server.i2p.expose`; private destination keys remain local.
 
+### Homepage
+
+```yaml
+title: Explore {project_name} tools
+description: Explore the API and its tools.
+sections:
+  - id: tool-categories
+    title: Tool categories
+    description: Choose a category to explore its tools.
+    items:
+      - id: text
+        label: Text tools
+        description: Encode, decode, hash, compare, and transform text.
+        url: /text
+      - id: convert
+        label: Conversion tools
+        description: Convert units, currencies, colors, and data formats.
+        url: /convert
+      - id: datetime
+        label: Date and time
+        description: Explore timezones, timestamps, calendars, and date calculations.
+        url: /datetime
+      - id: network
+        label: Network tools
+        description: Inspect IP addresses, DNS, WHOIS, TLS certificates, and network details.
+        url: /network
+      - id: developer
+        label: Developer tools
+        description: Use formatters, HTTP utilities, and development helpers.
+        url: /dev
+```
+
 ### API routes
 
 Project-defined API routes are inventoried below. AI.md PART 14 defines the shared server-template routes; those are not repeated here.

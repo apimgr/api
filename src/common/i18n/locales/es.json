@@ -667,7 +667,8 @@
       "startup": "Servidor iniciado - {app_name}",
       "shutdown": "Servidor detenido - {app_name}",
       "disk_low": "Poco espacio en disco - {app_name}",
-      "database_error": "Problema de conexión con la base de datos - {app_name}"
+      "database_error": "Problema de conexión con la base de datos - {app_name}",
+      "database_recovered": "Base de datos recuperada - {app_name}"
     },
     "body": {
       "security_alert_heading": "ALERTA DE SEGURIDAD",
@@ -723,6 +724,9 @@
       },
       "database_error": {
         "body": "PROBLEMA DE CONEXIÓN CON LA BASE DE DATOS\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nLa conexión con la base de datos no está disponible desde {since}.\n\nError: {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "BASE DE DATOS RECUPERADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nLa conexión con la base de datos remota se restableció después de {duration} en modo degradado con la réplica local. La interrupción comenzó el {since}.\n\nEscrituras locales reproducidas en la base de datos remota: {replayed}\nConflictos en los que se conservó el valor remoto: {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2945,7 +2949,20 @@
   },
   "homepage": {
     "title": "Explora las herramientas de {project_name}",
-    "description": "Explora la API y sus herramientas."
+    "description": "Explora la API y sus herramientas.",
+    "sections": {
+      "tool-categories": {
+        "title": "Categorías de herramientas",
+        "description": "Elige una categoría para explorar sus herramientas.",
+        "items": {
+          "text": {"label": "Herramientas de texto", "description": "Codifica, decodifica, calcula hashes, compara y transforma texto."},
+          "convert": {"label": "Herramientas de conversión", "description": "Convierte unidades, monedas, colores y formatos de datos."},
+          "datetime": {"label": "Fecha y hora", "description": "Explora zonas horarias, marcas de tiempo, calendarios y cálculos de fechas."},
+          "network": {"label": "Herramientas de red", "description": "Inspecciona direcciones IP, DNS, WHOIS, certificados TLS y detalles de red."},
+          "developer": {"label": "Herramientas para desarrolladores", "description": "Usa formateadores, utilidades HTTP y herramientas de desarrollo."}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "Términos y condiciones",

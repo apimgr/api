@@ -17,6 +17,9 @@ type appSecretsDB interface {
 }
 
 func migrateAppSecretsSchema(ctx context.Context, db appSecretsDB, driver string) error {
+	if normalizeDriver(driver) == "mysql" {
+		return migrateAppSecretsSchemaInTx(ctx, db, driver)
+	}
 	if starter, ok := db.(interface {
 		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
 	}); ok {
@@ -35,23 +38,35 @@ func migrateAppSecretsSchema(ctx context.Context, db appSecretsDB, driver string
 
 func migrateAppSecretsSchemaInTx(ctx context.Context, db appSecretsDB, driver string) error {
 	table := tableNameForDriver(driver, "app_secrets")
-	rows, err := db.QueryContext(ctx, "PRAGMA table_info("+table+")")
-	if err != nil {
-		return fmt.Errorf("inspect app_secrets schema: %w", err)
-	}
 	columns := make(map[string]bool)
-	for rows.Next() {
-		var cid, notNull, primaryKey int
-		var name, dataType string
-		var defaultValue sql.NullString
-		if err := rows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey); err != nil {
-			_ = rows.Close()
+	if normalizeDriver(driver) == "sqlite" || normalizeDriver(driver) == "libsql" {
+		rows, err := db.QueryContext(ctx, "PRAGMA table_info("+table+")")
+		if err != nil {
+			return fmt.Errorf("inspect app_secrets schema: %w", err)
+		}
+		for rows.Next() {
+			var cid, notNull, primaryKey int
+			var name, dataType string
+			var defaultValue sql.NullString
+			if err := rows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			columns[name] = true
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
-		columns[name] = true
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
+	} else {
+		for _, column := range []string{"name", "value", "updated_at", "created_at", "previous_value", "previous_expires_at", "rotated_at"} {
+			exists, err := remoteColumnExists(ctx, db, normalizeDriver(driver), table, column)
+			if err != nil {
+				return fmt.Errorf("inspect app_secrets.%s: %w", column, err)
+			}
+			if exists {
+				columns[column] = true
+			}
+		}
 	}
 	if len(columns) == 3 && columns["name"] && columns["value"] && columns["updated_at"] {
 		values, err := db.QueryContext(ctx, "SELECT updated_at FROM "+table)
@@ -80,19 +95,37 @@ func migrateAppSecretsSchemaInTx(ctx context.Context, db appSecretsDB, driver st
 		return fmt.Errorf("app_secrets table %s is missing", table)
 	}
 	staging := tableNameForDriver(driver, "app_secrets_migrating")
-	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+staging); err != nil {
+	stagingTable := staging
+	oldTable := table
+	if normalizeDriver(driver) == "sqlserver" {
+		stagingTable = "dbo." + staging
+		oldTable = "dbo." + table
+	}
+	if _, err := schemaExec(ctx, db, driver, "DROP TABLE IF EXISTS "+stagingTable); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "CREATE TABLE "+staging+` (
-		name TEXT PRIMARY KEY,
-		value TEXT NOT NULL,
-		updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-	)`); err != nil {
+	nameType, valueType, timeType := "TEXT", "TEXT", "TEXT"
+	switch normalizeDriver(driver) {
+	case "pgx":
+		nameType, timeType = "VARCHAR(255)", "VARCHAR(40)"
+	case "mysql":
+		nameType, valueType, timeType = "VARCHAR(255)", "LONGTEXT", "VARCHAR(40)"
+	case "sqlserver":
+		nameType, valueType, timeType = "NVARCHAR(255)", "NVARCHAR(MAX)", "NVARCHAR(40)"
+	}
+	if _, err := schemaExec(ctx, db, driver, "CREATE TABLE "+stagingTable+" (name "+nameType+" PRIMARY KEY, value "+valueType+" NOT NULL, updated_at "+timeType+" NOT NULL)"); err != nil {
 		return err
 	}
 	selectColumn := func(name, fallback string) string {
 		if columns[name] {
-			return "CAST(" + name + " AS TEXT)"
+			targetType := "TEXT"
+			switch normalizeDriver(driver) {
+			case "mysql":
+				targetType = "CHAR"
+			case "sqlserver":
+				targetType = "NVARCHAR(MAX)"
+			}
+			return "CAST(" + name + " AS " + targetType + ")"
 		}
 		return fallback
 	}
@@ -118,12 +151,12 @@ func migrateAppSecretsSchemaInTx(ctx context.Context, db appSecretsDB, driver st
 		if updatedAt == "" {
 			updatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		}
-		if _, err := db.ExecContext(ctx, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", name, value, updatedAt); err != nil {
+		if _, err := schemaExec(ctx, db, driver, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", name, value, updatedAt); err != nil {
 			_ = legacy.Close()
 			return err
 		}
 		if previous.Valid && previous.String != "" {
-			if _, err := db.ExecContext(ctx, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING", name+"_previous", previous.String, updatedAt); err != nil {
+			if _, err := schemaExec(ctx, db, driver, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING", name+"_previous", previous.String, updatedAt); err != nil {
 				_ = legacy.Close()
 				return err
 			}
@@ -134,7 +167,7 @@ func migrateAppSecretsSchemaInTx(ctx context.Context, db appSecretsDB, driver st
 				_ = legacy.Close()
 				return fmt.Errorf("legacy app_secrets expiry for %s is invalid", name)
 			}
-			if _, err := db.ExecContext(ctx, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING", name+"_previous_until", expiresAt, updatedAt); err != nil {
+			if _, err := schemaExec(ctx, db, driver, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING", name+"_previous_until", expiresAt, updatedAt); err != nil {
 				_ = legacy.Close()
 				return err
 			}
@@ -145,7 +178,7 @@ func migrateAppSecretsSchemaInTx(ctx context.Context, db appSecretsDB, driver st
 				_ = legacy.Close()
 				return fmt.Errorf("legacy app_secrets rotation time for %s is invalid", name)
 			}
-			if _, err := db.ExecContext(ctx, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING", name+"_at", rotatedAt, updatedAt); err != nil {
+			if _, err := schemaExec(ctx, db, driver, "INSERT INTO "+staging+" (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING", name+"_at", rotatedAt, updatedAt); err != nil {
 				_ = legacy.Close()
 				return err
 			}
@@ -154,11 +187,30 @@ func migrateAppSecretsSchemaInTx(ctx context.Context, db appSecretsDB, driver st
 	if err := errors.Join(legacy.Err(), legacy.Close()); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "DROP TABLE "+table); err != nil {
+	var rename string
+	var backup string
+	switch normalizeDriver(driver) {
+	case "mysql":
+		backup = tableNameForDriver(driver, "app_secrets_migrating_backup_"+strconv.FormatInt(time.Now().UTC().UnixNano(), 10))
+		rename = "RENAME TABLE " + table + " TO " + backup + ", " + staging + " TO " + table
+	case "sqlserver":
+		if _, err := schemaExec(ctx, db, driver, "DROP TABLE "+oldTable); err != nil {
+			return err
+		}
+		rename = "EXEC sp_rename N'" + stagingTable + "', N'" + table + "'"
+	default:
+		if _, err := schemaExec(ctx, db, driver, "DROP TABLE "+oldTable); err != nil {
+			return err
+		}
+		rename = "ALTER TABLE " + staging + " RENAME TO " + table
+	}
+	if _, err := schemaExec(ctx, db, driver, rename); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "ALTER TABLE "+staging+" RENAME TO "+table); err != nil {
-		return err
+	if normalizeDriver(driver) == "mysql" {
+		if _, err := schemaExec(ctx, db, driver, "DROP TABLE "+backup); err != nil {
+			return fmt.Errorf("drop migrated app_secrets backup: %w", err)
+		}
 	}
 	return nil
 }

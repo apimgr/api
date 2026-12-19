@@ -17,7 +17,7 @@ import (
 // built-in templates from AI.md PART 17 exists as an embedded default,
 // parses, and validates cleanly with zero configuration.
 func TestDefaultTemplates_AllPresentAndValid(t *testing.T) {
-	require.Len(t, TemplateNames, 16)
+	require.Len(t, TemplateNames, 17)
 	for _, name := range TemplateNames {
 		tmpl, err := LoadTemplate(name, t.TempDir())
 		require.NoError(t, err, name)
@@ -33,10 +33,11 @@ func TestDefaultTemplates_AllPresentAndValid(t *testing.T) {
 
 func TestLifecycleAndSystemTemplatesExposeRequiredVariables(t *testing.T) {
 	checks := map[string][]string{
-		"startup":        {"{hostname}", "{version}", "{mode}", "{app_url}"},
-		"shutdown":       {"{hostname}", "{version}", "{mode}", "{reason}", "{app_url}"},
-		"disk_low":       {"{path}", "{used_percent}", "{free}", "{threshold_percent}", "{app_url}"},
-		"database_error": {"{error}", "{since}", "{app_url}"},
+		"startup":            {"{hostname}", "{version}", "{mode}", "{app_url}"},
+		"shutdown":           {"{hostname}", "{version}", "{mode}", "{reason}", "{app_url}"},
+		"disk_low":           {"{path}", "{used_percent}", "{free}", "{threshold_percent}", "{app_url}"},
+		"database_error":     {"{error}", "{since}", "{app_url}"},
+		"database_recovered": {"{since}", "{duration}", "{replayed}", "{conflicts}", "{app_url}"},
 	}
 	for name, required := range checks {
 		tmpl, err := LoadTemplate(name, t.TempDir())
@@ -49,7 +50,7 @@ func TestLifecycleAndSystemTemplatesExposeRequiredVariables(t *testing.T) {
 
 func TestLifecycleAndSystemTemplateTranslationsExistForEveryLocale(t *testing.T) {
 	for _, language := range i18n.SupportedLanguageCodes() {
-		for _, name := range []string{"startup", "shutdown", "disk_low", "database_error"} {
+		for _, name := range []string{"startup", "shutdown", "disk_low", "database_error", "database_recovered"} {
 			tmpl, err := LoadTemplate(name, t.TempDir())
 			require.NoError(t, err, name)
 			vars := SampleVars(name, GlobalVars{AppName: "api", AppURL: "https://example.com", FQDN: "example.com"})

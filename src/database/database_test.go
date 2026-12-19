@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/apimgr/api/src/config"
+	"github.com/apimgr/api/src/paths"
 )
 
 func execTestWrite(t *testing.T, query string, args ...any) {
@@ -146,7 +147,7 @@ func TestInitLibSQLRequiresURL(t *testing.T) {
 // Init must reject an unrecognized driver name rather than silently
 // falling back to sqlite.
 func TestInitUnsupportedDriver(t *testing.T) {
-	err := InitDatabase(config.DatabaseConfig{Driver: "postgres"}, t.TempDir())
+	err := InitDatabase(config.DatabaseConfig{Driver: "oracle"}, t.TempDir())
 	assert.Error(t, err)
 }
 
@@ -262,13 +263,113 @@ func TestNormalizeDriver(t *testing.T) {
 	assert.Equal(t, "sqlite", normalizeDriver("SQLite3"))
 	assert.Equal(t, "libsql", normalizeDriver("libsql"))
 	assert.Equal(t, "libsql", normalizeDriver("turso"))
-	assert.Equal(t, "postgres", normalizeDriver("postgres"))
+	assert.Equal(t, "pgx", normalizeDriver("postgres"))
+	assert.Equal(t, "pgx", normalizeDriver("postgresql"))
+	assert.Equal(t, "mysql", normalizeDriver("mariadb"))
+	assert.Equal(t, "sqlserver", normalizeDriver("mssql"))
 }
 
-// validateLibSQL must require a non-empty URL and accept any non-empty URL.
+func TestDatabaseDriverFromURL(t *testing.T) {
+	cases := map[string]string{
+		"file:///var/lib/api/server.db":       "sqlite",
+		"libsql://db.example.test":            "libsql",
+		"https://db.example.test":             "libsql",
+		"postgresql://db/app":                 "pgx",
+		"mariadb://db/app":                    "mysql",
+		"mssql://db/app":                      "sqlserver",
+		"host=db.example.test dbname=api":     "pgx",
+		"Server=db.example.test;Database=api": "sqlserver",
+	}
+	for input, want := range cases {
+		assert.Equal(t, want, databaseDriverFromURL(input), input)
+	}
+	assert.Empty(t, databaseDriverFromURL("jdbc:postgresql://db/app"))
+}
+
+func TestBuildDatabaseDSN(t *testing.T) {
+	t.Run("PostgreSQL unix socket and sslmode", func(t *testing.T) {
+		dsn, err := buildDatabaseDSN(config.DatabaseConfig{
+			Host: "unix:///run/postgresql", Name: "api", Username: "owner", Password: "p@ss", SSLMode: "require",
+		}, "postgres")
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(dsn, "postgres://owner:p%40ss@/api?"))
+		assert.Contains(t, dsn, "host=%2Frun%2Fpostgresql")
+		assert.Contains(t, dsn, "sslmode=require")
+	})
+
+	t.Run("MySQL unix socket and unverified TLS", func(t *testing.T) {
+		dsn, err := buildDatabaseDSN(config.DatabaseConfig{
+			Host: "unix:///run/mysqld/mysqld.sock", Name: "api", Username: "owner", Password: "p@ss", SSLMode: "require",
+		}, "mysql")
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(dsn, "owner:p@ss@unix(/run/mysqld/mysqld.sock)/api?"))
+		assert.Contains(t, dsn, "tls=skip-verify")
+	})
+
+	t.Run("MySQL URL converts optional ssl to preferred TLS", func(t *testing.T) {
+		dsn, err := buildDatabaseDSN(config.DatabaseConfig{URL: "mariadb://owner:p%40ss@db.example.test:3307/api?ssl=optional"}, "mysql")
+		require.NoError(t, err)
+		assert.Contains(t, dsn, "tcp(db.example.test:3307)/api")
+		assert.Contains(t, dsn, "tls=preferred")
+	})
+
+	t.Run("SQL Server encrypt true uses require unless verification is explicit", func(t *testing.T) {
+		dsn, err := buildDatabaseDSN(config.DatabaseConfig{URL: "sqlserver://db.example.test?encrypt=true"}, "sqlserver")
+		require.NoError(t, err)
+		assert.Contains(t, dsn, "encrypt=true")
+		assert.Contains(t, dsn, "TrustServerCertificate=true")
+
+		dsn, err = buildDatabaseDSN(config.DatabaseConfig{URL: "sqlserver://db.example.test?encrypt=true&sslmode=verify-full"}, "sqlserver")
+		require.NoError(t, err)
+		assert.Contains(t, dsn, "TrustServerCertificate=false")
+	})
+
+	t.Run("SQL Server defaults port and requires encryption", func(t *testing.T) {
+		dsn, err := buildDatabaseDSN(config.DatabaseConfig{
+			Host: "db.example.test", Name: "api", Username: "owner", SSLMode: "require",
+		}, "mssql")
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(dsn, "sqlserver://owner@db.example.test:1433?"))
+		assert.Contains(t, dsn, "encrypt=true")
+		assert.Contains(t, dsn, "TrustServerCertificate=true")
+	})
+
+	t.Run("separate settings use the documented database defaults", func(t *testing.T) {
+		dsn, err := buildDatabaseDSN(config.DatabaseConfig{}, "postgres")
+		require.NoError(t, err)
+		assert.Contains(t, dsn, "@localhost/")
+		assert.Contains(t, dsn, paths.ProjectName)
+	})
+
+	t.Run("invalid port is rejected", func(t *testing.T) {
+		_, err := buildDatabaseDSN(config.DatabaseConfig{Host: "db.example.test", Port: -1}, "postgres")
+		assert.Error(t, err)
+	})
+}
+
+func TestDatabaseFilePath(t *testing.T) {
+	t.Run("absolute file URL loses its scheme and decoding", func(t *testing.T) {
+		path, err := databaseFilePath("file:///var/lib/api/data%20store.db", t.TempDir())
+		require.NoError(t, err)
+		assert.Equal(t, "/var/lib/api/data store.db", path)
+	})
+	t.Run("relative path resolves under database directory", func(t *testing.T) {
+		dataDir := t.TempDir()
+		path, err := databaseFilePath("custom/server.db", dataDir)
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(paths.GetDatabaseDir(dataDir), "custom", "server.db"), path)
+	})
+	t.Run("query options are rejected", func(t *testing.T) {
+		_, err := databaseFilePath("file:///var/lib/api/server.db?mode=ro", t.TempDir())
+		assert.Error(t, err)
+	})
+}
+
+// validateLibSQL must require a remote URL or host and accept non-empty values.
 func TestValidateLibSQL(t *testing.T) {
 	assert.Error(t, validateLibSQL(config.DatabaseConfig{}))
 	assert.NoError(t, validateLibSQL(config.DatabaseConfig{URL: "libsql://db.turso.io?authToken=xxx"}))
+	assert.NoError(t, validateLibSQL(config.DatabaseConfig{Host: "db.turso.io", Token: "token"}))
 }
 
 // buildLibSQLURL must append a separately configured token as authToken

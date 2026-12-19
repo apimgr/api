@@ -19,11 +19,18 @@ var auditEmailAddress = regexp.MustCompile(`(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A
 const auditQueryTimeout = 10 * time.Second
 
 type auditSourceContextKey struct{}
+type auditFileOnlyContextKey struct{}
 
 // WithAuditSource associates an audit source with a request context so nested
 // in-process work, including MCP-dispatched handlers, retains its origin.
 func WithAuditSource(ctx context.Context, source string) context.Context {
 	return context.WithValue(ctx, auditSourceContextKey{}, source)
+}
+
+// WithAuditFileOnly records the event in the authoritative audit file without
+// recursively writing it to the database mirror.
+func WithAuditFileOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, auditFileOnlyContextKey{}, true)
 }
 
 // WriteAuditEvent appends one entry to the audit_log table. Callers pass a
@@ -57,6 +64,9 @@ func WriteAuditEventWithSource(ctx context.Context, event, actor, ipAddress, sou
 	if err := appendAuditFile(record); err != nil {
 		critical.ReportWriteFailure("file_write")
 		return err
+	}
+	if fileOnly, _ := ctx.Value(auditFileOnlyContextKey{}).(bool); fileOnly {
+		return nil
 	}
 	mu.RLock()
 	db := serverDB

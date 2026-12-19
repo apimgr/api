@@ -70,7 +70,7 @@ compression:
 
 ## Maintenance recovery
 
-The server enters read-only maintenance mode when its database is unavailable, a critical database write fails, a configuration write fails, or it cannot write to its configuration, data, log, or backup directories. Backup and restore file writes also trigger maintenance for disk-full, permission, quota, or read-only filesystem failures; validation and encryption errors stay isolated to that backup operation. Health routes remain available and report the reason, recovery attempts, and next retry; write requests receive HTTP 503 with `Retry-After` and maintenance headers. Recovery retries every 30 seconds by default, with `maintenance.self_healing.max_attempts: 0` meaning unlimited retries. Disk pressure triggers cleanup using the log-retention and backup-retention policies. See the matching `maintenance` values in the generated configuration.
+An unreachable remote database switches to the local SQLite mirror in degraded mode when a completed mirror is available. Reads and writes continue locally, and writes are journaled for replay when the remote returns. During recovery's full mirror sync, mutating requests receive HTTP 503 with `Retry-After: 5` and `details.reason: database_sync`. If no usable mirror exists, the server enters read-only maintenance mode. Other conditions that can trigger maintenance include a critical database write failure, a configuration write failure, or inability to write to configuration, data, log, or backup directories. Backup and restore file writes also trigger maintenance for disk-full, permission, quota, or read-only filesystem failures; validation and encryption errors stay isolated to that backup operation. Health routes remain available and report the reason, recovery attempts, and next retry; write requests receive HTTP 503 with `Retry-After` and maintenance headers. Recovery retries every 30 seconds by default, with `maintenance.self_healing.max_attempts: 0` meaning unlimited retries. Disk pressure triggers cleanup using the log-retention and backup-retention policies. See the matching `maintenance` values in the generated configuration.
 
 ## Consent and announcements
 
@@ -136,21 +136,19 @@ security:
     extra_sources: []
 ```
 
-## Local cache for remote libSQL
+## Local mirror for remote databases
 
-`db.cache` configures an optional local SQLite cache for a remote libSQL/Turso database. It is disabled by default. When enabled, reads check the local cache first, writes go to the remote database and then update the cache, and background synchronization keeps cached data fresh. The local cache is a separate SQLite file; SQLite itself does not use this cache option.
+`db.cache` configures the local SQLite mirror used with remote libSQL/Turso, PostgreSQL, MySQL/MariaDB, and SQL Server databases. It is always enabled for remote drivers; `enabled` and `offline_mode` are removed legacy keys. Reads check the mirror first, remote writes update it, and background synchronization keeps it fresh. During an outage, reads and writes continue through the mirror; writes are journaled and replayed when the remote returns. A full sync then reconciles the mirror before normal remote operation resumes. SQLite as the primary database does not use a separate mirror. See AI.md PART 8, “Local SQLite Mirror,” for recovery and conflict behavior.
 
 ```yaml
 db:
   cache:
-    enabled: true
     path: "${DATA_DIR}/db/cache.db"
     sync_interval: 30s
-    offline_mode: true
     max_age: 1h
 ```
 
-The example follows AI.md PART 10; only `enabled: false` is explicitly identified there as the default, so the cache remains opt-in.
+These settings tune the mirror path and freshness; the mirror itself remains enabled automatically for remote database drivers.
 
 ## Debug diagnostics
 
@@ -316,7 +314,9 @@ Directory variables are applied on every startup; command-line directory flags t
 |----------|---------|
 | `APPLICATION_NAME` | Initial application title |
 | `APPLICATION_TAGLINE` | Initial application description |
-| `DATABASE_DRIVER` | Initial database driver when `DATABASE_URL` is not set (`sqlite` or `libsql`, including documented aliases) |
+| `DB_TYPE` | Initial driver when `DATABASE_URL` is not set: `sqlite`, `libsql`, `postgres`, `mysql`/`mariadb`, or `mssql` (aliases are documented below) |
+| `DATABASE_DRIVER` | Deprecated alias for `DB_TYPE`; `DB_TYPE` takes precedence when both differ |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_TOKEN` | Initial separate database settings when `DATABASE_URL` is not set; credentials are saved to `secrets.yml` |
 | `DATABASE_URL` | First-run database connection string; saved to `secrets.yml` when it contains credentials, otherwise `server.yml` |
 | `CACHE_URL` | First-run Valkey/Redis connection string; saved to `secrets.yml` when it contains credentials, otherwise `server.yml` |
 
@@ -330,7 +330,7 @@ See [Security](security.md) for the public reporting endpoints and [Integrations
 
 `notify.disk_low` controls the scheduled disk-space warning. It defaults to enabled, an 85% used threshold, a five-minute check interval, and a 24-hour repeat interval. The check deduplicates the data, log, and backup paths by filesystem and emails on a threshold crossing or after the repeat interval when SMTP is configured. Its `notify.email.events.disk_low` toggle defaults to enabled.
 
-`notify.database_error` controls the database-connection warning. It probes both read and write handles every minute by default and triggers after three consecutive failures; repeated alerts are limited to once per 24 hours while failures continue. The first successful probe logs recovery and resets the failure count without sending another email. Error text has credentials removed. Its `notify.email.events.database_error` toggle defaults to enabled. The example settings are:
+`notify.database_error` controls database connection alerts. For local databases, the scheduled probe runs every minute by default and alerts after three consecutive failures; repeated alerts are limited to once per 24 hours while failures continue. A remote outage switches to the mirror immediately and sends the `database_error` alert at that switch. Recovery notification is sent only after journal replay and the full mirror sync complete. Error text has credentials removed. The `notify.email.events.database_error` toggle defaults to enabled and controls both the `database_error` and `database_recovered` emails. The example settings are:
 
 ```yaml
 notify:

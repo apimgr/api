@@ -48,21 +48,22 @@ func (g GlobalVars) toMap() map[string]string {
 // Populate it from config.EmailEventsConfig; kept independent of the
 // config package here so src/email carries no import-cycle risk.
 type EventToggles struct {
-	Startup          bool
-	Shutdown         bool
-	BackupComplete   bool
-	BackupFailed     bool
-	SSLExpiring      bool
-	SSLRenewed       bool
-	SSLRenewalFailed bool
-	SecurityAlert    bool
-	SchedulerError   bool
-	DiskLow          bool
-	DatabaseError    bool
-	UpdateAvailable  bool
-	UpdateInstalled  bool
-	UpdateFailed     bool
-	UpdateStaged     bool
+	Startup           bool
+	Shutdown          bool
+	BackupComplete    bool
+	BackupFailed      bool
+	SSLExpiring       bool
+	SSLRenewed        bool
+	SSLRenewalFailed  bool
+	SecurityAlert     bool
+	SchedulerError    bool
+	DiskLow           bool
+	DatabaseError     bool
+	DatabaseRecovered bool
+	UpdateAvailable   bool
+	UpdateInstalled   bool
+	UpdateFailed      bool
+	UpdateStaged      bool
 }
 
 // Notifier dispatches operator notification emails for the configured events plus
@@ -437,6 +438,17 @@ func (n *Notifier) NotifyDatabaseError(to []string, errMsg, since string) error 
 		return nil
 	}
 	return n.send("database_error", map[string]string{"error": errMsg, "since": since}, to)
+}
+
+// NotifyDatabaseRecovered sends the recovery summary after a remote mirror
+// has replayed local writes and completed a full synchronization.
+func (n *Notifier) NotifyDatabaseRecovered(to []string, since, duration, replayed, conflicts string) error {
+	if !n.eventEnabled(func(t EventToggles) bool { return t.DatabaseRecovered }) {
+		return nil
+	}
+	return n.send("database_recovered", map[string]string{
+		"since": since, "duration": duration, "replayed": replayed, "conflicts": conflicts,
+	}, to)
 }
 
 // NotifyUpdateAvailable sends the update_available template.

@@ -656,7 +656,8 @@
       "startup": "服务器已启动 - {app_name}",
       "shutdown": "服务器已停止 - {app_name}",
       "disk_low": "磁盘空间不足 - {app_name}",
-      "database_error": "数据库连接问题 - {app_name}"
+      "database_error": "数据库连接问题 - {app_name}",
+      "database_recovered": "数据库已恢复 - {app_name}"
     },
     "body": {
       "security_alert_heading": "安全警报",
@@ -712,6 +713,9 @@
       },
       "database_error": {
         "body": "数据库连接问题\n\n发件人：{app_name}（{fqdn}）\n时间：{timestamp}\n\n数据库连接自 {since} 起不可用。\n\n错误：{error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "数据库已恢复\n\n发件人：{app_name}（{fqdn}）\n时间：{timestamp}\n\n本地镜像处于降级模式运行 {duration} 后，远程数据库连接已恢复。中断始于 {since}。\n\n已重放到远程数据库的本地写入：{replayed}\n保留远程值的冲突：{conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2934,7 +2938,20 @@
   },
   "homepage": {
     "title": "探索 {project_name} 工具",
-    "description": "探索 API 及其工具。"
+    "description": "探索 API 及其工具。",
+    "sections": {
+      "tool-categories": {
+        "title": "工具分类",
+        "description": "选择一个分类以浏览其中的工具。",
+        "items": {
+          "text": {"label": "文本工具", "description": "编码、解码、哈希、比较和转换文本。"},
+          "convert": {"label": "转换工具", "description": "转换单位、货币、颜色和数据格式。"},
+          "datetime": {"label": "日期和时间", "description": "探索时区、时间戳、日历和日期计算。"},
+          "network": {"label": "网络工具", "description": "检查 IP 地址、DNS、WHOIS、TLS 证书和网络详情。"},
+          "developer": {"label": "开发者工具", "description": "使用格式化工具、HTTP 实用工具和开发辅助工具。"}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "条款和条件",

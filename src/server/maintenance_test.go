@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +54,34 @@ func TestMaintenanceMiddlewareAllowsReadsAndRejectsWrites(t *testing.T) {
 	}
 	if payload.OK || payload.Error != "MAINTENANCE" {
 		t.Fatalf("maintenance response = %#v", payload)
+	}
+}
+
+func TestMaintenanceMiddlewareBlocksWritesDuringDatabaseSync(t *testing.T) {
+	cfg := config.DefaultConfig()
+	called := false
+	middleware := maintenanceMiddleware(cfg, func() bool { return true })(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	response := httptest.NewRecorder()
+	middleware.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/resources", nil))
+	if response.Code != http.StatusServiceUnavailable || called {
+		t.Fatalf("POST during mirror sync = %d, called=%t; want 503 and blocked", response.Code, called)
+	}
+	if response.Header().Get("Retry-After") != "5" {
+		t.Fatalf("Retry-After = %q; want 5", response.Header().Get("Retry-After"))
+	}
+	var payload struct {
+		OK      bool            `json:"ok"`
+		Error   string          `json:"error"`
+		Details json.RawMessage `json:"details"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode database-sync response: %v", err)
+	}
+	if payload.OK || payload.Error != "MAINTENANCE" || !strings.Contains(string(payload.Details), `"database_sync"`) {
+		t.Fatalf("database-sync response = %#v; want MAINTENANCE database_sync", payload)
 	}
 }
 

@@ -39,9 +39,18 @@ var activeMaintenanceMonitor *MaintenanceMonitor
 // MaintenanceMiddleware keeps health and read-only routes available while
 // rejecting all state-changing HTTP methods during critical recovery.
 func MaintenanceMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
+	return maintenanceMiddleware(cfg, database.DatabaseSyncing)
+}
+
+func maintenanceMiddleware(cfg *config.ServerConfig, databaseSyncing func() bool) func(http.Handler) http.Handler {
 	interval := maintenanceRetryInterval(cfg)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if databaseSyncing != nil && databaseSyncing() && !isReadOnlyMethod(r.Method) {
+				w.Header().Set("Retry-After", "5")
+				writeEnvelopeError(w, http.StatusServiceUnavailable, "MAINTENANCE", "The database mirror is synchronizing", map[string]string{"reason": "database_sync"})
+				return
+			}
 			info := handler.MaintenanceState()
 			if info == nil || isReadOnlyMethod(r.Method) {
 				next.ServeHTTP(w, r)

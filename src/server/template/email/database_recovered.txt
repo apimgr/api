@@ -1,0 +1,16 @@
+Subject: Database Recovered - {app_name}
+---
+DATABASE RECOVERED
+
+From: {app_name} ({fqdn})
+Time: {timestamp}
+
+The remote database recovered after the local mirror was used.
+Outage began: {since}
+Degraded duration: {duration}
+Writes replayed to the remote database: {replayed}
+Conflicts kept on the remote database: {conflicts}
+
+--
+{app_name}
+{app_url}

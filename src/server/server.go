@@ -1144,7 +1144,19 @@ func templateFuncs() template.FuncMap {
 	}
 }
 
-func homepageURL(baseURL, value string) string {
+func homepageURL(baseURL string, rawValue any) string {
+	var value string
+	switch candidate := rawValue.(type) {
+	case string:
+		value = candidate
+	case *string:
+		if candidate == nil {
+			return "#"
+		}
+		value = *candidate
+	default:
+		return "#"
+	}
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.User != nil {
 		return "#"
@@ -1570,7 +1582,12 @@ func frontendErrorHandler(cfg *config.ServerConfig, status int, messageKey strin
 func homeHandler(cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := newPageData(cfg, r, "home")
-		data.Homepage = resolveHomepageData(data.Lang)
+		homepage, err := resolveHomepageData(data.Lang)
+		if err != nil {
+			renderServerError(w, data)
+			return
+		}
+		data.Homepage = homepage
 		data.PageTitle = data.Homepage.Title
 		data.PageDescription = data.Homepage.Description
 		renderPage(w, "index", data)

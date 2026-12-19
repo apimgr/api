@@ -7,7 +7,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/apimgr/api/src/config"
 )
 
 // Secret names stored in the app_secrets table. These are the project-level
@@ -93,7 +96,7 @@ func EnsureAppSecrets(ctx context.Context) error {
 		_, err := LoadSecret(ctx, name)
 		if errors.Is(err, ErrSecretNotFound) {
 			if offlineReadOnly {
-				return fmt.Errorf("required secret %s is missing from the fresh read-only libsql cache", name)
+				return fmt.Errorf("required secret %s is missing from the fresh SQLite mirror", name)
 			}
 			value, err := generateSecretBytes()
 			if err != nil {
@@ -200,6 +203,10 @@ func LoadSecret(ctx context.Context, name string) (Secret, error) {
 		}
 		return Secret{}, fmt.Errorf("load secret %s: %w", name, err)
 	}
+	encoded, err := decryptMirroredAppSecret(encoded)
+	if err != nil {
+		return Secret{}, fmt.Errorf("decrypt mirrored secret %s: %w", name, err)
+	}
 
 	value, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
@@ -287,7 +294,22 @@ func GetAppSecretValue(ctx context.Context, name string) (string, error) {
 		}
 		return "", fmt.Errorf("load app secret value %s: %w", name, err)
 	}
+	value, err := decryptMirroredAppSecret(value)
+	if err != nil {
+		return "", fmt.Errorf("decrypt mirrored app secret %s: %w", name, err)
+	}
 	return value, nil
+}
+
+func decryptMirroredAppSecret(value string) (string, error) {
+	if !CacheReadOnlyOffline() || !strings.HasPrefix(value, "enc:v1:") {
+		return value, nil
+	}
+	security := config.Get().Server.Security
+	if security.EncryptionKey == "" {
+		return "", errors.New("at-rest encryption key is unavailable")
+	}
+	return config.DecryptAtRestSecret(value, security.EncryptionKey, security.EncryptionKeyPrevious)
 }
 
 // DeleteAppSecretValue removes a server-written app_secrets value.

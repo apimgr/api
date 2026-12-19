@@ -14,21 +14,22 @@ import (
 func newTestNotifier(t *testing.T) *Notifier {
 	t.Helper()
 	toggles := EventToggles{
-		Startup:          true,
-		Shutdown:         true,
-		BackupComplete:   true,
-		BackupFailed:     true,
-		SSLExpiring:      true,
-		SSLRenewed:       true,
-		SSLRenewalFailed: true,
-		SecurityAlert:    true,
-		SchedulerError:   true,
-		DiskLow:          true,
-		DatabaseError:    true,
-		UpdateAvailable:  true,
-		UpdateInstalled:  true,
-		UpdateFailed:     true,
-		UpdateStaged:     true,
+		Startup:           true,
+		Shutdown:          true,
+		BackupComplete:    true,
+		BackupFailed:      true,
+		SSLExpiring:       true,
+		SSLRenewed:        true,
+		SSLRenewalFailed:  true,
+		SecurityAlert:     true,
+		SchedulerError:    true,
+		DiskLow:           true,
+		DatabaseError:     true,
+		DatabaseRecovered: true,
+		UpdateAvailable:   true,
+		UpdateInstalled:   true,
+		UpdateFailed:      true,
+		UpdateStaged:      true,
 	}
 	return NewNotifier(nil, t.TempDir(), GlobalVars{AppName: "api"}, toggles, []string{"ops@example.com"})
 }
@@ -65,6 +66,7 @@ func TestNotifyLifecycleAndSystemEvents(t *testing.T) {
 	require.NoError(t, n.NotifyShutdown(nil, "api.example.com", "1.2.3", "production", "signal"))
 	require.NoError(t, n.NotifyDiskLow(nil, "/var/lib/api", "92%", "1 GB", "85%"))
 	require.NoError(t, n.NotifyDatabaseError(nil, "connection refused", "2031-01-15 02:00:00 UTC"))
+	require.NoError(t, n.NotifyDatabaseRecovered(nil, "2031-01-15 02:00:00 UTC", "12 minutes", "8", "1"))
 }
 
 // TestSuppression_SSLRenewalFailedSuppressesSchedulerError covers the

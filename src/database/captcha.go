@@ -13,9 +13,15 @@ import (
 
 const captchaTimestampLayout = time.RFC3339Nano
 
-// EnsureCaptchaSchema creates the CAPTCHA challenge table and expiry index.
-// It is safe to call at every startup and supports both configured SQL drivers.
+// EnsureCaptchaSchema creates the CAPTCHA table and expiry index for SQLite-compatible drivers.
+// Native remote drivers create the same objects with the server schema.
 func EnsureCaptchaSchema(ctx context.Context) error {
+	mu.RLock()
+	driver := serverDriver
+	mu.RUnlock()
+	if driver == "pgx" || driver == "mysql" || driver == "sqlserver" {
+		return nil
+	}
 	if _, err := execContext(ctx, serverDB, `CREATE TABLE IF NOT EXISTS captcha_challenges (
 		id VARCHAR(32) PRIMARY KEY,
 		answer_hash VARCHAR(64) NOT NULL,

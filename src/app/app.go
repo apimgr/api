@@ -522,6 +522,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 
 	// Set database for health checks
 	handler.SetDatabase(database.ServerDBProbe{})
+	handler.SetDatabaseFallbackProbe(database.DatabaseDegraded)
 	if err := handler.StartRequestStats(ctx); err != nil {
 		log.Printf("Warning: failed to load persisted request statistics; continuing with in-memory counts: %v", err)
 	}

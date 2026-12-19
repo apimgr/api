@@ -667,7 +667,8 @@
       "startup": "Server Started - {app_name}",
       "shutdown": "Server Stopped - {app_name}",
       "disk_low": "Disk Space Low - {app_name}",
-      "database_error": "Database Connection Problem - {app_name}"
+      "database_error": "Database Connection Problem - {app_name}",
+      "database_recovered": "Database Recovered - {app_name}"
     },
     "body": {
       "security_alert_heading": "SECURITY ALERT",
@@ -723,6 +724,9 @@
       },
       "database_error": {
         "body": "DATABASE CONNECTION PROBLEM\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe database connection has been unavailable since {since}.\n\nError: {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "DATABASE RECOVERED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe remote database connection recovered after {duration} running in degraded mode on the local mirror. The outage began at {since}.\n\nLocal writes replayed to the remote database: {replayed}\nConflicts where the remote value was kept: {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2945,7 +2949,20 @@
   },
   "homepage": {
     "title": "Explore {project_name} tools",
-    "description": "Explore the API and its tools."
+    "description": "Explore the API and its tools.",
+    "sections": {
+      "tool-categories": {
+        "title": "Tool categories",
+        "description": "Choose a category to explore its tools.",
+        "items": {
+          "text": {"label": "Text tools", "description": "Encode, decode, hash, compare, and transform text."},
+          "convert": {"label": "Conversion tools", "description": "Convert units, currencies, colors, and data formats."},
+          "datetime": {"label": "Date and time", "description": "Explore timezones, timestamps, calendars, and date calculations."},
+          "network": {"label": "Network tools", "description": "Inspect IP addresses, DNS, WHOIS, TLS certificates, and network details."},
+          "developer": {"label": "Developer tools", "description": "Use formatters, HTTP utilities, and development helpers."}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "Terms and conditions",

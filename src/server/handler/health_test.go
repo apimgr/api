@@ -59,6 +59,7 @@ func resetHealthGlobals(t *testing.T) {
 		health.SetDegradedReasonSource(reason, "handler-test", false)
 	}
 	origPinger := dbPinger
+	origDatabaseFallback := databaseFallbackProbe
 	origSched := schedulerProbe
 	origTor := torProbe
 	origI2P := i2pProbe
@@ -67,6 +68,7 @@ func resetHealthGlobals(t *testing.T) {
 	origMaintenance, origShutdown, origPending, origReason, origMaintenanceInfo := lifecycleState()
 	t.Cleanup(func() {
 		dbPinger = origPinger
+		databaseFallbackProbe = origDatabaseFallback
 		schedulerProbe = origSched
 		torProbe = origTor
 		i2pProbe = origI2P
@@ -91,6 +93,19 @@ func resetHealthGlobals(t *testing.T) {
 	SetMaintenanceMode(false)
 	SetShuttingDown(false)
 	SetPendingRestart(false, nil)
+}
+
+func TestBuildHealthResponseReportsDatabaseMirrorFallback(t *testing.T) {
+	resetHealthGlobals(t)
+	SetDatabase(fakePinger{err: errors.New("remote unavailable")})
+	SetDatabaseFallbackProbe(func() bool { return true })
+	response := BuildHealthResponse(testConfig())
+	assert.Equal(t, StatusDegraded, response.Status)
+	assert.Equal(t, "degraded", response.Checks.Database)
+	assert.True(t, response.Features.Database.Fallback)
+	recorder := httptest.NewRecorder()
+	writeHealthText(recorder, http.StatusOK, response)
+	assert.Contains(t, recorder.Body.String(), "features.database.fallback: true\n")
 }
 
 func TestBuildHealthResponseIncludesNonComponentDegradedReason(t *testing.T) {

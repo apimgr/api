@@ -15,7 +15,10 @@ import (
 
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/paths"
+	_ "github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "github.com/microsoft/go-mssqldb"
 	_ "github.com/tursodatabase/libsql-client-go/libsql"
 	_ "modernc.org/sqlite"
 )
@@ -28,7 +31,7 @@ var (
 )
 
 // TableName maps a fixed application table or index name to the configured
-// database-specific name. Remote libSQL names carry the srv_ prefix.
+// database-specific name. Remote database names carry the srv_ prefix.
 func TableName(name string) string {
 	mu.RLock()
 	driver := serverDriver
@@ -37,30 +40,38 @@ func TableName(name string) string {
 }
 
 func tableNameForDriver(driver, name string) string {
-	if normalizeDriver(driver) == "libsql" {
+	switch normalizeDriver(driver) {
+	case "libsql", "pgx", "mysql", "sqlserver":
 		return "srv_" + name
+	default:
+		return name
 	}
-	return name
 }
 
 // normalizeDriver maps user-friendly config values to the actual Go
 // sql.Open driver name, per AI.md PART 3 "Database Drivers".
 func normalizeDriver(driver string) string {
-	switch strings.ToLower(driver) {
-	case "sqlite", "sqlite2", "sqlite3":
+	switch strings.ToLower(strings.TrimSpace(driver)) {
+	case "sqlite", "sqlite2", "sqlite3", "file":
 		return "sqlite"
-	case "libsql", "turso":
+	case "libsql", "turso", "http", "https":
 		return "libsql"
+	case "postgres", "pgsql", "postgresql", "pgx":
+		return "pgx"
+	case "mysql", "mariadb":
+		return "mysql"
+	case "mssql", "sqlserver":
+		return "sqlserver"
 	default:
-		return driver
+		return strings.TrimSpace(driver)
 	}
 }
 
 // validateLibSQL enforces that the libsql driver is only used against a
-// remote server URL, per AI.md PART 3 ("libSQL requires a server URL - it
-// does NOT support embedded/local mode with CGO_ENABLED=0").
+// remote server URL or host, per AI.md PART 3 ("libSQL requires a server URL
+// - it does NOT support embedded/local mode with CGO_ENABLED=0").
 func validateLibSQL(cfg config.DatabaseConfig) error {
-	if cfg.URL == "" {
+	if cfg.URL == "" && cfg.Host == "" {
 		return fmt.Errorf("libsql driver requires url: use libsql://host?authToken=xxx or https://host with token field")
 	}
 	return nil
@@ -86,13 +97,22 @@ func buildLibSQLURL(url, token string) string {
 // truth for configuration (see config-rules.md); this project has no user
 // accounts, sessions, or admin panel (IDEA.md non-goals, confirmed against
 // AI.md's own "no admin web UI" statements), so there is no users.db.
-// dbCfg.Driver selects the backend: sqlite (default, local file under
-// dataDir) or libsql/turso (remote-only, per AI.md PART 3).
+// dbCfg.Driver selects the local SQLite or configured remote SQL backend.
 func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	driver := normalizeDriver(dbCfg.Driver)
+	if detected := databaseDriverFromURL(dbCfg.URL); detected != "" {
+		if driver != "" && driver != detected {
+			slog.Warn("database: connection URL selects a different driver; using the URL driver")
+		}
+		driver = detected
+	} else if strings.Contains(dbCfg.URL, "://") {
+		return errors.New("database: unsupported connection URL; use a supported URL or the driver's native form")
+	}
 	if driver == "" {
 		driver = "sqlite"
 	}
+	mysqlLegacyTime.Store(driver == "mysql")
+	mysqlTimeConfigured.Store(false)
 
 	var dsn, displayPath string
 	var store *Store
@@ -106,8 +126,11 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		if err := validateLibSQL(dbCfg); err != nil {
 			return err
 		}
-		dsn = buildLibSQLURL(dbCfg.URL, dbCfg.Token)
-		displayPath = dbCfg.URL
+		dsn, err = buildDatabaseDSN(dbCfg, driver)
+		if err != nil {
+			return err
+		}
+		displayPath = "remote"
 	case "sqlite":
 		if dbCfg.Cache.Enabled {
 			return errors.New("server.database.cache.enabled requires the libsql database driver")
@@ -115,11 +138,17 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		// Ensure database directory exists. Honors the DATABASE_DIR env var
 		// per AI.md PART 4 (Environment Variables table), else falls back
 		// to {dataDir}/db.
-		dbDir := paths.GetDatabaseDir(dataDir)
-		if err := os.MkdirAll(dbDir, 0755); err != nil {
+		sqlitePath := dbCfg.URL
+		if sqlitePath == "" {
+			sqlitePath = dbCfg.Host
+		}
+		serverPath, err := databaseFilePath(sqlitePath, dataDir)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(serverPath), 0755); err != nil {
 			return fmt.Errorf("failed to create database directory: %w", err)
 		}
-		serverPath := filepath.Join(dbDir, "server.db")
 		store, err = OpenSQLite(serverPath, pool.maxOpen)
 		if err != nil {
 			return fmt.Errorf("failed to open server database: %w", err)
@@ -128,6 +157,12 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		store.readDB.SetConnMaxLifetime(pool.maxLifetime)
 		store.readDB.SetConnMaxIdleTime(pool.maxIdleTime)
 		displayPath = serverPath
+	case "pgx", "mysql", "sqlserver":
+		dsn, err = buildDatabaseDSN(dbCfg, driver)
+		if err != nil {
+			return err
+		}
+		displayPath = "remote"
 	default:
 		return fmt.Errorf("unsupported database driver: %s", dbCfg.Driver)
 	}
@@ -135,13 +170,26 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	// Keep the remote driver on its configured pool; local SQLite uses
 	// separate query-only readers and a one-connection immediate writer.
 	var db *sql.DB
-	if driver == "sqlite" {
+	switch driver {
+	case "sqlite":
 		db = store.writeDB
-	} else {
-		db, err = sql.Open(driver, dsn)
-		if err != nil {
-			return fmt.Errorf("failed to open server database: %w", err)
+	case "sqlserver":
+		connector, connectorErr := sqlServerTLSConnector(dsn, dbCfg)
+		if connectorErr != nil {
+			return fmt.Errorf("configure SQL Server TLS: %w", connectorErr)
 		}
+		if connector != nil {
+			db = sql.OpenDB(connector)
+		} else {
+			db, err = sql.Open(driver, dsn)
+		}
+	default:
+		db, err = sql.Open(driver, dsn)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to open server database: %w", err)
+	}
+	if driver != "sqlite" {
 		db.SetMaxOpenConns(pool.maxOpen)
 		db.SetMaxIdleConns(pool.maxIdle)
 		db.SetConnMaxLifetime(pool.maxLifetime)
@@ -153,26 +201,29 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	var cacheInterval, cacheMaxAge time.Duration
 	var cacheOpenErr error
 	var cacheOfflineMode bool
-	if driver == "libsql" && dbCfg.Cache.Enabled {
+	if driver != "sqlite" {
+		if strings.TrimSpace(dbCfg.Cache.Path) == "" {
+			dbCfg.Cache.Path = filepath.Join(dataDir, "db", "cache.db")
+		}
 		normalized, warnings := dbCfg.Cache.Normalized()
 		for _, warning := range warnings {
 			slog.Warn(warning)
 		}
 		cacheInterval, _ = time.ParseDuration(normalized.SyncInterval)
 		cacheMaxAge, _ = time.ParseDuration(normalized.MaxAge)
-		cacheOfflineMode = normalized.OfflineMode
+		cacheOfflineMode = true
 		cachePath = normalized.Path
 		if !filepath.IsAbs(cachePath) {
 			cachePath = filepath.Join(dataDir, cachePath)
 		}
-		cache, cacheOpenErr = initializeLibSQLCache(cachePath, pool.maxOpen, cacheInterval, cacheMaxAge, cacheOfflineMode, db)
+		cache, cacheOpenErr = initializeLibSQLCache(cachePath, pool.maxOpen, cacheInterval, cacheMaxAge, cacheOfflineMode, db, driver)
 	}
 
-	// Test the remote connection. A recent cache can serve read-only data
-	// while an enabled offline cache or restored database waits for connectivity.
+	// Test the remote connection. A fresh mirror can serve reads and writes
+	// while the remote primary is unavailable.
 	if err := db.Ping(); err != nil {
 		var restoreCacheErr error
-		if cache != nil && cache.offlineMode && cache.fresh(time.Now().UTC()) {
+		if cache != nil && cache.fresh(time.Now().UTC()) {
 			cache.offlineOnly = true
 			mu.Lock()
 			serverDB = db
@@ -182,18 +233,18 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 			mu.Unlock()
 			startConnStatsSampler(db)
 			go cache.run()
-			slog.Warn("database: remote unavailable; serving fresh SQLite cache read-only", "error", err)
+			cache.beginDegraded(err)
 			return nil
 		}
 		restorePath := filepath.Join(paths.GetDatabaseDir(dataDir), "server.db")
-		if cacheOfflineMode && cachePath != "" {
+		if cachePath != "" {
 			if cache != nil {
 				_ = cache.store.Close()
 				cache = nil
 			}
 			restoreCacheErr = installRestoredSQLiteCache(restorePath, cachePath)
 			if restoreCacheErr == nil {
-				cache, cacheOpenErr = initializeLibSQLCache(cachePath, pool.maxOpen, cacheInterval, cacheMaxAge, cacheOfflineMode, db)
+				cache, cacheOpenErr = initializeLibSQLCache(cachePath, pool.maxOpen, cacheInterval, cacheMaxAge, cacheOfflineMode, db, driver)
 				if cacheOpenErr == nil {
 					cache.restoreSeedPath = restorePath
 					cache.offlineOnly = true
@@ -206,7 +257,7 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 						mu.Unlock()
 						startConnStatsSampler(db)
 						go cache.run()
-						slog.Warn("database: remote unavailable; serving restored SQLite backup read-only", "error", err)
+						cache.beginDegraded(err)
 						return nil
 					} else if markErr != nil {
 						restoreCacheErr = fmt.Errorf("mark restored cache fresh: %w", markErr)
@@ -221,24 +272,27 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		}
 		_ = db.Close()
 		if cacheOpenErr != nil {
-			return fmt.Errorf("failed to ping server database: %w (libsql cache unavailable: %v)", err, cacheOpenErr)
+			return fmt.Errorf("failed to ping server database: %w (SQLite mirror unavailable: %v)", err, cacheOpenErr)
 		}
 		if restoreCacheErr != nil {
 			return fmt.Errorf("failed to ping server database: %w (restored cache unavailable: %v)", err, restoreCacheErr)
 		}
 		return fmt.Errorf("failed to ping server database: %w", err)
 	}
-	if dbCfg.Cache.Enabled && cache == nil {
+	if driver == "mysql" {
+		configureMySQLTimeCompatibility(context.Background(), db)
+	}
+	if driver != "sqlite" && cache == nil {
 		if cacheOpenErr != nil {
-			if resetErr := resetSQLiteCacheFiles(cachePath); resetErr != nil {
+			if resetErr := resetSQLiteCacheWhenJournalEmpty(cachePath); resetErr != nil {
 				_ = db.Close()
-				return fmt.Errorf("libsql cache is unusable and could not be reset: %w (initial error: %v)", resetErr, cacheOpenErr)
+				return fmt.Errorf("SQLite mirror is unusable and could not be safely reset: %w (initial error: %v)", resetErr, cacheOpenErr)
 			}
 		}
-		cache, cacheOpenErr = initializeLibSQLCache(cachePath, pool.maxOpen, cacheInterval, cacheMaxAge, cacheOfflineMode, db)
+		cache, cacheOpenErr = initializeLibSQLCache(cachePath, pool.maxOpen, cacheInterval, cacheMaxAge, cacheOfflineMode, db, driver)
 		if cacheOpenErr != nil {
 			_ = db.Close()
-			return fmt.Errorf("failed to initialize libsql cache: %w", cacheOpenErr)
+			return fmt.Errorf("failed to initialize SQLite mirror: %w", cacheOpenErr)
 		}
 	}
 
@@ -259,7 +313,7 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		_ = db.Close()
 		return fmt.Errorf("failed to create schema: %w", err)
 	}
-	if driver == "libsql" {
+	if driver != "sqlite" {
 		seedPath := filepath.Join(paths.GetDatabaseDir(dataDir), "server.db")
 		if err := seedRestoredSQLite(context.Background(), db, seedPath); err != nil {
 			if cache != nil {
@@ -276,7 +330,7 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		if err != nil {
 			_ = cache.store.Close()
 			_ = db.Close()
-			return fmt.Errorf("failed to initialize libsql cache: %w", err)
+			return fmt.Errorf("failed to initialize SQLite mirror: %w", err)
 		}
 	}
 
@@ -300,6 +354,21 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	}
 
 	return nil
+}
+
+func configureMySQLTimeCompatibility(ctx context.Context, db *sql.DB) {
+	if mysqlTimeConfigured.Load() || db == nil {
+		return
+	}
+	var version string
+	if err := db.QueryRowContext(ctx, `SELECT VERSION()`).Scan(&version); err != nil {
+		mysqlLegacyTime.Store(true)
+		mysqlTimeConfigured.Store(true)
+		slog.Warn("database: could not identify MySQL/MariaDB version; using application timestamps", "error", sanitizedMirrorError(err))
+		return
+	}
+	mysqlLegacyTime.Store(mysqlVersionNeedsApplicationTime(version))
+	mysqlTimeConfigured.Store(true)
 }
 
 // GetServerDB returns the server database query handle. Local SQLite returns
@@ -402,7 +471,7 @@ func Close() error {
 		var err error
 		if cache != nil {
 			if cacheErr := cache.close(); cacheErr != nil {
-				err = fmt.Errorf("libsql cache: %w", cacheErr)
+				err = fmt.Errorf("SQLite mirror: %w", cacheErr)
 			}
 		}
 		if store != nil {
@@ -453,6 +522,9 @@ func createServerSchema(db interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, driver string) error {
+	if driver == "pgx" || driver == "mysql" || driver == "sqlserver" {
+		return createRemoteServerSchema(db, driver)
+	}
 	schema := `
 	-- Config key-value storage (mirrors the YAML structure as flat dot-notation keys)
 	CREATE TABLE IF NOT EXISTS config (

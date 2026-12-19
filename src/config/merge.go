@@ -66,6 +66,7 @@ var secretConfigPaths = []string{
 	"server.security.encryption_key_version",
 	"server.notifications.email.smtp.password",
 	"server.cache.password",
+	"server.database.password",
 	"server.database.token",
 	"server.database.url",
 	"server.cache.url",

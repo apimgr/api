@@ -1,18 +1,44 @@
 # Audit Findings
 
-Scope: implementation gaps against the latest AI.md updates in commits
-`9f03a4a87cef` and `afef0c39ccb3`.
+Scope: implementation gaps against the current AI.md and IDEA.md requirements.
 
-- [x] Fresh `security_reports` rows require `contact_enc`; key rotation handles legacy NULL values.
-- [x] PGP metadata uses `security_pgp_key_metadata` with `id = 1`, migrates legacy metadata, and adopts an existing public key with no row.
-- [ ] MSSQL `credit_name` upgrade to `NVARCHAR(200)` is missing; this checkout currently implements SQLite and libSQL database drivers only.
-- [x] Trusted proxy configuration accepts only IP/CIDR entries and no longer resolves names.
-- [x] `--maintenance config show` reports `DATABASE_DIR` in its environment group.
-- [x] URL detection sample limits, trusted-proxy sampling, registrable base-domain lookup, and wildcard inference helpers are implemented.
-- [x] `BuildStartupURL` resolves a request-independent URL from the current configuration and the startup banner omits unresolved origins.
-- [x] Request, startup, and CORS URL resolution share the atomically published configuration, refreshed on config reload; startup URLs omit unresolved hosts.
-- [x] `BuildStartupURL` consumes the persisted trusted-proxy scheme when URL learning and live reload are enabled; requests persist the validated scheme independently of the host sample threshold, as directed by the later URL-learning rule.
-- [ ] AI.md's earlier "Scheme without a request" paragraph says no learned scheme is retained, contradicting the later rule that startup consumers read the persisted scheme. The implementation follows the later rule, added in commit `786c4719a0e0`.
-- [x] GeoIP and blocklist freshness markers are per dataset/source; NVD staging uses rollback-safe data and marker replacement, and Trivy staging is cleaned.
-- [ ] IDEA.md still lacks the required closed RFC set and per-requirement conformance/non-goal mapping.
-- [ ] Init-only database environment handling does not yet support the full `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` separate-settings contract. The current configured database backends do not provide those driver implementations.
+## Implemented; live-engine validation remains
+
+- [x] Remote database drivers now have dialect-aware schema definitions and
+  metadata introspection; `credit_name`, owner-token, scheduler, app-secret,
+  and security-window migrations are implemented.
+- [x] Init-only `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`,
+  `DB_TYPE`, `DATABASE_DRIVER`, and `DB_TOKEN` handling is implemented.
+- [x] MySQL/MariaDB server-version detection selects application timestamps
+  below MySQL 8.0.28 and MariaDB 11.5.
+- [x] SQLite mirrors are enabled for remote drivers, journal degraded writes,
+  replay in sequence, preserve secrets encrypted, and keep journaled data when
+  cache reset or restored-cache replacement is attempted.
+- [x] Mirror sync serializes writes, gates mutating HTTP requests with
+  `503`/`Retry-After: 5`, audits conflicts and recovery, and sends the
+  `database_recovered` notification.
+- [x] Routine mirror sync applies `updated_at` watermarks, replays changed rows,
+  and prunes rows deleted from the remote table.
+- [x] PostgreSQL, MySQL, and SQL Server `verify-ca` paths perform chain-only
+  verification.
+- [x] The homepage uses the IDEA.md tool-category definition, serves the same
+  localized sections through HTML and the homepage API, and has translated
+  content for every shipped locale.
+
+## Unresolved
+
+- [ ] Generic remote index preservation and live-engine mirror journal,
+  incremental-sync, conflict, and recovery validation remain incomplete.
+- [ ] MySQL/MariaDB legacy timestamp fallback does not yet cover direct SQL in
+  config-trigger DDL and initial seed statements.
+- [ ] IDEA.md lacks the closed HTTP RFC set, normative-reference inventory,
+  per-MUST conformance tests, and explicit non-goals required by AI.md PART 14.
+- [ ] IDEA.md still lacks the required project page-route and scoped
+  JavaScript inventories from AI.md PART 0.
+- [ ] AI.md PART 3 says libSQL uses only the system trust store and does not
+  support TLS files, while PART 12 says libSQL follows the client-certificate
+  file behavior. The implementation currently rejects libSQL TLS file options.
+- [ ] AI.md's earlier "Scheme without a request" paragraph says no learned
+  scheme is retained, while its later URL-learning rule requires startup
+  consumers to use the persisted scheme. The implementation follows the later
+  rule; AI.md remains read-only without user confirmation.

@@ -663,7 +663,8 @@
       "startup": "Server gestartet - {app_name}",
       "shutdown": "Server gestoppt - {app_name}",
       "disk_low": "Wenig Speicherplatz - {app_name}",
-      "database_error": "Datenbankverbindung gestört - {app_name}"
+      "database_error": "Datenbankverbindung gestört - {app_name}",
+      "database_recovered": "Datenbank wiederhergestellt - {app_name}"
     },
     "body": {
       "security_alert_heading": "SICHERHEITSWARNUNG",
@@ -719,6 +720,9 @@
       },
       "database_error": {
         "body": "DATENBANKVERBINDUNG GESTÖRT\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie Datenbankverbindung ist seit {since} nicht verfügbar.\n\nFehler: {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "DATENBANK WIEDERHERGESTELLT\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie Verbindung zur entfernten Datenbank wurde nach {duration} im eingeschränkten Betrieb mit der lokalen Spiegelung wiederhergestellt. Der Ausfall begann am {since}.\n\nAuf die entfernte Datenbank übertragene lokale Schreibvorgänge: {replayed}\nKonflikte, bei denen der entfernte Wert beibehalten wurde: {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2941,7 +2945,20 @@
   },
   "homepage": {
     "title": "Werkzeuge für {project_name} entdecken",
-    "description": "Entdecken Sie die API und ihre Werkzeuge."
+    "description": "Entdecken Sie die API und ihre Werkzeuge.",
+    "sections": {
+      "tool-categories": {
+        "title": "Werkzeugkategorien",
+        "description": "Wählen Sie eine Kategorie, um die Werkzeuge zu entdecken.",
+        "items": {
+          "text": {"label": "Textwerkzeuge", "description": "Text kodieren, dekodieren, hashen, vergleichen und umwandeln."},
+          "convert": {"label": "Umrechnungswerkzeuge", "description": "Einheiten, Währungen, Farben und Datenformate umrechnen."},
+          "datetime": {"label": "Datum und Uhrzeit", "description": "Zeitzonen, Zeitstempel, Kalender und Datumsberechnungen entdecken."},
+          "network": {"label": "Netzwerkwerkzeuge", "description": "IP-Adressen, DNS, WHOIS, TLS-Zertifikate und Netzwerkdetails prüfen."},
+          "developer": {"label": "Entwicklerwerkzeuge", "description": "Formatierer, HTTP-Werkzeuge und Entwicklungshilfen nutzen."}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "Nutzungsbedingungen",

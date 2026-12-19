@@ -26,6 +26,7 @@ var templateSubjectKeys = map[string]string{
 	"shutdown":           "email.subjects.shutdown",
 	"disk_low":           "email.subjects.disk_low",
 	"database_error":     "email.subjects.database_error",
+	"database_recovered": "email.subjects.database_recovered",
 	"update_available":   "email.subjects.update_available",
 	"update_installed":   "email.subjects.update_installed",
 	"update_failed":      "email.subjects.update_failed",
@@ -54,7 +55,7 @@ type Template struct {
 	Body    string
 }
 
-// TemplateNames lists the 16 built-in notification templates (AI.md
+// TemplateNames lists the 17 built-in notification templates (AI.md
 // PART 17 "Default Templates"), in the order they appear there.
 var TemplateNames = []string{
 	"security_alert",
@@ -68,6 +69,7 @@ var TemplateNames = []string{
 	"shutdown",
 	"disk_low",
 	"database_error",
+	"database_recovered",
 	"update_available",
 	"update_installed",
 	"update_failed",
@@ -104,6 +106,7 @@ var templateVariables = map[string][]string{
 	"shutdown":           {"hostname", "version", "mode", "reason"},
 	"disk_low":           {"path", "used_percent", "free", "threshold_percent"},
 	"database_error":     {"error", "since"},
+	"database_recovered": {"since", "duration", "replayed", "conflicts"},
 	"update_available":   {"current_version", "new_version", "channel"},
 	"update_installed":   {"previous_version", "new_version"},
 	"update_failed":      {"version", "error"},
@@ -363,6 +366,9 @@ func SampleVars(name string, vars GlobalVars) map[string]string {
 		"free":              "1.2 GB",
 		"threshold_percent": "85%",
 		"since":             "2031-01-15 02:00:00 UTC",
+		"duration":          "12 minutes",
+		"replayed":          "8",
+		"conflicts":         "1",
 	}
 	for _, v := range templateVariables[name] {
 		if val, ok := sample[v]; ok {

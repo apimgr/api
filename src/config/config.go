@@ -978,19 +978,23 @@ type RateLimitClassConfig struct {
 	Window   int `yaml:"window"`
 }
 
-// DatabaseConfig holds database/storage settings. Driver accepts the
-// friendly config aliases from AI.md PART 3 ("sqlite"/"sqlite2"/"sqlite3"
-// all normalize to sqlite; "libsql"/"turso" both normalize to libsql).
-// For the sqlite driver, URL is the on-disk database file path. For the
-// libsql driver (remote-only, per AI.md), URL is the server URL
-// (libsql://host?authToken=xxx or https://host) and Token is an optional
-// separate auth token appended to the URL when the URL itself has none.
+// DatabaseConfig holds a database connection URL or separate connection
+// settings. Password and Token are credentials stored in secrets.yml.
 type DatabaseConfig struct {
-	Driver string              `yaml:"driver"`
-	URL    string              `yaml:"url"`
-	Token  string              `yaml:"token"`
-	Pool   DatabasePoolConfig  `yaml:"pool"`
-	Cache  DatabaseCacheConfig `yaml:"cache"`
+	Driver   string              `yaml:"driver"`
+	URL      string              `yaml:"url"`
+	Host     string              `yaml:"host"`
+	Port     int                 `yaml:"port"`
+	Name     string              `yaml:"name"`
+	Username string              `yaml:"username"`
+	Password string              `yaml:"password"`
+	SSLMode  string              `yaml:"sslmode"`
+	SSLCA    string              `yaml:"ssl_ca"`
+	SSLCert  string              `yaml:"ssl_cert"`
+	SSLKey   string              `yaml:"ssl_key"`
+	Token    string              `yaml:"token"`
+	Pool     DatabasePoolConfig  `yaml:"pool"`
+	Cache    DatabaseCacheConfig `yaml:"cache"`
 }
 
 // DatabaseCacheConfig configures the optional local SQLite cache used with a
@@ -2010,26 +2014,14 @@ func applyI2PEnvOverrides(cfg *ServerConfig) bool {
 
 // applyDatabaseEnvOverrides seeds init-only database settings on first run.
 func applyDatabaseEnvOverrides(cfg *ServerConfig) bool {
-	seeded := false
-	if value := os.Getenv("DATABASE_URL"); value != "" {
-		cfg.Server.Database.URL = value
-		if separator := strings.Index(value, "://"); separator > 0 {
-			switch strings.ToLower(value[:separator]) {
-			case "sqlite", "file":
-				cfg.Server.Database.Driver = "sqlite"
-			case "libsql", "https", "http":
-				cfg.Server.Database.Driver = "libsql"
-			case "postgres", "postgresql":
-				cfg.Server.Database.Driver = "postgres"
-			case "mysql", "mariadb":
-				cfg.Server.Database.Driver = "mysql"
-			case "sqlserver", "mssql":
-				cfg.Server.Database.Driver = "mssql"
-			}
-		}
+	database := &cfg.Server.Database
+	databaseVariables := []string{"DB_TYPE", "DATABASE_DRIVER", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_TOKEN"}
+	if value := strings.TrimSpace(os.Getenv("DATABASE_URL")); value != "" {
+		database.URL = value
+		database.Driver = databaseDriverFromURL(value)
 		var ignored []string
-		for _, name := range []string{"DB_TYPE", "DATABASE_DRIVER", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_TOKEN"} {
-			if os.Getenv(name) != "" {
+		for _, name := range databaseVariables {
+			if strings.TrimSpace(os.Getenv(name)) != "" {
 				ignored = append(ignored, name)
 			}
 		}
@@ -2038,23 +2030,124 @@ func applyDatabaseEnvOverrides(cfg *ServerConfig) bool {
 		}
 		return true
 	}
-	driver := os.Getenv("DB_TYPE")
-	legacyDriver := os.Getenv("DATABASE_DRIVER")
-	if driver != "" && legacyDriver != "" && !strings.EqualFold(driver, legacyDriver) {
+
+	driver := strings.TrimSpace(os.Getenv("DB_TYPE"))
+	legacyDriver := strings.TrimSpace(os.Getenv("DATABASE_DRIVER"))
+	if driver != "" && legacyDriver != "" && normalizeDatabaseConfigDriver(driver) != normalizeDatabaseConfigDriver(legacyDriver) {
 		log.Printf("Warning: DB_TYPE and deprecated DATABASE_DRIVER differ; DB_TYPE takes precedence")
 	}
 	if driver == "" {
 		driver = legacyDriver
 	}
+	driver = normalizeDatabaseConfigDriver(driver)
+	host := strings.TrimSpace(os.Getenv("DB_HOST"))
+	separateSettingsPresent := false
+	for _, name := range databaseVariables {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			separateSettingsPresent = true
+			break
+		}
+	}
+
+	if driver == "" && host != "" {
+		if isSQLiteDatabaseHost(host) {
+			driver = "sqlite"
+		} else {
+			driver = "unsupported"
+			log.Printf("ERROR: DB_TYPE is required when DB_HOST is a hostname or Unix socket")
+		}
+	} else if driver == "" && separateSettingsPresent {
+		driver = "unsupported"
+		log.Printf("ERROR: DB_TYPE is required when separate database settings do not identify SQLite")
+	}
+
 	if driver != "" {
-		cfg.Server.Database.Driver = driver
-		seeded = true
+		database.Driver = driver
+		if driver != "sqlite" || host != "" {
+			database.URL = ""
+		}
 	}
-	if token := os.Getenv("DB_TOKEN"); token != "" {
-		cfg.Server.Database.Token = token
-		seeded = true
+	if host != "" {
+		if isSQLiteDatabaseHost(host) && (driver == "" || driver == "sqlite") {
+			database.URL = host
+			database.Host = ""
+		} else {
+			database.Host = host
+			database.URL = ""
+		}
 	}
-	return seeded
+	if value := strings.TrimSpace(os.Getenv("DB_PORT")); value != "" {
+		port, err := strconv.Atoi(value)
+		if err != nil || port < 1 || port > 65535 {
+			log.Printf("ERROR: DB_PORT must be an integer from 1 to 65535")
+			database.Port = -1
+		} else {
+			database.Port = port
+		}
+	}
+	if value := os.Getenv("DB_NAME"); value != "" {
+		database.Name = value
+	}
+	if value := os.Getenv("DB_USER"); value != "" {
+		database.Username = value
+	}
+	if value := os.Getenv("DB_PASSWORD"); value != "" {
+		database.Password = value
+	}
+	if value := os.Getenv("DB_TOKEN"); value != "" {
+		database.Token = value
+	}
+	return separateSettingsPresent
+}
+
+func normalizeDatabaseConfigDriver(driver string) string {
+	switch strings.ToLower(strings.TrimSpace(driver)) {
+	case "sqlite", "sqlite2", "sqlite3", "file":
+		return "sqlite"
+	case "postgres", "pgsql", "postgresql":
+		return "postgres"
+	case "mysql", "mariadb":
+		return "mysql"
+	case "mssql", "sqlserver":
+		return "mssql"
+	case "libsql", "turso":
+		return "libsql"
+	case "http", "https":
+		return "libsql"
+	case "":
+		return ""
+	default:
+		return strings.ToLower(strings.TrimSpace(driver))
+	}
+}
+
+func databaseDriverFromURL(value string) string {
+	parsed, err := url.Parse(value)
+	if err == nil && parsed.Scheme != "" {
+		return normalizeDatabaseConfigDriver(parsed.Scheme)
+	}
+	trimmed := strings.TrimSpace(value)
+	if filepath.IsAbs(trimmed) {
+		return "sqlite"
+	}
+	if strings.Contains(trimmed, "=") {
+		lowered := strings.ToLower(trimmed)
+		if strings.HasPrefix(lowered, "server=") || strings.HasPrefix(lowered, "data source=") {
+			return "mssql"
+		}
+		if strings.HasPrefix(lowered, "host=") || strings.HasPrefix(lowered, "host ") {
+			return "postgres"
+		}
+		return "unsupported"
+	}
+	if trimmed != "" {
+		return "sqlite"
+	}
+	return "unsupported"
+}
+
+func isSQLiteDatabaseHost(host string) bool {
+	return strings.HasPrefix(strings.ToLower(host), "file:") || filepath.IsAbs(host)
 }
 
 // applyCacheEnvOverrides seeds init-only cache settings on first run.

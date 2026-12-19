@@ -149,18 +149,18 @@ func RestoreAppSecretsSnapshot(ctx context.Context, data []byte, onlyWhenEmpty b
 	return withWriteTransaction(ctx, serverDB, func(tx *sql.Tx) error {
 		if onlyWhenEmpty {
 			var count int
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_secrets`).Scan(&count); err != nil {
+			if err := queryRowTxContext(ctx, tx, `SELECT COUNT(*) FROM app_secrets`).Scan(&count); err != nil {
 				return err
 			}
 			if count != 0 {
 				return nil
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM app_secrets`); err != nil {
+		if _, err := execTxContext(ctx, tx, `DELETE FROM app_secrets`); err != nil {
 			return err
 		}
 		for _, row := range secrets {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO app_secrets (name, value, updated_at) VALUES (?, ?, ?)`, row.Name, row.Value, row.UpdatedAt); err != nil {
+			if _, err := execTxContext(ctx, tx, `INSERT INTO app_secrets (name, value, updated_at) VALUES (?, ?, ?)`, row.Name, row.Value, row.UpdatedAt); err != nil {
 				return err
 			}
 		}

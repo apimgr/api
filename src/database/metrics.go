@@ -186,22 +186,68 @@ func recordQueryError(query string, err error) {
 func execContext(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, query string, args ...any) (sql.Result, error) {
-	query = rewriteSQLTables(query)
+	originalQuery := query
+	originalArgs := append([]any(nil), args...)
+	serverQuery, args, rewriteErr := rewriteServerSQLWithArgs(query, args)
+	if rewriteErr != nil {
+		return nil, rewriteErr
+	}
+	query = rewriteSQLTables(originalQuery)
 	start := time.Now()
 	defer recordRequestDatabaseTiming(ctx, start)
 	var result sql.Result
 	var err error
-	if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) && GetStore() != nil {
+	usedMirror := false
+	var unlockMirrorWrite func()
+	if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) {
+		if cache := getServerCache(); cache != nil && !cacheOfflineOnly(cache) {
+			cache.writeGate.RLock()
+			unlockMirrorWrite = cache.writeGate.RUnlock
+		}
+	}
+	if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) && cacheOfflineOnly(getServerCache()) {
+		if unlockMirrorWrite != nil {
+			unlockMirrorWrite()
+			unlockMirrorWrite = nil
+		}
+		err = withWriteTransaction(ctx, handle, func(tx *sql.Tx) error {
+			var execErr error
+			result, execErr = execTxContext(ctx, tx, originalQuery, originalArgs...)
+			return execErr
+		})
+		usedMirror = err == nil
+	} else if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) && GetStore() != nil {
 		err = GetStore().Write(ctx, func(tx *sql.Tx) error {
 			var execErr error
-			result, execErr = tx.Exec(query, args...)
+			result, execErr = tx.Exec(serverQuery, args...)
 			return execErr
 		})
 	} else {
-		result, err = db.ExecContext(ctx, query, args...)
+		result, err = db.ExecContext(ctx, serverQuery, args...)
+	}
+	if err != nil {
+		if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) {
+			cache := getServerCache()
+			if cache != nil && classifyDBError(err) == errConnection && cache.fresh(time.Now().UTC()) {
+				if unlockMirrorWrite != nil {
+					unlockMirrorWrite()
+					unlockMirrorWrite = nil
+				}
+				setCacheOfflineOnly(cache, err)
+				err = withWriteTransaction(ctx, handle, func(tx *sql.Tx) error {
+					var execErr error
+					result, execErr = execTxContext(ctx, tx, originalQuery, originalArgs...)
+					return execErr
+				})
+				usedMirror = err == nil
+			}
+		}
+	}
+	if unlockMirrorWrite != nil {
+		unlockMirrorWrite()
 	}
 	observeQuery(query, start, err)
-	if err == nil {
+	if err == nil && !usedMirror {
 		refreshServerCacheAfterWrite(ctx, db)
 	}
 	return result, err
@@ -238,16 +284,151 @@ func (rows *timedRows) recordTiming() {
 	})
 }
 
+func mirrorQueryTables(query string) []string {
+	var tables []string
+	seen := make(map[string]bool)
+	expectTable, inFrom := false, false
+	for index := 0; index < len(query); {
+		if query[index] == '\'' {
+			index = scanSQLQuoted(query, index, '\'')
+			continue
+		}
+		if index+1 < len(query) && query[index] == '-' && query[index+1] == '-' {
+			for index < len(query) && query[index] != '\n' {
+				index++
+			}
+			continue
+		}
+		if index+1 < len(query) && query[index] == '/' && query[index+1] == '*' {
+			end := strings.Index(query[index+2:], "*/")
+			if end < 0 {
+				break
+			}
+			index += end + 4
+			continue
+		}
+		if query[index] == ',' && inFrom {
+			expectTable = true
+			index++
+			continue
+		}
+		if closing, quoted := sqlIdentifierQuote(query[index]); quoted {
+			end := scanSQLQuoted(query, index, closing)
+			if expectTable && end > index+1 {
+				addMirrorQueryTable(&tables, seen, query[index+1:end-1])
+				expectTable = false
+			}
+			index = end
+			continue
+		}
+		if !isSQLIdentifierStart(query[index]) {
+			index++
+			continue
+		}
+		end := index + 1
+		for end < len(query) && isSQLIdentifierPart(query[end]) {
+			end++
+		}
+		word := query[index:end]
+		switch strings.ToUpper(word) {
+		case "FROM":
+			expectTable, inFrom = true, true
+		case "JOIN":
+			expectTable, inFrom = true, true
+		case "WHERE", "ON", "GROUP", "ORDER", "HAVING", "LIMIT", "OFFSET", "UNION", "EXCEPT", "INTERSECT", "RETURNING":
+			expectTable, inFrom = false, false
+		default:
+			if expectTable {
+				addMirrorQueryTable(&tables, seen, word)
+				expectTable = false
+			}
+		}
+		index = end
+	}
+	return tables
+}
+
+func addMirrorQueryTable(tables *[]string, seen map[string]bool, name string) {
+	if !safeIdentifier(name) || (!strings.HasPrefix(name, "srv_") && !strings.HasPrefix(name, "usr_")) || seen[name] {
+		return
+	}
+	seen[name] = true
+	*tables = append(*tables, name)
+}
+
+func mirrorQueryFresh(ctx context.Context, cache *libSQLCache, query string) bool {
+	if cache == nil {
+		return false
+	}
+	tables := mirrorQueryTables(query)
+	if len(tables) == 0 {
+		return false
+	}
+	now := time.Now().UTC()
+	for _, table := range tables {
+		fresh, err := cache.tableFresh(ctx, table, now)
+		if err != nil || !fresh {
+			return false
+		}
+	}
+	return true
+}
+
+func cacheOfflineOnly(cache *libSQLCache) bool {
+	if cache == nil {
+		return false
+	}
+	cache.mu.RLock()
+	defer cache.mu.RUnlock()
+	return cache.offlineOnly
+}
+
+func setCacheOfflineOnly(cache *libSQLCache, cause error) {
+	if cache == nil {
+		return
+	}
+	cache.mu.Lock()
+	wasOffline := cache.offlineOnly
+	cache.offlineOnly = true
+	cache.mu.Unlock()
+	if !wasOffline {
+		cache.beginDegraded(cause)
+	}
+}
+
 func queryContext(ctx context.Context, db interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, query string, args ...any) (*timedRows, error) {
-	query = rewriteSQLTables(query)
+	originalQuery := query
+	originalArgs := append([]any(nil), args...)
+	serverQuery, args, rewriteErr := rewriteServerSQLWithArgs(query, args)
+	if rewriteErr != nil {
+		return nil, rewriteErr
+	}
+	query = rewriteSQLTables(originalQuery)
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	start := time.Now()
+	localQuery := query
 	if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) {
 		cache := getServerCache()
-		if cache != nil && cache.fresh(time.Now().UTC()) {
-			rows, err := cache.store.readDB.QueryContext(ctx, sqliteCacheSQL(query), args...)
+		freshMirror := cache != nil && mirrorQueryFresh(ctx, cache, query)
+		if cacheOfflineOnly(cache) {
+			if !freshMirror {
+				recordRequestDatabaseTiming(ctx, start)
+				cancel()
+				return nil, errors.New("database is degraded and the requested mirror table is not fresh")
+			}
+			rows, err := cache.store.readDB.QueryContext(ctx, sqliteCacheSQL(query), originalArgs...)
+			if err != nil {
+				recordRequestDatabaseTiming(ctx, start)
+				cancel()
+				return nil, err
+			}
+			observeQuery(query, start, nil)
+			return &timedRows{Rows: rows, cancel: cancel, ctx: ctx, started: start}, nil
+		}
+		if freshMirror {
+			rows, err := cache.store.readDB.QueryContext(ctx, sqliteCacheSQL(query), originalArgs...)
 			if err == nil {
 				observeQuery(query, start, nil)
 				return &timedRows{Rows: rows, cancel: cancel, ctx: ctx, started: start}, nil
@@ -255,15 +436,23 @@ func queryContext(ctx context.Context, db interface {
 		}
 		if store := GetStore(); store != nil {
 			db = store.readDB
+			localQuery = bindSQLPlaceholders("sqlite", query)
 		}
 	}
-	rows, err := db.QueryContext(ctx, query, args...)
+	executionQuery := serverQuery
+	if handle, ok := db.(*sql.DB); ok && !isServerDatabaseHandle(handle) {
+		executionQuery = localQuery
+	}
+	rows, err := db.QueryContext(ctx, executionQuery, args...)
 	observeQuery(query, start, err)
 	if err != nil {
 		if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) {
 			cache := getServerCache()
-			if cache != nil && cache.offlineMode && cache.fresh(time.Now().UTC()) {
-				rows, cacheErr := cache.store.readDB.QueryContext(ctx, sqliteCacheSQL(query), args...)
+			if cache != nil && classifyDBError(err) == errConnection {
+				setCacheOfflineOnly(cache, err)
+			}
+			if cache != nil && cacheOfflineOnly(cache) && mirrorQueryFresh(ctx, cache, query) {
+				rows, cacheErr := cache.store.readDB.QueryContext(ctx, sqliteCacheSQL(query), originalArgs...)
 				if cacheErr == nil {
 					return &timedRows{Rows: rows, cancel: cancel, ctx: ctx, started: start}, nil
 				}
@@ -283,14 +472,20 @@ type Row interface {
 	Scan(...any) error
 }
 
+type errorRow struct{ err error }
+
+func (row errorRow) Scan(...any) error { return row.err }
+
 type timedRow struct {
-	row      *sql.Row
-	fallback *sql.DB
-	query    string
-	args     []any
-	ctx      context.Context
-	cancel   context.CancelFunc
-	started  time.Time
+	row         *sql.Row
+	fallback    *sql.DB
+	query       string
+	mirrorQuery string
+	args        []any
+	serverArgs  []any
+	ctx         context.Context
+	cancel      context.CancelFunc
+	started     time.Time
 }
 
 func (row timedRow) Scan(dest ...any) error {
@@ -300,7 +495,25 @@ func (row timedRow) Scan(dest ...any) error {
 	if err == nil || row.fallback == nil || errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if fallbackErr := row.fallback.QueryRowContext(row.ctx, row.query, row.args...).Scan(dest...); fallbackErr == nil {
+	cache := getServerCache()
+	if cache != nil && isServerDatabaseHandle(row.fallback) {
+		if classifyDBError(err) == errConnection {
+			setCacheOfflineOnly(cache, err)
+		}
+		if cacheOfflineOnly(cache) && mirrorQueryFresh(row.ctx, cache, row.mirrorQuery) {
+			mirrorRow := cache.store.readDB.QueryRowContext(row.ctx, sqliteCacheSQL(row.mirrorQuery), row.args...)
+			if mirrorErr := mirrorRow.Scan(dest...); mirrorErr == nil {
+				return nil
+			} else {
+				return mirrorErr
+			}
+		}
+	}
+	serverArgs := row.serverArgs
+	if serverArgs == nil {
+		serverArgs = row.args
+	}
+	if fallbackErr := row.fallback.QueryRowContext(row.ctx, row.query, serverArgs...).Scan(dest...); fallbackErr == nil {
 		return nil
 	}
 	return err
@@ -309,25 +522,49 @@ func (row timedRow) Scan(dest ...any) error {
 func queryRowContext(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, query string, args ...any) Row {
-	query = rewriteSQLTables(query)
+	originalQuery := query
+	originalArgs := append([]any(nil), args...)
+	serverQuery, serverArgs, rewriteErr := rewriteServerSQLWithArgs(query, args)
+	if rewriteErr != nil {
+		serverQuery = bindServerSQLPlaceholders(rewriteSQLTables(query))
+	}
+	query = rewriteSQLTables(originalQuery)
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	start := time.Now()
 	var fallback *sql.DB
+	localQuery := query
 	if handle, ok := db.(*sql.DB); ok && isServerDatabaseHandle(handle) {
 		cache := getServerCache()
-		if cache != nil && cache.fresh(time.Now().UTC()) {
-			row := cache.store.readDB.QueryRowContext(ctx, sqliteCacheSQL(query), args...)
+		freshMirror := cache != nil && mirrorQueryFresh(ctx, cache, query)
+		if cacheOfflineOnly(cache) {
+			if !freshMirror {
+				observeQuery(query, start, errors.New("degraded mirror table is not fresh"))
+				recordRequestDatabaseTiming(ctx, start)
+				cancel()
+				return errorRow{err: errors.New("database is degraded and the requested mirror table is not fresh")}
+			}
+			row := cache.store.readDB.QueryRowContext(ctx, sqliteCacheSQL(query), originalArgs...)
 			observeQuery(query, start, nil)
-			return timedRow{row: row, fallback: handle, query: query, args: append([]any(nil), args...), ctx: ctx, cancel: cancel, started: start}
+			return timedRow{row: row, mirrorQuery: query, args: originalArgs, ctx: ctx, cancel: cancel, started: start}
+		}
+		if freshMirror {
+			row := cache.store.readDB.QueryRowContext(ctx, sqliteCacheSQL(query), originalArgs...)
+			observeQuery(query, start, nil)
+			return timedRow{row: row, fallback: handle, query: serverQuery, mirrorQuery: query, args: originalArgs, serverArgs: serverArgs, ctx: ctx, cancel: cancel, started: start}
 		}
 		if store := GetStore(); store != nil {
 			db = store.readDB
+			localQuery = bindSQLPlaceholders("sqlite", query)
 		}
 		fallback = handle
 	}
-	row := db.QueryRowContext(ctx, query, args...)
+	executionQuery := serverQuery
+	if handle, ok := db.(*sql.DB); ok && !isServerDatabaseHandle(handle) {
+		executionQuery = localQuery
+	}
+	row := db.QueryRowContext(ctx, executionQuery, args...)
 	observeQuery(query, start, nil)
-	return timedRow{row: row, fallback: fallback, query: query, args: append([]any(nil), args...), ctx: ctx, cancel: cancel, started: start}
+	return timedRow{row: row, fallback: fallback, query: serverQuery, mirrorQuery: query, args: originalArgs, serverArgs: serverArgs, ctx: ctx, cancel: cancel, started: start}
 }
 
 // startConnStatsSampler begins refreshing the connection-pool gauges from

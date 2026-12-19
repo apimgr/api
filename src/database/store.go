@@ -59,7 +59,7 @@ func SnapshotServerSQLite(ctx context.Context, destination string) error {
 		}
 	}
 	if store == nil {
-		return errors.New("local server database or libsql cache is unavailable")
+		return errors.New("local server database or SQLite mirror is unavailable")
 	}
 	return store.SnapshotInto(ctx, destination)
 }
@@ -257,11 +257,26 @@ func withWriteTransaction(ctx context.Context, db *sql.DB, fn func(*sql.Tx) erro
 	started := time.Now()
 	defer recordRequestDatabaseTiming(ctx, started)
 	var err error
+	usedMirror := false
+	var unlockMirrorWrite func()
 	if isServerDatabaseHandle(db) {
-		if store := GetStore(); store != nil {
+		cache := getServerCache()
+		if cache != nil {
+			cache.writeGate.RLock()
+			unlockMirrorWrite = cache.writeGate.RUnlock
+		}
+		if cacheOfflineOnly(cache) {
+			err = cache.writeDegraded(ctx, fn)
+			usedMirror = err == nil
+		} else if store := GetStore(); store != nil {
 			err = store.Write(ctx, fn)
 		} else {
 			err = writeDatabaseTransaction(ctx, db, fn)
+			if err != nil && cache != nil && classifyDBError(err) == errConnection && cache.fresh(time.Now().UTC()) {
+				setCacheOfflineOnly(cache, err)
+				err = cache.writeDegraded(ctx, fn)
+				usedMirror = err == nil
+			}
 			if isCriticalDatabaseWriteError(err) {
 				critical.ReportWriteFailure("database_write")
 			}
@@ -272,7 +287,10 @@ func withWriteTransaction(ctx context.Context, db *sql.DB, fn func(*sql.Tx) erro
 			critical.ReportWriteFailure("database_write")
 		}
 	}
-	if err == nil {
+	if unlockMirrorWrite != nil {
+		unlockMirrorWrite()
+	}
+	if err == nil && !usedMirror {
 		refreshServerCacheAfterWrite(ctx, db)
 	}
 	return err

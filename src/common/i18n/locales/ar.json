@@ -691,7 +691,8 @@
       "startup": "بدأ الخادم - {app_name}",
       "shutdown": "توقف الخادم - {app_name}",
       "disk_low": "مساحة القرص منخفضة - {app_name}",
-      "database_error": "مشكلة في اتصال قاعدة البيانات - {app_name}"
+      "database_error": "مشكلة في اتصال قاعدة البيانات - {app_name}",
+      "database_recovered": "تم استرداد قاعدة البيانات - {app_name}"
     },
     "body": {
       "security_alert_heading": "تنبيه أمني",
@@ -747,6 +748,9 @@
       },
       "database_error": {
         "body": "مشكلة في اتصال قاعدة البيانات\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nاتصال قاعدة البيانات غير متاح منذ {since}.\n\nالخطأ: {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "تم استرداد قاعدة البيانات\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nاستعاد اتصال قاعدة البيانات البعيدة بعد {duration} من العمل في وضع التدهور باستخدام النسخة المحلية. بدأ الانقطاع في {since}.\n\nالكتابات المحلية التي أُعيد تشغيلها على قاعدة البيانات البعيدة: {replayed}\nالتعارضات التي احتُفظ فيها بالقيمة البعيدة: {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2969,7 +2973,20 @@
   },
   "homepage": {
     "title": "استكشف أدوات {project_name}",
-    "description": "استكشف واجهة API وأدواتها."
+    "description": "استكشف واجهة API وأدواتها.",
+    "sections": {
+      "tool-categories": {
+        "title": "فئات الأدوات",
+        "description": "اختر فئة لاستكشاف أدواتها.",
+        "items": {
+          "text": {"label": "أدوات النصوص", "description": "رمّز النصوص وفك ترميزها وأنشئ بصماتها وقارنها وحوّلها."},
+          "convert": {"label": "أدوات التحويل", "description": "حوّل الوحدات والعملات والألوان وتنسيقات البيانات."},
+          "datetime": {"label": "التاريخ والوقت", "description": "استكشف المناطق الزمنية والطوابع الزمنية والتقاويم وحسابات التواريخ."},
+          "network": {"label": "أدوات الشبكة", "description": "افحص عناوين IP وDNS وWHOIS وشهادات TLS وتفاصيل الشبكة."},
+          "developer": {"label": "أدوات المطورين", "description": "استخدم أدوات التنسيق وHTTP وأدوات مساعدة للتطوير."}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "الشروط والأحكام",

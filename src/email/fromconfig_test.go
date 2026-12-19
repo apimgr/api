@@ -17,6 +17,7 @@ func TestEventTogglesFromConfig(t *testing.T) {
 	assert.True(t, toggles.SchedulerError)
 	assert.True(t, toggles.DiskLow)
 	assert.True(t, toggles.DatabaseError)
+	assert.True(t, toggles.DatabaseRecovered)
 	assert.True(t, toggles.UpdateInstalled)
 	assert.True(t, toggles.UpdateFailed)
 	assert.True(t, toggles.UpdateStaged)

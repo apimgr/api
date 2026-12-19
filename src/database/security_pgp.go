@@ -291,6 +291,17 @@ func RotatePGPSecurityReports(ctx context.Context, metadata SecurityPGPMetadata,
 	}
 	securityReportMu.Lock()
 	defer securityReportMu.Unlock()
+	cache := getServerCache()
+	writeGateLocked := false
+	if cache != nil {
+		cache.writeGate.RLock()
+		writeGateLocked = true
+		defer func() {
+			if writeGateLocked {
+				cache.writeGate.RUnlock()
+			}
+		}()
+	}
 	tx, err := serverDB.BeginTx(ctx, nil)
 	if err != nil {
 		return errors.Join(fmt.Errorf("security PGP: begin report rotation: %w", err), rollbackFiles())
@@ -345,6 +356,10 @@ func RotatePGPSecurityReports(ctx context.Context, metadata SecurityPGPMetadata,
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("security PGP: commit rotation: %w", err)
+	}
+	if writeGateLocked {
+		cache.writeGate.RUnlock()
+		writeGateLocked = false
 	}
 	refreshServerCacheAfterWrite(ctx, serverDB)
 	if err := activate(); err != nil {

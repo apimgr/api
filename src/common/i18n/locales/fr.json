@@ -663,7 +663,8 @@
       "startup": "Serveur démarré - {app_name}",
       "shutdown": "Serveur arrêté - {app_name}",
       "disk_low": "Espace disque faible - {app_name}",
-      "database_error": "Problème de connexion à la base de données - {app_name}"
+      "database_error": "Problème de connexion à la base de données - {app_name}",
+      "database_recovered": "Base de données rétablie - {app_name}"
     },
     "body": {
       "security_alert_heading": "ALERTE DE SÉCURITÉ",
@@ -719,6 +720,9 @@
       },
       "database_error": {
         "body": "PROBLÈME DE CONNEXION À LA BASE DE DONNÉES\n\nDe : {app_name} ({fqdn})\nHeure : {timestamp}\n\nLa connexion à la base de données est indisponible depuis {since}.\n\nErreur : {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "BASE DE DONNÉES RÉTABLIE\n\nDe : {app_name} ({fqdn})\nHeure : {timestamp}\n\nLa connexion à la base de données distante a été rétablie après {duration} en mode dégradé avec le miroir local. La panne a commencé le {since}.\n\nÉcritures locales rejouées vers la base distante : {replayed}\nConflits pour lesquels la valeur distante a été conservée : {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2941,7 +2945,20 @@
   },
   "homepage": {
     "title": "Explorer les outils de {project_name}",
-    "description": "Découvrez l’API et ses outils."
+    "description": "Découvrez l’API et ses outils.",
+    "sections": {
+      "tool-categories": {
+        "title": "Catégories d’outils",
+        "description": "Choisissez une catégorie pour découvrir ses outils.",
+        "items": {
+          "text": {"label": "Outils de texte", "description": "Encodez, décodez, hachez, comparez et transformez du texte."},
+          "convert": {"label": "Outils de conversion", "description": "Convertissez des unités, devises, couleurs et formats de données."},
+          "datetime": {"label": "Date et heure", "description": "Explorez les fuseaux horaires, horodatages, calendriers et calculs de dates."},
+          "network": {"label": "Outils réseau", "description": "Inspectez les adresses IP, DNS, WHOIS, certificats TLS et détails réseau."},
+          "developer": {"label": "Outils pour développeurs", "description": "Utilisez des formateurs, utilitaires HTTP et outils de développement."}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "Conditions d’utilisation",

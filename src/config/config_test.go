@@ -454,41 +454,177 @@ func TestCORSConfigUnmarshalYAML_StructForm(t *testing.T) {
 
 // TestApplyDatabaseEnvOverrides covers init-only database seed variables.
 func TestApplyDatabaseEnvOverrides(t *testing.T) {
+	clearDatabaseEnv := func(t *testing.T) {
+		t.Helper()
+		for _, name := range []string{"DATABASE_URL", "DB_TYPE", "DATABASE_DRIVER", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_TOKEN"} {
+			t.Setenv(name, "")
+		}
+	}
+
 	t.Run("no env vars leaves config untouched", func(t *testing.T) {
+		clearDatabaseEnv(t)
 		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{Driver: "sqlite", URL: "orig"}}}
-		applyDatabaseEnvOverrides(cfg)
+		assert.False(t, applyDatabaseEnvOverrides(cfg))
 		assert.Equal(t, "sqlite", cfg.Server.Database.Driver)
 		assert.Equal(t, "orig", cfg.Server.Database.URL)
 	})
 
 	t.Run("DB_TYPE overrides the deprecated driver alias", func(t *testing.T) {
-		t.Setenv("DB_TYPE", "mysql")
+		clearDatabaseEnv(t)
+		t.Setenv("DB_TYPE", "PostgreSQL")
 		t.Setenv("DATABASE_DRIVER", "postgres")
 		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{Driver: "sqlite"}}}
 		applyDatabaseEnvOverrides(cfg)
+		assert.Equal(t, "postgres", cfg.Server.Database.Driver)
+	})
+
+	t.Run("separate settings populate fields and normalize aliases", func(t *testing.T) {
+		clearDatabaseEnv(t)
+		t.Setenv("DB_TYPE", "mariadb")
+		t.Setenv("DB_HOST", "database.example.test")
+		t.Setenv("DB_PORT", "3307")
+		t.Setenv("DB_NAME", "apidata")
+		t.Setenv("DB_USER", "apiuser")
+		t.Setenv("DB_PASSWORD", "database-password")
+		cfg := defaultConfig()
+		require.True(t, applyDatabaseEnvOverrides(cfg))
 		assert.Equal(t, "mysql", cfg.Server.Database.Driver)
+		assert.Empty(t, cfg.Server.Database.URL)
+		assert.Equal(t, "database.example.test", cfg.Server.Database.Host)
+		assert.Equal(t, 3307, cfg.Server.Database.Port)
+		assert.Equal(t, "apidata", cfg.Server.Database.Name)
+		assert.Equal(t, "apiuser", cfg.Server.Database.Username)
+		assert.Equal(t, "database-password", cfg.Server.Database.Password)
 	})
 
-	t.Run("DATABASE_URL overrides URL directly", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", "postgres://host/db")
-		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{URL: "orig"}}}
-		applyDatabaseEnvOverrides(cfg)
-		assert.Equal(t, "postgres://host/db", cfg.Server.Database.URL)
+	t.Run("SQLite host infers the driver from an absolute path", func(t *testing.T) {
+		clearDatabaseEnv(t)
+		t.Setenv("DB_HOST", "/var/lib/api/server.db")
+		cfg := defaultConfig()
+		require.True(t, applyDatabaseEnvOverrides(cfg))
+		assert.Equal(t, "sqlite", cfg.Server.Database.Driver)
+		assert.Equal(t, "/var/lib/api/server.db", cfg.Server.Database.URL)
+		assert.Empty(t, cfg.Server.Database.Host)
 	})
 
-	t.Run("DATABASE_URL seeds the configured URL", func(t *testing.T) {
+	t.Run("explicit driver keeps an absolute host as a host", func(t *testing.T) {
+		clearDatabaseEnv(t)
+		t.Setenv("DB_TYPE", "postgres")
+		t.Setenv("DB_HOST", "/var/run/postgresql")
+		cfg := defaultConfig()
+		require.True(t, applyDatabaseEnvOverrides(cfg))
+		assert.Equal(t, "postgres", cfg.Server.Database.Driver)
+		assert.Equal(t, "/var/run/postgresql", cfg.Server.Database.Host)
+		assert.Empty(t, cfg.Server.Database.URL)
+	})
+
+	t.Run("hostname requires an explicit database type", func(t *testing.T) {
+		clearDatabaseEnv(t)
+		t.Setenv("DB_HOST", "database.example.test")
+		cfg := defaultConfig()
+		require.True(t, applyDatabaseEnvOverrides(cfg))
+		assert.Equal(t, "unsupported", cfg.Server.Database.Driver)
+		assert.Equal(t, "database.example.test", cfg.Server.Database.Host)
+		assert.Empty(t, cfg.Server.Database.URL)
+	})
+
+	t.Run("DATABASE_URL wins over all separate settings", func(t *testing.T) {
+		clearDatabaseEnv(t)
 		t.Setenv("DATABASE_URL", "postgres://host/db")
-		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{URL: "orig"}}}
+		t.Setenv("DB_TYPE", "mysql")
+		t.Setenv("DB_HOST", "ignored.example.test")
+		t.Setenv("DB_PASSWORD", "ignored-database-password")
+		cfg := defaultConfig()
 		applyDatabaseEnvOverrides(cfg)
 		assert.Equal(t, "postgres://host/db", cfg.Server.Database.URL)
+		assert.Equal(t, "postgres", cfg.Server.Database.Driver)
+		assert.Empty(t, cfg.Server.Database.Host)
+		assert.Empty(t, cfg.Server.Database.Password)
 	})
 
 	t.Run("DATABASE_DIR does not rewrite database configuration", func(t *testing.T) {
+		clearDatabaseEnv(t)
 		t.Setenv("DATABASE_DIR", "/custom/data")
 		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{URL: "orig"}}}
-		applyDatabaseEnvOverrides(cfg)
+		assert.False(t, applyDatabaseEnvOverrides(cfg))
 		assert.Equal(t, "orig", cfg.Server.Database.URL)
 	})
+}
+
+func TestDatabasePasswordIsSavedOnlyInSecrets(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	cfg := defaultConfig()
+	cfg.Server.Database.Driver = "postgres"
+	cfg.Server.Database.URL = ""
+	cfg.Server.Database.Host = "database.example.test"
+	cfg.Server.Database.Password = "database-password"
+	require.NoError(t, Save(cfg))
+
+	secrets, ok := readConfigFile(filepath.Join(configDir, "secrets.yml"), false, false)
+	require.True(t, ok)
+	assert.Equal(t, "database-password", getPathValue(canonicalConfigMap(secrets), "server.database.password"))
+	serverBytes, err := os.ReadFile(filepath.Join(configDir, "server.yml"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(serverBytes), "database-password")
+	assert.Contains(t, string(serverBytes), "host: database.example.test")
+}
+
+func TestDatabaseTLSFilePathsAreSavedAndLoaded(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	resetGlobalConfig(t)
+
+	cfg := defaultConfig()
+	cfg.Server.Database.Driver = "postgres"
+	cfg.Server.Database.SSLCA = "roots/private-ca.pem"
+	cfg.Server.Database.SSLCert = "client/client.pem"
+	cfg.Server.Database.SSLKey = "client/client-key.pem"
+	require.NoError(t, Save(cfg))
+
+	serverBytes, err := os.ReadFile(filepath.Join(configDir, "server.yml"))
+	require.NoError(t, err)
+	serverYAML := string(serverBytes)
+	assert.Contains(t, serverYAML, "ssl_ca: roots/private-ca.pem")
+	assert.Contains(t, serverYAML, "ssl_cert: client/client.pem")
+	assert.Contains(t, serverYAML, "ssl_key: client/client-key.pem")
+
+	secretPath := filepath.Join(configDir, "secrets.yml")
+	secretBytes, err := os.ReadFile(secretPath)
+	if err == nil {
+		var secrets map[string]interface{}
+		require.NoError(t, yaml.Unmarshal(secretBytes, &secrets))
+		secretConfig := canonicalConfigMap(secrets)
+		assert.Empty(t, getPathValue(secretConfig, "server.database.ssl_ca"))
+		assert.Empty(t, getPathValue(secretConfig, "server.database.ssl_cert"))
+		assert.Empty(t, getPathValue(secretConfig, "server.database.ssl_key"))
+	} else {
+		require.ErrorIs(t, err, os.ErrNotExist)
+	}
+
+	loaded, err := Load(nil)
+	require.NoError(t, err)
+	assert.Equal(t, "roots/private-ca.pem", loaded.Server.Database.SSLCA)
+	assert.Equal(t, "client/client.pem", loaded.Server.Database.SSLCert)
+	assert.Equal(t, "client/client-key.pem", loaded.Server.Database.SSLKey)
+}
+
+func TestDatabaseDriverAliasesAndURLSchemes(t *testing.T) {
+	for alias, want := range map[string]string{
+		"sqlite3":    "sqlite",
+		"PostgreSQL": "postgres",
+		"pgsql":      "postgres",
+		"mariadb":    "mysql",
+		"SQLSERVER":  "mssql",
+		"turso":      "libsql",
+	} {
+		assert.Equal(t, want, normalizeDatabaseConfigDriver(alias), alias)
+	}
+	assert.Equal(t, "postgres", databaseDriverFromURL("postgresql://db.example.test/app"))
+	assert.Equal(t, "sqlite", databaseDriverFromURL("file:///var/lib/api/server.db"))
+	assert.Equal(t, "libsql", databaseDriverFromURL("https://db.example.test"))
+	assert.Equal(t, "sqlite", databaseDriverFromURL("/var/lib/api/server.db"))
+	assert.Equal(t, "sqlite", databaseDriverFromURL("relative/server.db"))
+	assert.Equal(t, "postgres", databaseDriverFromURL("host=db.example.test dbname=api"))
+	assert.Equal(t, "mssql", databaseDriverFromURL("Server=db.example.test;Database=api"))
 }
 
 // TestSaveCreatesConfigDir verifies Save() creates a missing config

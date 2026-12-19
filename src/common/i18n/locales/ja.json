@@ -656,7 +656,8 @@
       "startup": "サーバーを起動しました - {app_name}",
       "shutdown": "サーバーを停止しました - {app_name}",
       "disk_low": "ディスク容量不足 - {app_name}",
-      "database_error": "データベース接続の問題 - {app_name}"
+      "database_error": "データベース接続の問題 - {app_name}",
+      "database_recovered": "データベースが復旧しました - {app_name}"
     },
     "body": {
       "security_alert_heading": "セキュリティ警告",
@@ -712,6 +713,9 @@
       },
       "database_error": {
         "body": "データベース接続の問題\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nデータベース接続は {since} から利用できません。\n\nエラー: {error}\n\n--\n{app_name}\n{app_url}\n"
+      },
+      "database_recovered": {
+        "body": "データベース復旧\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nローカルミラーで縮退運転を {duration} 続けた後、リモートデータベースへの接続が復旧しました。障害は {since} に始まりました。\n\nリモートデータベースに再適用されたローカル書き込み: {replayed}\nリモートの値を保持した競合: {conflicts}\n\n--\n{app_name}\n{app_url}\n"
       }
     }
   },
@@ -2934,7 +2938,20 @@
   },
   "homepage": {
     "title": "{project_name}のツールを使う",
-    "description": "APIと各種ツールをご利用ください。"
+    "description": "APIと各種ツールをご利用ください。",
+    "sections": {
+      "tool-categories": {
+        "title": "ツールのカテゴリ",
+        "description": "カテゴリを選んでツールをご覧ください。",
+        "items": {
+          "text": {"label": "テキストツール", "description": "テキストのエンコード、デコード、ハッシュ化、比較、変換ができます。"},
+          "convert": {"label": "変換ツール", "description": "単位、通貨、色、データ形式を変換できます。"},
+          "datetime": {"label": "日付と時刻", "description": "タイムゾーン、タイムスタンプ、カレンダー、日付計算を利用できます。"},
+          "network": {"label": "ネットワークツール", "description": "IPアドレス、DNS、WHOIS、TLS証明書、ネットワーク情報を調べます。"},
+          "developer": {"label": "開発者ツール", "description": "フォーマッター、HTTPユーティリティ、開発支援ツールを利用できます。"}
+        }
+      }
+    }
   },
   "page_sections": {
     "terms": "利用規約",
