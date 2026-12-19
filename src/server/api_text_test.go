@@ -88,6 +88,10 @@ func TestRFC9110Section125APIContentNegotiationUsesProjectPriority(t *testing.T)
 		wantContent string
 	}{
 		{name: "explicit text", path: "/api/v1/test", userAgent: "Mozilla/5.0", accept: "text/plain", wantType: "text/plain", wantContent: "OK: Retrieved successfully"},
+		{name: "explicit text ignores q value ranking", path: "/api/v1/test", userAgent: "Mozilla/5.0", accept: "application/json;q=0.1, text/plain;q=1", wantType: "application/json", wantContent: `"value":"result"`},
+		{name: "zero quality JSON is absent", path: "/api/v1/test", userAgent: "Mozilla/5.0", accept: "application/json;q=0", wantType: "application/json", wantContent: `"value":"result"`},
+		{name: "exact JSON type with parameters", path: "/api/v1/test", userAgent: "Mozilla/5.0", accept: "application/json; charset=utf-8", wantType: "application/json", wantContent: `"value":"result"`},
+		{name: "JSON substring does not override curl", path: "/api/v1/test", userAgent: "curl/8.0", accept: "application/jsonp", wantType: "text/plain", wantContent: "OK: Retrieved successfully"},
 		{name: "curl defaults to text", path: "/api/v1/test", userAgent: "curl/8.0", wantType: "text/plain", wantContent: "OK: Retrieved successfully"},
 		{name: "explicit JSON wins for curl", path: "/api/v1/test", userAgent: "curl/8.0", accept: "application/json", wantType: "application/json", wantContent: `"value":"result"`},
 		{name: "txt suffix always text", path: "/api/v1/test.txt", userAgent: "Mozilla/5.0", accept: "application/json", wantType: "text/plain", wantContent: "OK: Retrieved successfully"},

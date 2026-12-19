@@ -44,9 +44,32 @@ func TestRFC9110Section1322PreconditionEvaluationOrder(t *testing.T) {
 			status: http.StatusOK,
 		},
 		{
+			name: "If-Unmodified-Since failure takes precedence over If-None-Match",
+			headers: http.Header{
+				"If-Unmodified-Since": {modified.Add(-time.Hour).Format(http.TimeFormat)},
+				"If-None-Match":       {etag},
+			},
+			status: http.StatusPreconditionFailed,
+		},
+		{
+			name: "successful If-Match still evaluates matching If-None-Match",
+			headers: http.Header{
+				"If-Match":      {etag},
+				"If-None-Match": {etag},
+			},
+			status: http.StatusNotModified,
+		},
+		{
 			name: "If-None-Match uses weak comparison and scans lists",
 			headers: http.Header{
 				"If-None-Match": {`"other", W/` + etag},
+			},
+			status: http.StatusNotModified,
+		},
+		{
+			name: "If-None-Match wildcard matches the existing representation",
+			headers: http.Header{
+				"If-None-Match": {"*"},
 			},
 			status: http.StatusNotModified,
 		},

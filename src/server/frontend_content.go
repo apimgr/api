@@ -18,8 +18,7 @@ import (
 func frontendJSONMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			accept := strings.ToLower(r.Header.Get("Accept"))
-			if !strings.Contains(accept, "application/json") || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/locales/") || strings.HasPrefix(r.URL.Path, "/mcp") || strings.HasPrefix(r.URL.Path, "/metrics/") || (r.URL.Path == "/metrics" && cfg.Server.Metrics.Root.Enabled) || (r.URL.Path == "/healthz" && cfg.Server.Healthz.Root.Enabled) {
+			if !commonhttp.AcceptsMediaType(r, "application/json") || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/locales/") || strings.HasPrefix(r.URL.Path, "/mcp") || strings.HasPrefix(r.URL.Path, "/metrics/") || (r.URL.Path == "/metrics" && cfg.Server.Metrics.Root.Enabled) || (r.URL.Path == "/healthz" && cfg.Server.Healthz.Root.Enabled) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -67,12 +66,14 @@ func frontendTextMiddleware(projectName string) func(http.Handler) http.Handler 
 			if w.Header().Get("Content-Type") == "" {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			}
-			accept := strings.ToLower(r.Header.Get("Accept"))
-			wantsText := strings.Contains(accept, "text/plain") && !strings.Contains(accept, "application/json") && !strings.Contains(accept, "text/html")
-			if !strings.Contains(accept, "application/json") && !strings.Contains(accept, "text/html") && !strings.Contains(accept, "text/plain") {
+			wantsJSON := commonhttp.AcceptsMediaType(r, "application/json")
+			wantsHTML := commonhttp.AcceptsMediaType(r, "text/html")
+			wantsPlain := commonhttp.AcceptsMediaType(r, "text/plain")
+			wantsText := wantsPlain && !wantsJSON && !wantsHTML
+			if !wantsJSON && !wantsHTML && !wantsPlain {
 				wantsText = commonhttp.IsNonInteractiveClient(r, projectName)
 			}
-			wantsNoJS := commonhttp.IsTextBrowser(r) && !strings.Contains(accept, "application/json") && !strings.Contains(accept, "text/plain")
+			wantsNoJS := commonhttp.IsTextBrowser(r) && !wantsJSON && !wantsPlain
 			if !wantsText && !wantsNoJS {
 				next.ServeHTTP(w, r)
 				return

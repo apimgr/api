@@ -390,6 +390,9 @@ func TestPreferencesSyncPageContentNegotiation(t *testing.T) {
 		{"text/html", "text/html", "Sync preferences"},
 		{"text/plain", "text/plain", "/server/preferences/sync/import?"},
 		{"application/json", "application/json", `"code"`},
+		{"text/plain;q=0", "text/html", "Sync preferences"},
+		{"application/jsonp", "text/html", "Sync preferences"},
+		{"application/json;q=0.1, text/plain;q=1", "application/json", `"code"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.accept, func(t *testing.T) {

@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
 	"math/big"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -144,4 +146,175 @@ func TestDatabaseTLSFilesRequireClientCertificatePair(t *testing.T) {
 	if err == nil {
 		t.Fatal("ssl_cert without ssl_key was accepted")
 	}
+}
+
+func TestLibSQLClientCertificateUsesSystemTrust(t *testing.T) {
+	configDir := t.TempDir()
+	sslDir := filepath.Join(configDir, "ssl")
+	if err := os.Mkdir(sslDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	certPath, keyPath := writeDatabaseClientCertificate(t, sslDir)
+	previousConfigDir := paths.ConfigDir()
+	paths.SetApplicationPathOverrides(configDir, "", "")
+	t.Cleanup(func() { paths.SetApplicationPathOverrides(previousConfigDir, "", "") })
+	previousTransport := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = previousTransport })
+
+	dsn, err := applyDatabaseTLSFiles(config.DatabaseConfig{
+		URL:     "libsql://db.example.test",
+		SSLCert: filepath.Base(certPath),
+		SSLKey:  filepath.Base(keyPath),
+	}, "libsql", "libsql://db.example.test")
+	if err != nil {
+		t.Fatalf("apply libSQL client certificate: %v", err)
+	}
+	if dsn != "libsql://db.example.test" {
+		t.Fatalf("DSN = %q, want libsql URL unchanged", dsn)
+	}
+	transport, ok := http.DefaultClient.Transport.(*libSQLClientCertificateTransport)
+	if !ok {
+		t.Fatalf("default transport type = %T, want libSQL certificate router", http.DefaultClient.Transport)
+	}
+	certificateTransport, ok := transport.transports["db.example.test"].(*http.Transport)
+	if !ok {
+		t.Fatalf("certificate transport type = %T, want *http.Transport", transport.transports["db.example.test"])
+	}
+	if certificateTransport.TLSClientConfig.RootCAs != nil {
+		t.Fatal("libSQL client certificate transport replaced system trust roots")
+	}
+	if len(certificateTransport.TLSClientConfig.Certificates) != 1 {
+		t.Fatalf("loaded client certificates = %d, want 1", len(certificateTransport.TLSClientConfig.Certificates))
+	}
+	certificateRequests := &requestRecorder{}
+	fallbackRequests := &requestRecorder{}
+	transport.transports["db.example.test"] = certificateRequests
+	transport.fallback = fallbackRequests
+	for _, target := range []struct {
+		method string
+		url    string
+		want   string
+	}{
+		{http.MethodPost, "https://db.example.test/v2/pipeline", "certificate"},
+		{http.MethodPost, "https://other.example/v2/pipeline", "fallback"},
+		{http.MethodGet, "https://db.example.test/v2/pipeline", "fallback"},
+		{http.MethodPost, "https://db.example.test/other", "fallback"},
+	} {
+		request, err := http.NewRequest(target.method, target.url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := transport.RoundTrip(request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if certificateRequests.count != 1 || fallbackRequests.count != 3 {
+		t.Fatalf("certificate/fallback requests = %d/%d, want 1/3", certificateRequests.count, fallbackRequests.count)
+	}
+	clearLibSQLClientCertificate("db.example.test")
+	if _, ok := http.DefaultClient.Transport.(*libSQLClientCertificateTransport); ok {
+		t.Fatal("clearing the client certificate left its transport installed")
+	}
+}
+
+func TestLibSQLIgnoresConfiguredCAFile(t *testing.T) {
+	configDir := t.TempDir()
+	sslDir := filepath.Join(configDir, "ssl")
+	if err := os.Mkdir(sslDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	previousConfigDir := paths.ConfigDir()
+	paths.SetApplicationPathOverrides(configDir, "", "")
+	t.Cleanup(func() { paths.SetApplicationPathOverrides(previousConfigDir, "", "") })
+
+	dsn, err := applyDatabaseTLSFiles(config.DatabaseConfig{
+		URL:   "https://db.example.test",
+		SSLCA: "missing-private-ca.pem",
+	}, "libsql", "https://db.example.test")
+	if err != nil {
+		t.Fatalf("libSQL should ignore db.ssl_ca and use system trust: %v", err)
+	}
+	if dsn != "https://db.example.test" {
+		t.Fatalf("DSN = %q, want HTTPS URL unchanged", dsn)
+	}
+}
+
+func TestLibSQLClientCertificateEnablesTLSAndRejectsDisable(t *testing.T) {
+	configDir := t.TempDir()
+	sslDir := filepath.Join(configDir, "ssl")
+	if err := os.Mkdir(sslDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeDatabaseClientCertificate(t, sslDir)
+	previousConfigDir := paths.ConfigDir()
+	paths.SetApplicationPathOverrides(configDir, "", "")
+	t.Cleanup(func() { paths.SetApplicationPathOverrides(previousConfigDir, "", "") })
+	previousTransport := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = previousTransport })
+	config := config.DatabaseConfig{URL: "http://127.0.0.1:8080", SSLCert: "client.pem", SSLKey: "client-key.pem"}
+	dsn, err := applyDatabaseTLSFiles(config, "libsql", config.URL)
+	if err != nil {
+		t.Fatalf("client certificate did not enable TLS: %v", err)
+	}
+	if dsn != "https://127.0.0.1:8080" {
+		t.Fatalf("DSN = %q, want HTTPS after enabling TLS", dsn)
+	}
+	config.SSLMode = "disable"
+	if _, err := applyDatabaseTLSFiles(config, "libsql", config.URL); err == nil {
+		t.Fatal("sslmode=disable with a client certificate was accepted")
+	}
+}
+
+func TestLibSQLSSLModeEnablesTLSForHTTPURL(t *testing.T) {
+	config := config.DatabaseConfig{URL: "http://127.0.0.1:8080", SSLMode: "require"}
+	dsn, err := applyDatabaseTLSFiles(config, "libsql", config.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dsn != "https://127.0.0.1:8080" {
+		t.Fatalf("DSN = %q, want HTTPS for sslmode=require", dsn)
+	}
+}
+
+func writeDatabaseClientCertificate(t *testing.T, dir string) (string, string) {
+	t.Helper()
+	now := time.Now().UTC()
+	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(42),
+		Subject:      pkix.Name{CommonName: "Database Test Client"},
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	certificateDER, err := x509.CreateCertificate(rand.Reader, template, template, &privateKey.PublicKey, privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateKeyDER, err := x509.MarshalPKCS8PrivateKey(privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificatePath := filepath.Join(dir, "client.pem")
+	privateKeyPath := filepath.Join(dir, "client-key.pem")
+	if err := os.WriteFile(certificatePath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificateDER}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(privateKeyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privateKeyDER}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return certificatePath, privateKeyPath
+}
+
+type requestRecorder struct {
+	count int
+}
+
+func (r *requestRecorder) RoundTrip(*http.Request) (*http.Response, error) {
+	r.count++
+	return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
 }

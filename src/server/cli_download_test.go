@@ -193,6 +193,8 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 	require.Equal(t, http.StatusOK, initialResponse.StatusCode)
 	lastModified := initialResponse.Header.Get("Last-Modified")
 	require.NotEmpty(t, lastModified)
+	etag := initialResponse.Header.Get("ETag")
+	require.NotEmpty(t, etag)
 
 	tests := []struct {
 		name         string
@@ -207,6 +209,19 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 			status:       http.StatusPartialContent,
 			contentRange: "bytes 0-1/11",
 			body:         "cl",
+		},
+		{
+			name:         "matching strong entity tag applies range",
+			ifRange:      etag,
+			status:       http.StatusPartialContent,
+			contentRange: "bytes 0-1/11",
+			body:         "cl",
+		},
+		{
+			name:    "weak entity tag ignores range",
+			ifRange: "W/" + etag,
+			status:  http.StatusOK,
+			body:    "cli release",
 		},
 		{
 			name:    "mismatching date ignores range",

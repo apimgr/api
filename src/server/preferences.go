@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	commonhttp "github.com/apimgr/api/src/common/httputil"
 	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/apimgr/api/src/config"
@@ -621,9 +622,12 @@ func preferencesSyncPageHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		query := preferenceQuery(theme, lang)
 		shareURL := requestBaseURL(r) + prefImportPath + "?" + query
 		code := preferenceCode(query)
-		accept := r.Header.Get("Accept")
 		w.Header().Add("Vary", "Accept")
-		if strings.Contains(accept, "text/plain") {
+		if commonhttp.AcceptsMediaType(r, "application/json") {
+			writePreferenceJSON(w, r, []string(nil), []string(nil), shareURL, code)
+			return
+		}
+		if commonhttp.AcceptsMediaType(r, "text/plain") {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusOK)
@@ -632,11 +636,6 @@ func preferencesSyncPageHandler(cfg *config.ServerConfig) http.HandlerFunc {
 			}
 			return
 		}
-		if strings.Contains(accept, "application/json") {
-			writePreferenceJSON(w, r, []string(nil), []string(nil), shareURL, code)
-			return
-		}
-
 		data := newPageData(cfg, r, "preferences")
 		data.PageTitle = i18n.Translate(data.Lang, "page_text.text.sync.preferences.fc79211080")
 		data.PageDescription = i18n.Translate(data.Lang, "page_text.text.transfer.your.theme.and.language.settings.be.b75518dbbc")

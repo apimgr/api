@@ -92,9 +92,16 @@ func TestRFC9110Section72HTTP11RequestRequiresOneHost(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		request string
+		status  int
 	}{
-		{name: "missing Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\n\r\n"},
-		{name: "duplicate Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: example.test\r\nHost: example.test\r\n\r\n"},
+		{name: "missing Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\n\r\n", status: http.StatusBadRequest},
+		{name: "duplicate Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: example.test\r\nHost: example.test\r\n\r\n", status: http.StatusBadRequest},
+		{name: "empty Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost:\r\n\r\n", status: http.StatusBadRequest},
+		{name: "malformed Host port", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: example.test:invalid\r\n\r\n", status: http.StatusBadRequest},
+		{name: "conflicting duplicate Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: example.test\r\nHost: other.example.test\r\n\r\n", status: http.StatusBadRequest},
+		{name: "valid DNS Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: example.test\r\n\r\n", status: http.StatusOK},
+		{name: "valid IPv4 Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: 192.0.2.10:8080\r\n\r\n", status: http.StatusOK},
+		{name: "valid bracketed IPv6 Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: [2001:db8::1]:443\r\n\r\n", status: http.StatusOK},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			connection, err := net.DialTimeout("tcp", httpServer.Listener.Addr().String(), 5*time.Second)
@@ -107,7 +114,7 @@ func TestRFC9110Section72HTTP11RequestRequiresOneHost(t *testing.T) {
 			require.NoError(t, err)
 			defer func() { require.NoError(t, response.Body.Close()) }()
 
-			require.Equal(t, http.StatusBadRequest, response.StatusCode)
+			require.Equal(t, test.status, response.StatusCode)
 		})
 	}
 }
@@ -333,6 +340,7 @@ func TestRFC9110Section1021AllowHeaderIncludesHEADAndSupportedMethods(t *testing
 		{path: "/api/v1/server/healthz", method: http.MethodPatch, allow: "GET, HEAD"},
 		{path: "/api/v1/server/reports/default", method: http.MethodGet, allow: http.MethodPost},
 		{path: "/api/v1/server/mcp", method: http.MethodGet, allow: http.MethodPost},
+		{path: "/api/v1/server/preferences/tokens/client-id", method: http.MethodGet, allow: "PATCH, DELETE"},
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			request, err := http.NewRequest(test.method, httpServer.URL+test.path, nil)
@@ -343,6 +351,33 @@ func TestRFC9110Section1021AllowHeaderIncludesHEADAndSupportedMethods(t *testing
 
 			require.Equal(t, http.StatusMethodNotAllowed, response.StatusCode)
 			require.Equal(t, test.allow, response.Header.Get("Allow"))
+		})
+	}
+}
+
+func TestRFC9110Section1021CORSMethodMatrixMatchesRegisteredRoutes(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	tests := []struct {
+		path    string
+		methods string
+	}{
+		{path: "/api/v1/server/healthz", methods: "GET, HEAD, OPTIONS"},
+		{path: "/api/v1/server/graphql", methods: "GET, HEAD, POST, OPTIONS"},
+		{path: "/api/v1/server/preferences/tokens/client-id", methods: "PATCH, DELETE, OPTIONS"},
+		{path: "/api/v1/server/mcp", methods: "POST, OPTIONS"},
+	}
+	for _, test := range tests {
+		t.Run(test.path, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodOptions, httpServer.URL+test.path, nil)
+			require.NoError(t, err)
+			request.Header.Set("Origin", "https://allowed.example.test")
+			request.Header.Set("Access-Control-Request-Method", http.MethodPost)
+			response, err := httpServer.Client().Do(request)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			require.Equal(t, http.StatusNoContent, response.StatusCode)
+			require.Equal(t, test.methods, response.Header.Get("Access-Control-Allow-Methods"))
 		})
 	}
 }

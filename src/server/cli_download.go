@@ -67,7 +67,8 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 			return
 		}
 		defer func() { _ = file.Close() }()
-		if actual, err := hashOpenFile(file); err != nil || actual != release.SHA256 {
+		actual, err := hashOpenFile(file)
+		if err != nil || actual != release.SHA256 {
 			http.NotFound(w, r)
 			return
 		}
@@ -78,6 +79,7 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+		w.Header().Set("ETag", fmt.Sprintf("\"%s\"", actual))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if rangeValue := r.Header.Get("Range"); rangeValue != "" && !validByteRangeSet(rangeValue) {
 			r.Header.Del("Range")

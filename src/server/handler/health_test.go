@@ -466,6 +466,9 @@ func TestNegotiateHealthFormat_API(t *testing.T) {
 		{"empty UA is non-interactive", "/server/healthz", "", "", "text"},
 		{"browser UA defaults to json for API", "/server/healthz", "", "Mozilla/5.0 (Macintosh)", "json"},
 		{"explicit json accept", "/server/healthz", "application/json", "Mozilla/5.0", "json"},
+		{"zero quality JSON falls through to curl detection", "/server/healthz", "application/json;q=0", "curl/8.0", "text"},
+		{"JSONP does not match JSON", "/server/healthz", "application/jsonp", "Mozilla/5.0", "json"},
+		{"positive quality text is accepted", "/server/healthz", "text/plain;q=0.5", "Mozilla/5.0", "text"},
 	}
 
 	for _, tt := range tests {
@@ -497,6 +500,9 @@ func TestNegotiateHealthFormat_Frontend(t *testing.T) {
 		{"curl UA defaults to text", "", "curl/8.0", "text"},
 		{"browser UA defaults to html", "", "Mozilla/5.0 (Macintosh)", "html"},
 		{"empty UA defaults to text", "", "", "text"},
+		{"zero quality HTML falls through to curl detection", "text/html;q=0", "curl/8.0", "text"},
+		{"positive quality HTML is accepted", "text/html;q=0.5", "Mozilla/5.0", "html"},
+		{"JSONP does not match JSON", "application/jsonp", "Mozilla/5.0", "html"},
 	}
 
 	for _, tt := range tests {

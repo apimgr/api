@@ -64,8 +64,9 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	apiCacheRoutes := make([]swagger.Route, 0)
 
 	// Core middleware
-	// This must be outermost so path validation and maintenance rejections are
-	// included in the persistent request count.
+	// Reject malformed authorities before request accounting. Request counters
+	// then include path validation and maintenance rejections.
+	r.Use(requestHostValidationMiddleware)
 	r.Use(healthStatsMiddleware)
 	r.Use(urlNormalizationMiddleware)
 	r.Use(requestIDMiddleware)

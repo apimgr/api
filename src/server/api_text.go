@@ -87,11 +87,10 @@ func apiRequestWantsText(r *http.Request, projectName string) bool {
 	if strings.HasSuffix(r.URL.Path, ".txt") {
 		return true
 	}
-	accept := strings.ToLower(r.Header.Get("Accept"))
-	if strings.Contains(accept, "application/json") {
+	if commonhttp.AcceptsMediaType(r, "application/json") {
 		return false
 	}
-	if strings.Contains(accept, "text/plain") {
+	if commonhttp.AcceptsMediaType(r, "text/plain") {
 		return true
 	}
 	return commonhttp.IsNonInteractiveClient(r, projectName)

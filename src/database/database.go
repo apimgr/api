@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,10 +25,11 @@ import (
 )
 
 var (
-	serverDB     *sql.DB
-	serverStore  *Store
-	serverDriver string
-	mu           sync.RWMutex
+	serverDB            *sql.DB
+	serverStore         *Store
+	serverDriver        string
+	serverLibSQLTLSHost string
+	mu                  sync.RWMutex
 )
 
 // TableName maps a fixed application table or index name to the configured
@@ -166,6 +168,20 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	default:
 		return fmt.Errorf("unsupported database driver: %s", dbCfg.Driver)
 	}
+	libSQLTLSHost := ""
+	libSQLTLSPublished := false
+	if driver == "libsql" && dbCfg.SSLCert != "" {
+		parsed, parseErr := url.Parse(dsn)
+		if parseErr != nil || parsed.Host == "" {
+			return errors.New("invalid libSQL database URL")
+		}
+		libSQLTLSHost = strings.ToLower(parsed.Host)
+		defer func() {
+			if !libSQLTLSPublished {
+				clearLibSQLClientCertificate(libSQLTLSHost)
+			}
+		}()
+	}
 
 	// Keep the remote driver on its configured pool; local SQLite uses
 	// separate query-only readers and a one-connection immediate writer.
@@ -230,7 +246,9 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 			serverStore = nil
 			serverDriver = driver
 			serverCache = cache
+			serverLibSQLTLSHost = libSQLTLSHost
 			mu.Unlock()
+			libSQLTLSPublished = true
 			startConnStatsSampler(db)
 			go cache.run()
 			cache.beginDegraded(err)
@@ -254,7 +272,9 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 						serverStore = nil
 						serverDriver = driver
 						serverCache = cache
+						serverLibSQLTLSHost = libSQLTLSHost
 						mu.Unlock()
+						libSQLTLSPublished = true
 						startConnStatsSampler(db)
 						go cache.run()
 						cache.beginDegraded(err)
@@ -339,7 +359,9 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	serverStore = store
 	serverDriver = driver
 	serverCache = cache
+	serverLibSQLTLSHost = libSQLTLSHost
 	mu.Unlock()
+	libSQLTLSPublished = true
 
 	// Publish the connection-pool gauges required by AI.md PART 20. The
 	// sampler is owned by this package and stopped in Close().
@@ -468,6 +490,9 @@ func Close() error {
 		cache := serverCache
 		serverCache = nil
 		serverDriver = ""
+		libSQLTLSHost := serverLibSQLTLSHost
+		serverLibSQLTLSHost = ""
+		clearLibSQLClientCertificate(libSQLTLSHost)
 		var err error
 		if cache != nil {
 			if cacheErr := cache.close(); cacheErr != nil {

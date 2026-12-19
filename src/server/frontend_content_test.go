@@ -99,6 +99,39 @@ func TestFrontendTextNegotiationHonorsExplicitHTMLPrecedence(t *testing.T) {
 	assert.Contains(t, response.Body.String(), "<html>")
 }
 
+func TestRFC9110Section125FrontendNegotiationParsesAcceptQuality(t *testing.T) {
+	tests := []struct {
+		name      string
+		accept    string
+		userAgent string
+		wantType  string
+	}{
+		{name: "zero quality plain is absent", accept: "text/plain;q=0", userAgent: "Mozilla/5.0", wantType: "text/html"},
+		{name: "exact JSON ignores charset", accept: "application/json; charset=utf-8", userAgent: "Mozilla/5.0", wantType: "application/json"},
+		{name: "JSONP is not JSON", accept: "application/jsonp", userAgent: "curl/8.0", wantType: "text/plain"},
+		{name: "wildcard leaves browser default", accept: "*/*", userAgent: "Mozilla/5.0", wantType: "text/html"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := frontendJSONMiddleware(newTestConfig(t))(frontendTextMiddleware("api")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/api/") {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write([]byte("<html><body>page</body></html>"))
+			})))
+			request := httptest.NewRequest(http.MethodGet, "/about", nil)
+			request.Header.Set("Accept", test.accept)
+			request.Header.Set("User-Agent", test.userAgent)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			assert.Contains(t, response.Header().Get("Content-Type"), test.wantType)
+		})
+	}
+}
+
 func TestFrontendJSONNegotiationPreservesRootMetricsAliases(t *testing.T) {
 	for _, path := range []string{"/metrics", "/metrics/prometheus"} {
 		t.Run(path, func(t *testing.T) {

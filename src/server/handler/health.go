@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/apimgr/api/src/cache"
+	commonhttp "github.com/apimgr/api/src/common/httputil"
 	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/apimgr/api/src/config"
@@ -581,7 +582,9 @@ func ServerHealthz(cfg *config.ServerConfig, htmlDefault bool, htmlRenderer ...f
 // (/server/healthz) priority order; false selects the API
 // (/api/{api_version}/server/healthz) order.
 func negotiateHealthFormat(r *http.Request, htmlDefault bool) string {
-	accept := strings.ToLower(r.Header.Get("Accept"))
+	acceptsJSON := commonhttp.AcceptsMediaType(r, "application/json")
+	acceptsHTML := commonhttp.AcceptsMediaType(r, "text/html")
+	acceptsText := commonhttp.AcceptsMediaType(r, "text/plain")
 
 	if !htmlDefault {
 		// API priority: .txt extension, explicit Accept headers, then
@@ -589,10 +592,10 @@ func negotiateHealthFormat(r *http.Request, htmlDefault bool) string {
 		if strings.HasSuffix(r.URL.Path, ".txt") {
 			return "text"
 		}
-		if strings.Contains(accept, "application/json") {
+		if acceptsJSON {
 			return "json"
 		}
-		if strings.Contains(accept, "text/plain") {
+		if acceptsText {
 			return "text"
 		}
 		if isNonInteractiveClient(r) {
@@ -604,11 +607,11 @@ func negotiateHealthFormat(r *http.Request, htmlDefault bool) string {
 	// Frontend priority: explicit Accept headers, non-interactive clients,
 	// then browser HTML.
 	switch {
-	case strings.Contains(accept, "application/json"):
+	case acceptsJSON:
 		return "json"
-	case strings.Contains(accept, "text/html"):
+	case acceptsHTML:
 		return "html"
-	case strings.Contains(accept, "text/plain"):
+	case acceptsText:
 		return "text"
 	}
 	if isNonInteractiveClient(r) {
