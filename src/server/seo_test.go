@@ -37,7 +37,7 @@ func TestSitemapHandlerUsesRequestOriginAndPublicRoutes(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "http://site.example/api/")
 }
 
-func TestRFC9111Section421And43FeedFreshnessAndValidation(t *testing.T) {
+func TestRFC9110Sections1312And1545FeedValidationAndRFC9111Section5221MaxAge(t *testing.T) {
 	t.Setenv("DOMAIN", "")
 	cfg := config.DefaultConfig()
 	cfg.Server.Port = ""
