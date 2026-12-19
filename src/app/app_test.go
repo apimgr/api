@@ -27,13 +27,6 @@ func TestExitCodeUsesTwoForUsageErrors(t *testing.T) {
 	}
 }
 
-func TestStartupURLsOmitUnresolvedHost(t *testing.T) {
-	got := buildStartupURLs("8080", "", func(string, bool) string { return "" })
-	if len(got) != 0 {
-		t.Fatalf("buildStartupURLs() = %q, want no URLs when hostname is unresolved", got)
-	}
-}
-
 func TestShouldDaemonizeManuallyOnlyWithoutServiceManager(t *testing.T) {
 	for _, test := range []struct {
 		name      string

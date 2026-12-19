@@ -123,6 +123,48 @@ func TestGetDisplayURLUsesResolvedDomainAndStripsDefaultPorts(t *testing.T) {
 	assert.Equal(t, "https://api.example.com:8443", GetDisplayURL("api", 8443, true))
 }
 
+func TestBuildStartupURLUsesOnlyConfiguredOrigin(t *testing.T) {
+	t.Setenv("DOMAIN", "api.example.com")
+	previous := config.Get()
+	t.Cleanup(func() { config.Set(previous) })
+	cfg := config.DefaultConfig()
+	cfg.Server.Port = "8443"
+	cfg.Server.SSL.Enabled = true
+	config.Set(cfg)
+
+	got, ok := BuildStartupURL("server/docs")
+	assert.True(t, ok)
+	assert.Equal(t, "https://api.example.com:8443/server/docs", got)
+}
+
+func TestBuildStartupURLUsesHTTPSListenerForDualPort(t *testing.T) {
+	t.Setenv("DOMAIN", "api.example.com")
+	previous := config.Get()
+	t.Cleanup(func() { config.Set(previous) })
+	cfg := config.DefaultConfig()
+	cfg.Server.Port = "8080,8443"
+	cfg.Server.SSL.Enabled = true
+	config.Set(cfg)
+
+	got, ok := BuildStartupURL("")
+	assert.True(t, ok)
+	assert.Equal(t, "https://api.example.com:8443", got)
+}
+
+func TestBuildStartupURLOmitsUnresolvedOrigin(t *testing.T) {
+	t.Setenv("DOMAIN", "localhost")
+	t.Setenv("HOSTNAME", "localhost")
+	previous := config.Get()
+	t.Cleanup(func() { config.Set(previous) })
+	cfg := config.DefaultConfig()
+	cfg.Server.Port = "8080"
+	config.Set(cfg)
+
+	got, ok := BuildStartupURL("/")
+	assert.False(t, ok)
+	assert.Empty(t, got)
+}
+
 func TestIsDevTLD(t *testing.T) {
 	for _, host := range []string{"localhost", "api", "dev.api", "example.test", "node.home.arpa", "node.localhost"} {
 		assert.True(t, isDevTLD(host, "api"), host)

@@ -147,6 +147,52 @@ func BuildURL(r *http.Request, path string) string {
 	return fmt.Sprintf("%s://%s%s", proto, host, path)
 }
 
+// BuildStartupURL resolves an absolute URL from the effective startup
+// configuration without using request headers or a request Host value.
+func BuildStartupURL(path string) (string, bool) {
+	cfg := config.Get()
+	if cfg == nil {
+		return "", false
+	}
+	host := GetFQDN(paths.ProjectName)
+	if !isPublicURLHost(host) {
+		return "", false
+	}
+
+	ports := strings.Split(cfg.Server.Port, ",")
+	for i := range ports {
+		ports[i] = strings.TrimSpace(ports[i])
+	}
+	proto, port := "http", ""
+	switch {
+	case len(ports) == 2:
+		proto, port = "https", ports[1]
+	case cfg.Server.SSL.Enabled:
+		proto, port = "https", ports[0]
+	case len(ports) == 1 && ports[0] == "443":
+		proto, port = "https", ports[0]
+	case len(ports) == 1:
+		port = ports[0]
+	default:
+		return "", false
+	}
+	if !validPort(port) {
+		return "", false
+	}
+	if port == "80" && proto == "http" || port == "443" && proto == "https" {
+		port = ""
+	}
+	if port != "" {
+		host = net.JoinHostPort(host, port)
+	} else if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if path != "" && !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return fmt.Sprintf("%s://%s%s", proto, host, path), true
+}
+
 // GetFQDN resolves the static hostname used when no request context is
 // available. DOMAIN is the explicit override; server.fqdn is informational
 // configuration and is not an origin source.

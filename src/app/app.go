@@ -1334,13 +1334,13 @@ func resolvePorts(cfg *config.ServerConfig) (httpPort, httpsPort string) {
 }
 
 func printStartup(cfg *config.ServerConfig, binaryName string) error {
-	httpPort, httpsPort := resolvePorts(cfg)
 	if server.GetFQDN(paths.ProjectName) == "" {
 		log.Print("Warning: public hostname is unresolved; set DOMAIN to configure a public host")
 	}
-	urls := buildStartupURLs(httpPort, httpsPort, func(port string, isHTTPS bool) string {
-		return server.GetDisplayURL(paths.ProjectName, portNumber(port), isHTTPS)
-	})
+	urls := []string{}
+	if baseURL, ok := server.BuildStartupURL(""); ok {
+		urls = append(urls, baseURL, baseURL+"/server/docs/swagger", baseURL+"/server/docs/graphql")
+	}
 	lang := appmode.GetLang()
 	return banner.PrintStartup(banner.BannerConfig{
 		AppName: binaryName, Version: Version, AppMode: cfg.Server.Mode,
@@ -1349,23 +1349,6 @@ func printStartup(cfg *config.ServerConfig, binaryName string) error {
 		Terminal:    display.DetectDisplayEnv(),
 		StartupTime: time.Now().Format("January 02, 2006 at 15:04:05 MST"),
 	})
-}
-
-func buildStartupURLs(httpPort, httpsPort string, displayURL func(port string, isHTTPS bool) string) []string {
-	urls := make([]string, 0, 6)
-	if httpPort != "" {
-		base := displayURL(httpPort, false)
-		if base != "" {
-			urls = append(urls, base, base+"/server/docs/swagger", base+"/server/docs/graphql")
-		}
-	}
-	if httpsPort != "" {
-		base := displayURL(httpsPort, true)
-		if base != "" {
-			urls = append(urls, base, base+"/server/docs/swagger", base+"/server/docs/graphql")
-		}
-	}
-	return urls
 }
 
 func portNumber(value string) int {
