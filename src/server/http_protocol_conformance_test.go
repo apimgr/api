@@ -1,10 +1,13 @@
 package server
 
 import (
+	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/apimgr/api/src/database"
 	"github.com/apimgr/api/src/paths"
@@ -44,6 +47,33 @@ func TestRFC9112Section21ListenerUsesHTTP11(t *testing.T) {
 	require.Equal(t, "HTTP/1.1", response.Proto)
 	_, err = io.Copy(io.Discard, response.Body)
 	require.NoError(t, err)
+}
+
+func TestRFC9110Section72HTTP11RequestRequiresOneHost(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+
+	for _, test := range []struct {
+		name    string
+		request string
+	}{
+		{name: "missing Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\n\r\n"},
+		{name: "duplicate Host", request: "GET /api/v1/server/healthz HTTP/1.1\r\nHost: example.test\r\nHost: example.test\r\n\r\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			connection, err := net.DialTimeout("tcp", httpServer.Listener.Addr().String(), 5*time.Second)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, connection.Close()) }()
+
+			_, err = io.WriteString(connection, test.request)
+			require.NoError(t, err)
+			response, err := http.ReadResponse(bufio.NewReader(connection), &http.Request{Method: http.MethodGet})
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+
+			require.Equal(t, http.StatusBadRequest, response.StatusCode)
+		})
+	}
 }
 
 func TestRFC9110Section932HEADHealthResponseMatchesGET(t *testing.T) {
