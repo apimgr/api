@@ -49,6 +49,24 @@ func TestRFC9112Section21ListenerUsesHTTP11(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestRFC9112Section63ConflictingContentLengthRejected(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+
+	connection, err := net.DialTimeout("tcp", httpServer.Listener.Addr().String(), 5*time.Second)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, connection.Close()) }()
+
+	request := "POST /api/v1/server/healthz HTTP/1.1\r\nHost: example.test\r\nContent-Length: 0\r\nContent-Length: 1\r\n\r\nx"
+	_, err = io.WriteString(connection, request)
+	require.NoError(t, err)
+	response, err := http.ReadResponse(bufio.NewReader(connection), &http.Request{Method: http.MethodPost})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+}
+
 func TestRFC9110Section72HTTP11RequestRequiresOneHost(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
