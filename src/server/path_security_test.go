@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestRFC3986Section524RemoveDotSegmentsRejectsTraversal(t *testing.T) {
+func TestRequestPathNormalizationRejectsDotSegmentTraversal(t *testing.T) {
 	tests := []struct {
 		name         string
 		path         string
