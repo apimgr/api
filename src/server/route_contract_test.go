@@ -36,7 +36,7 @@ func TestAPIRouteContractDrift(t *testing.T) {
 	cfg.Server.RateLimit.Read.Requests = 10000
 	cfg.Server.Healthz.Root.Enabled = true
 	srv := newTestServer(t, cfg)
-	router, ok := srv.Handler.(*chi.Mux)
+	router, ok := srv.Handler.(chi.Router)
 	require.True(t, ok, "server handler should be a chi router")
 
 	want := readIDEAProjectRoutes(t, cfg)
@@ -120,7 +120,7 @@ func TestAPIRouteContractDrift(t *testing.T) {
 func TestProjectPageRouteContractDrift(t *testing.T) {
 	cfg := newTestConfig(t)
 	srv := newTestServer(t, cfg)
-	router, ok := srv.Handler.(*chi.Mux)
+	router, ok := srv.Handler.(chi.Router)
 	require.True(t, ok, "server handler should be a chi router")
 
 	want := readIDEAProjectPageRoutes(t, cfg, router)
@@ -539,7 +539,7 @@ func isAPIContractPath(path string) bool {
 
 func TestOwnerTokenWebRoutesAreMounted(t *testing.T) {
 	srv := newTestServer(t, newTestConfig(t))
-	router, ok := srv.Handler.(*chi.Mux)
+	router, ok := srv.Handler.(chi.Router)
 	require.True(t, ok, "server handler should be a chi router")
 
 	want := map[string]struct{}{

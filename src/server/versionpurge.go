@@ -61,6 +61,9 @@ func versionPurgeResponse(w http.ResponseWriter, r *http.Request, canPurge bool)
 	if c, err := r.Cookie(buildCookieName); canPurge && err == nil && c.Value != stamp {
 		w.Header().Set("Clear-Site-Data", `"cache", "storage"`)
 	}
+	if r.Method == http.MethodHead {
+		return
+	}
 	// Essential cookie (no consent required) — the stamp is public build
 	// metadata, so it is deliberately not HttpOnly. Secure is set only on a
 	// TLS request: browsers silently drop a Secure cookie sent over plain

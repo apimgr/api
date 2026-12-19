@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/apimgr/api/src/config"
@@ -12,10 +13,15 @@ import (
 
 // newCORSTestHandler wraps corsMiddleware around a trivial 200-OK handler.
 func newCORSTestHandler(cfg *config.ServerConfig) http.Handler {
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	router := chi.NewRouter()
+	router.Use(corsMiddleware(cfg, router))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	return corsMiddleware(cfg)(next)
+	router.Get("/", handler)
+	router.Post("/", handler)
+	router.Method(http.MethodOptions, "/", handler)
+	return router
 }
 
 // TestCORSMiddleware_Wildcard covers the default "*" resolution: a literal
@@ -114,12 +120,30 @@ func TestCORSMiddleware_PreflightAllowed(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusNoContent, rec.Code)
-	assert.Equal(t, corsAllowedMethods, rec.Header().Get("Access-Control-Allow-Methods"))
+	assert.Equal(t, "GET, HEAD, POST, OPTIONS", rec.Header().Get("Access-Control-Allow-Methods"))
 	assert.Equal(t, corsAllowedHeaders, rec.Header().Get("Access-Control-Allow-Headers"))
 	assert.Contains(t, corsAllowedHeaders, "MCP-Protocol-Version")
 	assert.Contains(t, corsAllowedHeaders, "Mcp-Method")
 	assert.Contains(t, corsAllowedHeaders, "Mcp-Name")
 	assert.Equal(t, "86400", rec.Header().Get("Access-Control-Max-Age"))
+}
+
+func TestCORSMiddleware_PreflightUnmatchedPathHasNoCORSHeaders(t *testing.T) {
+	resetLearnedOrigins()
+	t.Setenv("DOMAIN", "")
+	cfg := &config.ServerConfig{}
+	cfg.Web.CORS.AllowedOrigins = []string{"https://allowed.example.com"}
+	handler := newCORSTestHandler(cfg)
+
+	req := httptest.NewRequest(http.MethodOptions, "/missing", nil)
+	req.Header.Set("Origin", "https://allowed.example.com")
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Empty(t, rec.Header().Get("Access-Control-Allow-Origin"))
+	assert.Empty(t, rec.Header().Get("Access-Control-Allow-Methods"))
 }
 
 // TestCORSMiddleware_PreflightRejected covers an OPTIONS preflight for a

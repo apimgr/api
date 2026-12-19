@@ -168,6 +168,9 @@ func TestVersionPurgeMiddlewareHTMLCacheHeadersAndPurgeEligibility(t *testing.T)
 			} else {
 				assert.Empty(t, res.Header.Get("Clear-Site-Data"))
 			}
+			if test.method == http.MethodHead {
+				assert.Nil(t, findCookie(res, buildCookieName))
+			}
 		})
 	}
 }

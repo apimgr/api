@@ -12,17 +12,8 @@ import (
 )
 
 func TestRFC9113Section32TLSALPNSelectsHTTP2(t *testing.T) {
-	cfg := newTestConfig(t)
-	cfg.Server.RateLimit.Read.Requests = 10000
-	cfg.Server.RateLimit.GlobalBurst = 10000
-	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
-	t.Cleanup(func() { require.NoError(t, database.Close()) })
-	require.NoError(t, database.EnsureAppSecrets(t.Context()))
-	require.NoError(t, database.EnsureCaptchaSchema(t.Context()))
-	require.NoError(t, database.EnsureRateLimitSchema(t.Context()))
-
-	appServer := newTestServer(t, cfg)
-	httpServer := httptest.NewUnstartedServer(appServer.Handler)
+	appHandler := newRFCProtocolTestHandler(t)
+	httpServer := httptest.NewUnstartedServer(appHandler)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	t.Cleanup(httpServer.Close)
@@ -37,4 +28,112 @@ func TestRFC9113Section32TLSALPNSelectsHTTP2(t *testing.T) {
 	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
 	_, err = io.Copy(io.Discard, response.Body)
 	require.NoError(t, err)
+}
+
+func TestRFC9112Section21ListenerUsesHTTP11(t *testing.T) {
+	appHandler := newRFCProtocolTestHandler(t)
+	httpServer := httptest.NewServer(appHandler)
+	t.Cleanup(httpServer.Close)
+
+	response, err := httpServer.Client().Get(httpServer.URL + "/api/v1/server/healthz")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, response.Body.Close()) })
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, 1, response.ProtoMajor)
+	require.Equal(t, 1, response.ProtoMinor)
+	require.Equal(t, "HTTP/1.1", response.Proto)
+	_, err = io.Copy(io.Discard, response.Body)
+	require.NoError(t, err)
+}
+
+func TestRFC9110Section932HEADHealthResponseMatchesGET(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	client := httpServer.Client()
+	url := httpServer.URL + "/api/v1/server/healthz"
+
+	getResponse, err := client.Get(url)
+	require.NoError(t, err)
+	getBody, err := io.ReadAll(getResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, getResponse.Body.Close())
+	require.NotEmpty(t, getBody)
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headResponse, err := client.Do(headRequest)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, headResponse.Body.Close()) }()
+
+	require.Equal(t, getResponse.StatusCode, headResponse.StatusCode)
+	for _, header := range []string{"Content-Type", "Cache-Control", "ETag", "Last-Modified", "Vary"} {
+		require.Equal(t, getResponse.Header.Values(header), headResponse.Header.Values(header), "HEAD must preserve GET representation metadata for %s", header)
+	}
+	headBody, err := io.ReadAll(headResponse.Body)
+	require.NoError(t, err)
+	require.Empty(t, headBody)
+}
+
+func TestRFC9110Section932HEADDoesNotTriggerBuildStampPurge(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	client := httpServer.Client()
+	url := httpServer.URL + "/server/about"
+
+	getRequest, err := http.NewRequest(http.MethodGet, url, nil)
+	require.NoError(t, err)
+	getRequest.AddCookie(&http.Cookie{Name: buildCookieName, Value: "stale-build"})
+	getResponse, err := client.Do(getRequest)
+	require.NoError(t, err)
+	getBody, err := io.ReadAll(getResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, getResponse.Body.Close())
+	require.NotEmpty(t, getBody)
+	require.NotEmpty(t, getResponse.Header.Values("Set-Cookie"))
+	require.Equal(t, `"cache", "storage"`, getResponse.Header.Get("Clear-Site-Data"))
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headRequest.AddCookie(&http.Cookie{Name: buildCookieName, Value: "stale-build"})
+	headResponse, err := client.Do(headRequest)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, headResponse.Body.Close()) }()
+
+	require.Equal(t, getResponse.StatusCode, headResponse.StatusCode)
+	for _, header := range []string{"Content-Type", "Cache-Control", "ETag", "Last-Modified", "Vary"} {
+		require.Equal(t, getResponse.Header.Values(header), headResponse.Header.Values(header), "HEAD must preserve GET representation metadata for %s", header)
+	}
+	require.Empty(t, headResponse.Header.Values("Set-Cookie"))
+	require.Empty(t, headResponse.Header.Get("Clear-Site-Data"))
+	headBody, err := io.ReadAll(headResponse.Body)
+	require.NoError(t, err)
+	require.Empty(t, headBody)
+}
+
+func TestRFC9110Section1021AllowHeaderIncludesHEAD(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+
+	request, err := http.NewRequest(http.MethodPatch, httpServer.URL+"/api/v1/server/healthz", nil)
+	require.NoError(t, err)
+	response, err := httpServer.Client().Do(request)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+
+	require.Equal(t, http.StatusMethodNotAllowed, response.StatusCode)
+	require.Equal(t, "GET, HEAD", response.Header.Get("Allow"))
+}
+
+func newRFCProtocolTestHandler(t *testing.T) http.Handler {
+	t.Helper()
+	cfg := newTestConfig(t)
+	cfg.Server.RateLimit.Read.Requests = 10000
+	cfg.Server.RateLimit.GlobalBurst = 10000
+	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
+	t.Cleanup(func() { require.NoError(t, database.Close()) })
+	require.NoError(t, database.EnsureAppSecrets(t.Context()))
+	require.NoError(t, database.EnsureCaptchaSchema(t.Context()))
+	require.NoError(t, database.EnsureRateLimitSchema(t.Context()))
+
+	return newTestServer(t, cfg).Handler
 }

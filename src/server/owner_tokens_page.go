@@ -61,7 +61,9 @@ func ownerTokensPageHandler(cfg *config.ServerConfig, cookieName, projectName st
 		credential, token, err := webOwnerCredential(r, cfg, cookieName)
 		if err == nil && credential.Kind == "primary" {
 			data.OwnerCookie = true
-			setOwnerTokenCookie(w, r, cfg, cookieName, token)
+			if r.Method != http.MethodHead {
+				setOwnerTokenCookie(w, r, cfg, cookieName, token)
+			}
 			tokens, listErr := database.ListOwnerTokens(r.Context(), database.GetServerDB(), credential.OwnerID)
 			if listErr == nil {
 				for i := range tokens {
@@ -74,21 +76,27 @@ func ownerTokensPageHandler(cfg *config.ServerConfig, cookieName, projectName st
 			}
 			if data.PrimaryToken == nil {
 				data.OwnerCookie = false
-				clearOwnerTokenCookie(w, r, cookieName)
-			}
-			if card, ok := consumeOwnerTokenView(w, r, projectName); ok {
-				var revealErr error
-				if card == "primary" {
-					data.RevealedToken, revealErr = database.RevealOwnerToken(r.Context(), database.GetServerDB(), credential.OwnerID, credential.TokenID, ownerEncryptionKeys(cfg)...)
-				} else if card != "" {
-					data.RevealedToken, revealErr = database.RevealLinkedOwnerToken(r.Context(), database.GetServerDB(), credential.OwnerID, card, ownerEncryptionKeys(cfg)...)
+				if r.Method != http.MethodHead {
+					clearOwnerTokenCookie(w, r, cookieName)
 				}
-				if revealErr == nil {
-					data.RevealedCard = card
+			}
+			if r.Method != http.MethodHead {
+				if card, ok := consumeOwnerTokenView(w, r, projectName); ok {
+					var revealErr error
+					if card == "primary" {
+						data.RevealedToken, revealErr = database.RevealOwnerToken(r.Context(), database.GetServerDB(), credential.OwnerID, credential.TokenID, ownerEncryptionKeys(cfg)...)
+					} else if card != "" {
+						data.RevealedToken, revealErr = database.RevealLinkedOwnerToken(r.Context(), database.GetServerDB(), credential.OwnerID, card, ownerEncryptionKeys(cfg)...)
+					}
+					if revealErr == nil {
+						data.RevealedCard = card
+					}
 				}
 			}
 		} else if cookie, cookieErr := r.Cookie(cookieName); cookieErr == nil && cookie.Value != "" {
-			clearOwnerTokenCookie(w, r, cookieName)
+			if r.Method != http.MethodHead {
+				clearOwnerTokenCookie(w, r, cookieName)
+			}
 		}
 		switch r.URL.Query().Get("status") {
 		case "created":

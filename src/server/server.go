@@ -110,7 +110,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	r.Use(blocklistMiddleware(cfg))
 	r.Use(RateLimitMiddleware(cfg))
 	r.Use(geoIPMiddleware(cfg))
-	r.Use(corsMiddleware(cfg))
+	r.Use(corsMiddleware(cfg, r))
 	r.Use(versionPurgeMiddleware)
 
 	// Static files
@@ -783,13 +783,16 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 			reportsMethodNotAllowed(w, request)
 			return
 		}
+		if methods, matched := routeMethods(r, request, false); matched {
+			w.Header().Set("Allow", methods)
+		}
 		frontendMethodNotAllowedHandler(cfg)(w, request)
 	})
 
 	SetHTTPTimeouts(limits)
 	return &http.Server{
 		Addr:      fmt.Sprintf("%s:%s", cfg.Server.Address, cfg.Server.Port),
-		Handler:   r,
+		Handler:   headAwareRouter{Mux: r},
 		ConnState: TimeoutConnState,
 	}
 }

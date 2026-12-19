@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/apimgr/api/src/common/i18n"
+	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
 )
@@ -644,7 +644,9 @@ func preferencesSyncPostHandler(w http.ResponseWriter, r *http.Request) {
 func preferencesImportHandler(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	values := mergedPreferenceInput(query.Get("code"), query)
-	applyPreferenceValues(w, r, values, false)
+	if r.Method != http.MethodHead {
+		applyPreferenceValues(w, r, values, false)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	redirectSeeOtherNoBody(w, preferenceRedirectTarget(r))
 }

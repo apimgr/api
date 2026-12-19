@@ -280,6 +280,18 @@ func TestPreferencesSaveRequiresPreferenceConsent(t *testing.T) {
 
 // Import must set cookies then redirect so the code never lingers in history.
 func TestPreferencesImportHandler(t *testing.T) {
+	t.Run("HEAD redirects without changing preference cookies", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodHead, "/server/preferences/sync/import?theme=dark&lang=fr", nil)
+		req.Host = "example.com"
+		w := httptest.NewRecorder()
+
+		preferencesImportHandler(w, req)
+
+		assert.Equal(t, http.StatusSeeOther, w.Code)
+		assert.Equal(t, "/", w.Header().Get("Location"))
+		assert.Empty(t, w.Header().Values("Set-Cookie"))
+	})
+
 	t.Run("query parameters", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/server/preferences/sync/import?theme=auto&lang=ja", nil)
 		req.Host = "example.com"
