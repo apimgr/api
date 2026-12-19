@@ -148,15 +148,15 @@ type Version {
 `
 }
 
-// HandleQuery handles read-only GraphQL queries over GET or POST.
+// HandleQuery handles read-only GraphQL queries over GET, HEAD, or POST.
 func HandleQuery(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		writeTransportError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed")
 		return
 	}
 
 	var req Request
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		req.Query = r.URL.Query().Get("query")
 		req.OperationName = r.URL.Query().Get("operationName")
 		if rawVariables := r.URL.Query().Get("variables"); rawVariables != "" {
