@@ -15,5 +15,4 @@
   - RFC 3986 now covers malformed percent escapes, reserved/unreserved normalization, IPv6 literals and reg-name hosts, port cases, Unicode/query delimiters, and traversal rejection; complete dot-segment normalization remains. Base-URI relative-reference resolution remains excluded.
   - IDEA.md's normative-reference list needs a role-to-section/MUST mapping or a specific non-goal reason for every excluded reference, including content codings, language tags, HPACK, ALPN, TLS PKI/identity, cookies, and TCP.
   - Verify each requirement against AI.md PART 14 and the normative RFC text. Add section-named conformance tests or precise IDEA.md non-goal rows before closing this item.
-- [ ] Resolve the AI.md conflict over libSQL TLS file support with user direction; retain the implemented system-trust-only behavior until the spec is clarified.
 - [ ] Ask before changing the contradictory URL-scheme wording in AI.md; until then, retain the later persisted-scheme behavior and track the contradiction in `AUDIT.AI.md`.

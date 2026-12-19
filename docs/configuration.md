@@ -408,9 +408,9 @@ Defaults with installation-dependent values are shown symbolically or described 
 | `db.pool.max_idle` | `5` | Max idle connections |
 | `db.pool.max_lifetime` | `5m` | Max connection lifetime |
 | `db.pool.max_idle_time` | `1m` | Max idle time before close |
-| `db.ssl_ca` | `""` | Private CA and client certificate |
-| `db.ssl_cert` | `""` | Client certificate path (mutual TLS) |
-| `db.ssl_key` | `""` | Client key path (mutual TLS) |
+| `db.ssl_ca` | `""` | Private CA file for drivers that support custom trust; libSQL ignores this key and uses the system trust store |
+| `db.ssl_cert` | `""` | Client certificate path (mutual TLS); supported by libSQL for its HTTPS pipeline requests |
+| `db.ssl_key` | `""` | Client key path (mutual TLS); supported by libSQL for its HTTPS pipeline requests |
 | `log.dir` | `{log_dir}` | Log directory (`--log`, then `LOG_DIR`, then this key) |
 | `log.level` | `""` | `debug`, `info`, `warn` or `error`; empty follows the mode |
 | `log.access.type` | `apache` | Access log layout: `apache`, `nginx`, `json` or `custom` |

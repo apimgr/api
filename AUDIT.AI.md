@@ -37,9 +37,11 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the
   required normative-reference inventory and per-MUST conformance test or
   explicit non-goal mapping from AI.md PART 14.
-- [ ] AI.md PART 3 says libSQL uses only the system trust store and does not
-  support TLS files, while PART 12 says libSQL follows the client-certificate
-  file behavior. The implementation currently rejects libSQL TLS file options.
+- [x] libSQL uses system trust only: `ssl_ca` is ignored with one redacted
+  warning, while `ssl_cert`/`ssl_key` are loaded as a client identity and routed
+  only to that database host's HTTPS pipeline endpoint. Tests cover system
+  trust preservation, endpoint isolation, HTTP-to-HTTPS activation, and the
+  `sslmode=disable` conflict.
 - [ ] AI.md's earlier "Scheme without a request" paragraph says no learned
   scheme is retained, while its later URL-learning rule requires startup
   consumers to use the persisted scheme. The implementation follows the later
