@@ -3,6 +3,7 @@ package network
 import (
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"math/big"
@@ -421,15 +422,16 @@ func (s *Service) SSLInfo(host string) (*SSLCertInfo, error) {
 
 // URLInfo breaks a URL down into its component parts.
 type URLInfo struct {
-	Scheme   string              `json:"scheme"`
-	User     string              `json:"user,omitempty"`
-	Host     string              `json:"host"`
-	Hostname string              `json:"hostname"`
-	Port     string              `json:"port,omitempty"`
-	Path     string              `json:"path"`
-	RawQuery string              `json:"raw_query,omitempty"`
-	Query    map[string][]string `json:"query,omitempty"`
-	Fragment string              `json:"fragment,omitempty"`
+	Scheme      string              `json:"scheme"`
+	User        string              `json:"user,omitempty"`
+	Host        string              `json:"host"`
+	Hostname    string              `json:"hostname"`
+	Port        string              `json:"port,omitempty"`
+	Path        string              `json:"path"`
+	EscapedPath string              `json:"escaped_path"`
+	RawQuery    string              `json:"raw_query,omitempty"`
+	Query       map[string][]string `json:"query,omitempty"`
+	Fragment    string              `json:"fragment,omitempty"`
 }
 
 // ParseURL parses raw into its component parts (scheme, host, path, query,
@@ -450,16 +452,42 @@ func (s *Service) ParseURL(raw string) (*URLInfo, error) {
 	}
 
 	return &URLInfo{
-		Scheme:   u.Scheme,
-		User:     username,
-		Host:     u.Host,
-		Hostname: u.Hostname(),
-		Port:     u.Port(),
-		Path:     u.Path,
-		RawQuery: u.RawQuery,
-		Query:    map[string][]string(u.Query()),
-		Fragment: u.Fragment,
+		Scheme:      u.Scheme,
+		User:        username,
+		Host:        u.Host,
+		Hostname:    u.Hostname(),
+		Port:        u.Port(),
+		Path:        u.Path,
+		EscapedPath: normalizeEscapedPath(u.EscapedPath()),
+		RawQuery:    u.RawQuery,
+		Query:       map[string][]string(u.Query()),
+		Fragment:    u.Fragment,
 	}, nil
+}
+
+func normalizeEscapedPath(path string) string {
+	var normalized strings.Builder
+	for index := 0; index < len(path); index++ {
+		if path[index] != '%' || index+2 >= len(path) {
+			normalized.WriteByte(path[index])
+			continue
+		}
+		decoded, err := hex.DecodeString(path[index+1 : index+3])
+		if err != nil {
+			normalized.WriteByte(path[index])
+			continue
+		}
+		character := decoded[0]
+		if (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') || strings.ContainsRune("-._~", rune(character)) {
+			normalized.WriteByte(character)
+		} else {
+			normalized.WriteByte('%')
+			normalized.WriteString(strings.ToUpper(path[index+1 : index+3]))
+		}
+		index += 2
+	}
+	return normalized.String()
 }
 
 // whoisDialTimeout bounds each TCP connection made by Whois.

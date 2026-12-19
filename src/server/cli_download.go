@@ -79,8 +79,38 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if rangeValue := r.Header.Get("Range"); rangeValue != "" && !validByteRangeSet(rangeValue) {
+			r.Header.Del("Range")
+		}
 		http.ServeContent(w, r, filename, info.ModTime(), file)
 	}
+}
+
+func validByteRangeSet(value string) bool {
+	unit, ranges, ok := strings.Cut(strings.TrimSpace(value), "=")
+	if !ok || !strings.EqualFold(strings.TrimSpace(unit), "bytes") || strings.TrimSpace(ranges) == "" {
+		return false
+	}
+	for _, item := range strings.Split(ranges, ",") {
+		item = strings.TrimSpace(item)
+		first, last, ok := strings.Cut(item, "-")
+		if !ok || (first == "" && last == "") || (!asciiDigits(first) && first != "") || (!asciiDigits(last) && last != "") {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func cliArtifact(name string) (platform, filename string, ok bool) {

@@ -107,6 +107,136 @@ func TestRFC9110Section141And1537CLIBinaryRangeRequests(t *testing.T) {
 	require.Equal(t, 2, updateEventsAfterRange, "only GET requests may record binary download events")
 }
 
+func TestRFC9110Section141CLIBinaryRangeVariants(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	httpServer := newCLIDownloadHTTPServer(t, dir, false)
+	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
+
+	tests := []struct {
+		name           string
+		rangeValue     string
+		status         int
+		contentRange   string
+		body           string
+		multipartParts []string
+	}{
+		{
+			name:         "suffix range",
+			rangeValue:   "bytes=-3",
+			status:       http.StatusPartialContent,
+			contentRange: "bytes 8-10/11",
+			body:         "ase",
+		},
+		{
+			name:         "open-ended range",
+			rangeValue:   "bytes=8-",
+			status:       http.StatusPartialContent,
+			contentRange: "bytes 8-10/11",
+			body:         "ase",
+		},
+		{
+			name:           "multiple ranges",
+			rangeValue:     "bytes=0-1,8-9",
+			status:         http.StatusPartialContent,
+			multipartParts: []string{"Content-Range: bytes 0-1/11", "Content-Range: bytes 8-9/11", "cl", "as"},
+		},
+		{
+			name:       "malformed range is ignored",
+			rangeValue: "bytes=1--3",
+			status:     http.StatusOK,
+			body:       "cli release",
+		},
+		{
+			name:         "unsatisfiable range",
+			rangeValue:   "bytes=20-",
+			status:       http.StatusRequestedRangeNotSatisfiable,
+			contentRange: "bytes */11",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+			request.Header.Set("Range", test.rangeValue)
+			response, err := httpServer.Client().Do(request)
+			require.NoError(t, err)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.NoError(t, response.Body.Close())
+
+			require.Equal(t, test.status, response.StatusCode)
+			if test.contentRange != "" {
+				require.Equal(t, test.contentRange, response.Header.Get("Content-Range"))
+			}
+			if test.body != "" {
+				require.Equal(t, test.body, string(body))
+			}
+			for _, part := range test.multipartParts {
+				require.Contains(t, string(body), part)
+			}
+		})
+	}
+}
+
+func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	httpServer := newCLIDownloadHTTPServer(t, dir, false)
+	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
+	client := httpServer.Client()
+
+	initialResponse, err := client.Get(url)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, initialResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, initialResponse.Body.Close())
+	require.Equal(t, http.StatusOK, initialResponse.StatusCode)
+	lastModified := initialResponse.Header.Get("Last-Modified")
+	require.NotEmpty(t, lastModified)
+
+	tests := []struct {
+		name         string
+		ifRange      string
+		status       int
+		contentRange string
+		body         string
+	}{
+		{
+			name:         "matching date applies range",
+			ifRange:      lastModified,
+			status:       http.StatusPartialContent,
+			contentRange: "bytes 0-1/11",
+			body:         "cl",
+		},
+		{
+			name:    "mismatching date ignores range",
+			ifRange: "Sun, 06 Nov 1994 08:49:37 GMT",
+			status:  http.StatusOK,
+			body:    "cli release",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+			request.Header.Set("Range", "bytes=0-1")
+			request.Header.Set("If-Range", test.ifRange)
+			response, err := client.Do(request)
+			require.NoError(t, err)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.NoError(t, response.Body.Close())
+
+			require.Equal(t, test.status, response.StatusCode)
+			if test.contentRange != "" {
+				require.Equal(t, test.contentRange, response.Header.Get("Content-Range"))
+			}
+			require.Equal(t, test.body, string(body))
+		})
+	}
+}
+
 func TestRFC9110Section932HEADInvalidCLITokenDoesNotAudit(t *testing.T) {
 	dir, filename := writeCLIDownloadFixture(t)
 	httpServer := newCLIDownloadHTTPServer(t, dir, true)

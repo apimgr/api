@@ -271,6 +271,95 @@ func TestRFC3986Section21APINetworkURIPercentEncoding(t *testing.T) {
 	query, ok := data["query"].(map[string]interface{})
 	require.True(t, ok, "decoded query component = %#v", data["query"])
 	assert.Equal(t, []interface{}{"/ %"}, query["x"])
+
+	t.Run("malformed percent escapes are rejected in path and userinfo", func(t *testing.T) {
+		for _, input := range []string{
+			"https://example.com/%",
+			"https://example.com/%2",
+			"https://example.com/%GG",
+			"https://u%GG@example.com/",
+		} {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url?url="+url.QueryEscape(input), nil)
+			w := httptest.NewRecorder()
+			apiNetworkURLHandler(w, req)
+			assert.Equal(t, http.StatusBadRequest, w.Code, input)
+			assert.Equal(t, "INVALID_URL", decodeEnvelope(t, w.Body.Bytes())["error"], input)
+		}
+	})
+
+	t.Run("unreserved escapes decode and reserved escapes retain component meaning", func(t *testing.T) {
+		input := "https://example.com/%7euser/a%2fb?x=%26%3D"
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url?url="+url.QueryEscape(input), nil)
+		w := httptest.NewRecorder()
+		apiNetworkURLHandler(w, req)
+		assert.Equal(t, http.StatusOK, w.Code)
+		data := decodeEnvelope(t, w.Body.Bytes())["data"].(map[string]interface{})
+		assert.Equal(t, "/~user/a/b", data["path"])
+		assert.Equal(t, "/~user/a%2Fb", data["escaped_path"])
+		assert.Equal(t, "x=%26%3D", data["raw_query"])
+		assert.Equal(t, []interface{}{"&="}, data["query"].(map[string]interface{})["x"])
+	})
+}
+
+func TestRFC3986Section3APINetworkURIHostPortAndQueryCases(t *testing.T) {
+	tests := []struct {
+		name        string
+		input       string
+		status      int
+		host        string
+		hostname    string
+		port        string
+		path        string
+		escapedPath string
+		rawQuery    string
+		queryValue  string
+	}{
+		{name: "IPv6 literal with port", input: "https://[2001:db8::1]:8443/a", status: http.StatusOK, host: "[2001:db8::1]:8443", hostname: "2001:db8::1", port: "8443", path: "/a", escapedPath: "/a"},
+		{name: "reg-name preserves spelling", input: "https://ExAmPlE.com:443", status: http.StatusOK, host: "ExAmPlE.com:443", hostname: "ExAmPlE.com", port: "443"},
+		{name: "empty path and encoded query delimiters", input: "https://example.com?x=a%26b%3Dc", status: http.StatusOK, host: "example.com", hostname: "example.com", rawQuery: "x=a%26b%3Dc", queryValue: "a&b=c"},
+		{name: "Unicode path and query value", input: "https://example.com/caf%C3%A9?q=%E2%98%83", status: http.StatusOK, host: "example.com", hostname: "example.com", path: "/café", escapedPath: "/caf%C3%A9", rawQuery: "q=%E2%98%83", queryValue: "☃"},
+		{name: "invalid IPv6 literal", input: "https://[::1", status: http.StatusBadRequest},
+		{name: "nonnumeric port", input: "https://example.com:abc/", status: http.StatusBadRequest},
+		{name: "out of range port", input: "https://example.com:65536/", status: http.StatusOK, host: "example.com:65536", hostname: "example.com", port: "65536", path: "/", escapedPath: "/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url?url="+url.QueryEscape(tt.input), nil)
+			w := httptest.NewRecorder()
+			apiNetworkURLHandler(w, req)
+			assert.Equal(t, tt.status, w.Code)
+			if tt.status != http.StatusOK {
+				assert.Equal(t, "INVALID_URL", decodeEnvelope(t, w.Body.Bytes())["error"])
+				return
+			}
+			data := decodeEnvelope(t, w.Body.Bytes())["data"].(map[string]interface{})
+			assert.Equal(t, tt.host, data["host"])
+			assert.Equal(t, tt.hostname, data["hostname"])
+			assert.Equal(t, tt.path, data["path"])
+			assert.Equal(t, tt.escapedPath, data["escaped_path"])
+			if tt.port != "" {
+				assert.Equal(t, tt.port, data["port"])
+			}
+			if tt.rawQuery != "" {
+				assert.Equal(t, tt.rawQuery, data["raw_query"])
+				queryKey := "q"
+				if tt.queryValue == "a&b=c" {
+					queryKey = "x"
+				}
+				assert.Equal(t, []interface{}{tt.queryValue}, data["query"].(map[string]interface{})[queryKey])
+			}
+		})
+	}
+}
+
+func TestRFC3986Section3APINetworkURIDotSegmentsRemainPathData(t *testing.T) {
+	input := "https://example.com/a/../b/./c"
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url?url="+url.QueryEscape(input), nil)
+	w := httptest.NewRecorder()
+	apiNetworkURLHandler(w, req)
+	assert.Equal(t, http.StatusOK, w.Code)
+	data := decodeEnvelope(t, w.Body.Bytes())["data"].(map[string]interface{})
+	assert.Equal(t, "/a/../b/./c", data["path"])
 }
 
 // apiNetworkWhoisHandler must 400 with MISSING_DOMAIN when ?domain= is

@@ -180,6 +180,7 @@ func apiNetworkURLHandler(w http.ResponseWriter, r *http.Request) {
 		responseField("host", result.Host),
 		responseField("hostname", result.Hostname),
 		responseField("path", result.Path),
+		responseField("escaped_path", result.EscapedPath),
 		responseField("query", result.Query),
 	}
 	if result.User != "" {

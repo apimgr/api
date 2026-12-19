@@ -184,9 +184,17 @@ func TestParseURL(t *testing.T) {
 		assert.Equal(t, "example.com", info.Hostname)
 		assert.Equal(t, "8443", info.Port)
 		assert.Equal(t, "/path/to", info.Path)
+		assert.Equal(t, "/path/to", info.EscapedPath)
 		assert.Equal(t, "foo=bar&foo=baz", info.RawQuery)
 		assert.Equal(t, []string{"bar", "baz"}, info.Query["foo"])
 		assert.Equal(t, "section", info.Fragment)
+	})
+
+	t.Run("escaped reserved path delimiter is preserved", func(t *testing.T) {
+		info, err := s.ParseURL("https://example.com/a%2fb")
+		require.NoError(t, err)
+		assert.Equal(t, "/a/b", info.Path)
+		assert.Equal(t, "/a%2Fb", info.EscapedPath)
 	})
 
 	t.Run("minimal", func(t *testing.T) {

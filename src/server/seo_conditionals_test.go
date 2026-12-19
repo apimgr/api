@@ -84,3 +84,74 @@ func TestRFC9110Section1322PreconditionEvaluationOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestRFC9110Section1311IfMatchUsesStrongComparisonAndTagLists(t *testing.T) {
+	modified := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
+	document := atomDocument{
+		XMLNS:   "http://www.w3.org/2005/Atom",
+		Title:   "fixed feed",
+		ID:      "https://example.test/feed.xml",
+		Updated: modified.Format(time.RFC3339),
+	}
+	baseline := httptest.NewRecorder()
+	writeXMLDocument(baseline, httptest.NewRequest(http.MethodGet, "/feed.xml", nil), document, modified, "application/atom+xml")
+	etag := baseline.Header().Get("ETag")
+	require.NotEmpty(t, etag)
+
+	tests := []struct {
+		name   string
+		values []string
+		status int
+	}{
+		{name: "strong exact match", values: []string{etag}, status: http.StatusOK},
+		{name: "match in comma-separated list", values: []string{`"stale", ` + etag}, status: http.StatusOK},
+		{name: "match across repeated fields", values: []string{`"stale"`, etag}, status: http.StatusOK},
+		{name: "weak tag does not match strongly", values: []string{"W/" + etag}, status: http.StatusPreconditionFailed},
+		{name: "wildcard matches an existing representation", values: []string{"*"}, status: http.StatusOK},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/feed.xml", nil)
+			for _, value := range test.values {
+				request.Header.Add("If-Match", value)
+			}
+			response := httptest.NewRecorder()
+			writeXMLDocument(response, request, document, modified, "application/atom+xml")
+			require.Equal(t, test.status, response.Code)
+			if test.status == http.StatusPreconditionFailed {
+				require.Empty(t, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestRFC9110Section1314IfUnmodifiedSincePreconditionFailure(t *testing.T) {
+	modified := time.Date(2026, time.December, 19, 12, 0, 0, 500_000_000, time.UTC)
+	document := atomDocument{
+		XMLNS:   "http://www.w3.org/2005/Atom",
+		Title:   "fixed feed",
+		ID:      "https://example.test/feed.xml",
+		Updated: modified.Format(time.RFC3339),
+	}
+	tests := []struct {
+		name   string
+		value  string
+		status int
+	}{
+		{name: "older date fails", value: modified.Add(-time.Second).Format(http.TimeFormat), status: http.StatusPreconditionFailed},
+		{name: "equal HTTP second succeeds", value: modified.Truncate(time.Second).Format(http.TimeFormat), status: http.StatusOK},
+		{name: "invalid date is ignored", value: "not an HTTP date", status: http.StatusOK},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/feed.xml", nil)
+			request.Header.Set("If-Unmodified-Since", test.value)
+			response := httptest.NewRecorder()
+			writeXMLDocument(response, request, document, modified, "application/atom+xml")
+			require.Equal(t, test.status, response.Code)
+			if test.status == http.StatusPreconditionFailed {
+				require.Empty(t, response.Body.String())
+			}
+		})
+	}
+}

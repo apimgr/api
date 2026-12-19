@@ -65,6 +65,76 @@ func TestRFC9112Section61TransferEncodingOverridesContentLength(t *testing.T) {
 	require.Equal(t, "test", string(body))
 }
 
+func TestRFC9112Section63IdenticalContentLengthValuesAreHandledSafely(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\ntest"
+	response := sendRFC9112RawRequest(t, server, request, false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	if response.StatusCode == http.StatusBadRequest {
+		return
+	}
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	require.Equal(t, "test", string(body))
+}
+
+func TestRFC9112Sections61And71MalformedTransferAndChunkCodingRejected(t *testing.T) {
+	tests := []struct {
+		name            string
+		request         string
+		status          int
+		handlerCalled   bool
+		bodyReadErrored bool
+	}{
+		{
+			name:            "invalid chunk size",
+			request:         "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\n\r\nZ\r\ntest\r\n0\r\n\r\n",
+			status:          http.StatusBadRequest,
+			handlerCalled:   true,
+			bodyReadErrored: true,
+		},
+		{
+			name:          "repeated chunked transfer coding",
+			request:       "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\n",
+			status:        http.StatusNotImplemented,
+			handlerCalled: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handlerCalled := false
+			bodyReadErrored := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				handlerCalled = true
+				if _, err := io.ReadAll(r.Body); err != nil {
+					bodyReadErrored = true
+					http.Error(w, "invalid body", http.StatusBadRequest)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(server.Close)
+
+			response := sendRFC9112RawRequest(t, server, test.request, false)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			require.Equal(t, test.status, response.StatusCode)
+			require.Equal(t, test.handlerCalled, handlerCalled)
+			require.Equal(t, test.bodyReadErrored, bodyReadErrored)
+		})
+	}
+}
+
 func TestRFC9112Section71ChunkedBodyAndTrailer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
