@@ -1,8 +1,10 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +13,9 @@ import (
 
 	"github.com/apimgr/api/src/common/sanitize"
 	"github.com/apimgr/api/src/database"
+	"github.com/apimgr/api/src/paths"
+	"github.com/go-chi/chi/v5"
+	"github.com/stretchr/testify/require"
 )
 
 func TestWriteTokenAPIErrorUsesTranslatedCanonicalEnvelope(t *testing.T) {
@@ -143,4 +148,53 @@ func TestOwnerTokenAPIExposesOneTimeCredentials(t *testing.T) {
 	if linkedRecorder.Code != http.StatusCreated || linkedResponse.Data.LinkedToken != linked {
 		t.Fatalf("linked token response = %s", linkedRecorder.Body.String())
 	}
+}
+
+func TestRFC9110Section932HEADOwnerTokenListDoesNotRecordUsage(t *testing.T) {
+	cfg := newTestConfig(t)
+	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
+	t.Cleanup(func() { require.NoError(t, database.Close()) })
+	require.NoError(t, database.EnsureAppSecrets(t.Context()))
+	databaseConn := database.GetServerDB()
+	token, owner, err := database.IssueOwnerToken(t.Context(), databaseConn, ownerEncryptionKey(cfg))
+	require.NoError(t, err)
+
+	path := APIBasePath(cfg) + "/server/preferences/tokens"
+	router := chi.NewRouter()
+	router.Get(path, apiOwnerTokensHandler(cfg))
+	httpServer := httptest.NewServer(headAwareRouter{Mux: router})
+	t.Cleanup(httpServer.Close)
+	url := httpServer.URL + path
+
+	getRequest, err := http.NewRequest(http.MethodGet, url, nil)
+	require.NoError(t, err)
+	getRequest.Header.Set("Authorization", "Bearer "+token)
+	getResponse, err := httpServer.Client().Do(getRequest)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, getResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, getResponse.Body.Close())
+	require.Equal(t, http.StatusOK, getResponse.StatusCode)
+
+	var before sql.NullInt64
+	require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT last_used_at FROM api_tokens WHERE COALESCE(public_id, id) = ?", owner.TokenID).Scan(&before))
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headRequest.Header.Set("Authorization", "Bearer "+token)
+	headResponse, err := httpServer.Client().Do(headRequest)
+	require.NoError(t, err)
+	headBody, err := io.ReadAll(headResponse.Body)
+	require.NoError(t, err)
+	require.Empty(t, headBody)
+	require.NoError(t, headResponse.Body.Close())
+	require.Equal(t, getResponse.StatusCode, headResponse.StatusCode)
+	for _, header := range []string{"Content-Type", "Content-Length", "Cache-Control", "WWW-Authenticate"} {
+		require.Equal(t, getResponse.Header.Values(header), headResponse.Header.Values(header), "HEAD must preserve GET metadata for %s", header)
+	}
+	require.Empty(t, headResponse.Header.Values("Set-Cookie"))
+
+	var after sql.NullInt64
+	require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT last_used_at FROM api_tokens WHERE COALESCE(public_id, id) = ?", owner.TokenID).Scan(&after))
+	require.Equal(t, before, after, "HEAD must not record owner-token usage")
 }

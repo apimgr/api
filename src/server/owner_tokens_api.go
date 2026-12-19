@@ -50,7 +50,7 @@ func apiOwnerTokensHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if r.Method == http.MethodGet && chi.URLParam(r, "id") == "" {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && chi.URLParam(r, "id") == "" {
 			tokens, err := database.ListOwnerTokens(r.Context(), database.GetServerDB(), credential.OwnerID)
 			if err != nil {
 				writeTokenAPIError(w, r, "INTERNAL_ERROR", "errors.server_error", http.StatusInternalServerError)
@@ -344,7 +344,11 @@ func (request ownerTokenExpiryRequest) parseExpiry() (*time.Time, error) {
 
 func primaryOwnerCredential(w http.ResponseWriter, r *http.Request, cfg *config.ServerConfig) (database.OwnerCredential, bool) {
 	token := bearerToken(r)
-	credential, err := validateConfiguredOwnerToken(r.Context(), cfg, token)
+	validate := validateConfiguredOwnerToken
+	if r.Method == http.MethodHead {
+		validate = validateConfiguredOwnerTokenReadOnly
+	}
+	credential, err := validate(r.Context(), cfg, token)
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeTokenAPIError(w, r, "UNAUTHORIZED", "errors.unauthorized", http.StatusUnauthorized)
@@ -359,11 +363,25 @@ func primaryOwnerCredential(w http.ResponseWriter, r *http.Request, cfg *config.
 }
 
 func validateConfiguredOwnerToken(ctx context.Context, cfg *config.ServerConfig, token string) (database.OwnerCredential, error) {
+	return validateConfiguredOwnerTokenWithUsage(ctx, cfg, token, true)
+}
+
+func validateConfiguredOwnerTokenReadOnly(ctx context.Context, cfg *config.ServerConfig, token string) (database.OwnerCredential, error) {
+	return validateConfiguredOwnerTokenWithUsage(ctx, cfg, token, false)
+}
+
+func validateConfiguredOwnerTokenWithUsage(ctx context.Context, cfg *config.ServerConfig, token string, recordUsage bool) (database.OwnerCredential, error) {
 	operator := ""
 	if cfg != nil {
 		operator = cfg.Server.Token
 	}
-	credential, err := database.ValidateOwnerToken(ctx, database.GetServerDB(), token, operator)
+	var credential database.OwnerCredential
+	var err error
+	if recordUsage {
+		credential, err = database.ValidateOwnerToken(ctx, database.GetServerDB(), token, operator)
+	} else {
+		credential, err = database.ValidateOwnerTokenReadOnly(ctx, database.GetServerDB(), token, operator)
+	}
 	status := "success"
 	if err != nil {
 		status = "failed"

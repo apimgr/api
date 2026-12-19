@@ -111,6 +111,14 @@ func applyPreferences(w http.ResponseWriter, r *http.Request, values url.Values)
 }
 
 func applyPreferenceValues(w http.ResponseWriter, r *http.Request, values url.Values, allowAutomatic bool) ([]string, []string) {
+	return processPreferenceValues(w, r, values, allowAutomatic, true)
+}
+
+func previewPreferenceValues(r *http.Request, values url.Values, allowAutomatic bool) ([]string, []string) {
+	return processPreferenceValues(nil, r, values, allowAutomatic, false)
+}
+
+func processPreferenceValues(w http.ResponseWriter, r *http.Request, values url.Values, allowAutomatic, writeCookies bool) ([]string, []string) {
 	applied := make([]string, 0, 2)
 	values, overflow := limitPreferenceValues(values)
 	ignored := append([]string(nil), overflow...)
@@ -133,13 +141,19 @@ func applyPreferenceValues(w http.ResponseWriter, r *http.Request, values url.Va
 	if value, ok := values["theme"]; ok {
 		switch value[0] {
 		case string(ThemeDark):
-			setPreferenceCookie(w, r, "theme", string(ThemeDark))
+			if writeCookies {
+				setPreferenceCookie(w, r, "theme", string(ThemeDark))
+			}
 			applied = append(applied, "theme")
 		case string(ThemeLight):
-			setPreferenceCookie(w, r, "theme", string(ThemeLight))
+			if writeCookies {
+				setPreferenceCookie(w, r, "theme", string(ThemeLight))
+			}
 			applied = append(applied, "theme")
 		case string(ThemeAuto):
-			setPreferenceCookie(w, r, "theme", string(ThemeAuto))
+			if writeCookies {
+				setPreferenceCookie(w, r, "theme", string(ThemeAuto))
+			}
 			applied = append(applied, "theme")
 		default:
 			ignored = append(ignored, "theme")
@@ -149,11 +163,15 @@ func applyPreferenceValues(w http.ResponseWriter, r *http.Request, values url.Va
 	if langValue, ok := values["lang"]; ok {
 		lang := canonicalLanguage(r, langValue[0])
 		if langValue[0] == "" && allowAutomatic {
-			proto, _, _ := GetURLVars(r)
-			http.SetCookie(w, &http.Cookie{Name: i18n.CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: false, Secure: proto == "https", SameSite: http.SameSiteLaxMode})
+			if writeCookies {
+				proto, _, _ := GetURLVars(r)
+				http.SetCookie(w, &http.Cookie{Name: i18n.CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: false, Secure: proto == "https", SameSite: http.SameSiteLaxMode})
+			}
 			applied = append(applied, "lang")
 		} else if lang != "" {
-			setPreferenceCookie(w, r, i18n.CookieName, lang)
+			if writeCookies {
+				setPreferenceCookie(w, r, i18n.CookieName, lang)
+			}
 			applied = append(applied, "lang")
 		} else {
 			ignored = append(ignored, "lang")
@@ -721,7 +739,12 @@ func preferencesSyncAPIHandler(cfg *config.ServerConfig) http.HandlerFunc {
 func preferencesImportAPIHandler(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	values := mergedPreferenceInput(query.Get("code"), query)
-	applied, ignored := applyPreferenceValues(w, r, values, false)
+	var applied, ignored []string
+	if r.Method == http.MethodHead {
+		applied, ignored = previewPreferenceValues(r, values, false)
+	} else {
+		applied, ignored = applyPreferenceValues(w, r, values, false)
+	}
 	data := preferenceSnapshot(r, values)
 	data = append(data, responseField("applied", applied), responseField("ignored", ignored))
 	w.Header().Set("Cache-Control", "no-store")

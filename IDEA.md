@@ -52,6 +52,20 @@ owner_token: api_owner_token_suexgbvs
 
 **HTTP protocol scope:** The server directly serves HTTP/1.1 and HTTP/2. Its cleartext listener serves HTTP/1.1; its TLS listener uses Go's `net/http` server. The required HTTP conformance baseline is RFC 9110 (semantics), RFC 9111 (caching), RFC 9112 (HTTP/1.1), RFC 9113 (HTTP/2), and RFC 3986 (URIs). RFC 7230–7235 are obsolete as stated by AI.md PART 14.
 
+**HTTP protocol role and exclusions:** The API is an origin server. It does not act as a forward/reverse proxy or shared cache, does not implement CONNECT tunneling, does not serve cleartext HTTP/2 (`h2c`), and does not accept TLS early data (0-RTT). HTTP/3 and QUIC are excluded below. RFC requirements that apply only to those roles or features are outside this product's protocol scope. Origin response caching metadata and validators remain in scope; this exclusion does not disable or weaken those behaviors.
+
+**Named conformance evidence currently in the repository:**
+
+| RFC clauses | Conformance tests |
+|-------------|-------------------|
+| RFC 9110 §§7.2, 9.3.2, 10.2.1, 12.5, 13.2.2, 14 and 15.3.7 | `TestRFC9110Section72HTTP11RequestRequiresOneHost`; `TestRFC9110Section932HEADHealthResponseMatchesGET`, `TestRFC9110Section932HEADMatchesEveryGETPage`, `TestRFC9110Section932HEADContactFormDoesNotStoreCaptcha`, `TestRFC9110Section932HEADSecurityStatusDoesNotConsumeToken`, `TestRFC9110Section932HEADDoesNotTriggerBuildStampPurge`, `TestRFC9110Section932HEADInvalidCLITokenDoesNotAudit`, `TestRFC9110Section932HEADAPIPreferenceImportDoesNotSetCookies`, `TestRFC9110Section932HEADOwnerTokenListDoesNotQueueUsage`, `TestRFC9110Section932HEADFullMiddlewareDoesNotQueueOwnerUsage`, `TestRFC9110Section932HeadLanguageNegotiationDoesNotSetCookie`; `TestRFC9110Section1021AllowHeaderIncludesHEADAndSupportedMethods`; `TestRFC9110Section125FrontendContentNegotiationAcrossRegisteredPages`, `TestRFC9110Section125APIContentNegotiationUsesProjectPriority`; `TestRFC9110Section1322PreconditionEvaluationOrder`, `TestRFC9110Section1322ConditionalDateUsesHTTPSecondPrecision`; `TestRFC9110Section141And1537CLIBinaryRangeRequests` |
+| RFC 9111 §§4.2, 4.3 and 5.2 | `TestRFC9111Section421And43FeedFreshnessAndValidation`; `TestRFC9111Section52CacheControlUsesRouteMetadata` |
+| RFC 9112 §§2.1, 3.2, 5.1, 5.2, 6.1, 6.3 and 7.1 | `TestRFC9112Section21ListenerUsesHTTP11`, `TestRFC9112Section32AbsoluteFormUsesTargetAuthority`, `TestRFC9112Section51WhitespaceBeforeHeaderColonRejected`, `TestRFC9112Section52ObsFoldIsRejectedOrNormalized`, `TestRFC9112Section61TransferEncodingOverridesContentLength`, `TestRFC9112Section63ConflictingContentLengthRejected`, `TestRFC9112Section63IncompleteRequestBodyIsRejected`, `TestRFC9112Section71ChunkedBodyAndTrailer` |
+| RFC 9113 §§3.2, 8.2.1 and 8.2.2 | `TestRFC9113Section32TLSALPNSelectsHTTP2`, `TestRFC9113Section821UppercaseFieldNameIsRejected`, `TestRFC9113Section822HTTP2ResponseOmitsConnectionSpecificFields` |
+| RFC 3986 §§2.1, 3 and 5.2 | `TestRFC3986Section21APINetworkURIPercentEncoding`, `TestRFC3986Section3APINetworkURIComponents`, `TestRFC3986Section524RemoveDotSegmentsRejectsTraversal` |
+
+This is a progress inventory, not a declaration that the FULL requirement is complete. The open work in `TODO.AI.md` covers every remaining relevant MUST clause group and the API-wide HEAD/state matrix. RFC 3986 relative-reference resolution is not a product feature: URL tools parse absolute URLs and do not resolve references against a base URI. RFC 9111 cache-recipient storage/reuse and proxy requirements are excluded because the API only generates origin responses.
+
 **RFC lineage (RFC Editor index metadata):**
 
 | RFC | Updates | Obsoletes |
@@ -78,6 +92,11 @@ These references identify protocol dependencies; the RFC-by-section MUST-clause 
 - No persistent storage of user-submitted data
 - No paid tiers or API keys for ordinary utility access; no rate-limited access tiers
 - No tools that require external paid or keyed APIs (e.g., SMS, payment processing, commercial translation requiring a key, commercial weather/geocoding requiring a key) — every outbound integration must be free, keyless, and commercial-use-friendly per that provider's terms; this applies to any tool category, not only OSINT/weather (system DNS resolver, public WHOIS protocol, direct TLS handshake, sapics/ip-location-db GeoIP data, keyless weather provider, and other free/keyless public APIs such as arXiv, Open Library, Datamuse, Free Dictionary API). Providers whose terms restrict use to personal/non-commercial/educational purposes (e.g. RainViewer) do NOT qualify and must not be used.
+- HTTP cache-recipient storage, freshness reuse, and proxy requirements — the API generates origin cache metadata and validators but stores no shared HTTP cache and does not forward requests.
+- CONNECT tunneling — the API is not a forward proxy or network tunnel.
+- Cleartext HTTP/2 (`h2c`) — the cleartext listener serves HTTP/1.1; HTTP/2 is served over TLS.
+- TLS early data (0-RTT) — the API does not accept or process early data.
+- RFC 3986 relative-reference resolution — URL tools parse absolute URLs and do not resolve references against a base URI.
 - HTTP/3 and QUIC (RFC 9114): the API process does not serve HTTP/3; deployments may terminate HTTP/3 at an external reverse proxy.
 - No client-hardware-only tools (e.g., camera/microphone recorder, local chronometer/stopwatch) — this is a server API/CLI, not a client-side SPA
 

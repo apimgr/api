@@ -50,7 +50,7 @@ func csrfMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
 			}
 
 			cookieToken := csrfCookieValue(r, csrfCfg.CookieName)
-			if cookieToken == "" && r.Method != http.MethodHead {
+			if cookieToken == "" {
 				// Token regenerated whenever the cookie is absent, which also
 				// covers the post-revocation case (revocation clears it).
 				issued, err := newCSRFToken(csrfCfg.TokenLength)
@@ -58,7 +58,9 @@ func csrfMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handler {
 					writeLocalizedAPIError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR")
 					return
 				}
-				setCSRFCookie(w, r, csrfCfg, issued)
+				if r.Method != http.MethodHead {
+					setCSRFCookie(w, r, csrfCfg, issued)
+				}
 				cookieToken = issued
 			}
 

@@ -360,6 +360,16 @@ type SecurityReportUpdate struct {
 // SecurityReportStatusForResearcher checks and consumes the daily-use status
 // token, returning only the state permitted on the public status page.
 func SecurityReportStatusForResearcher(ctx context.Context, trackingID, token string, now time.Time) (SecurityReportStatus, error) {
+	return securityReportStatusForResearcher(ctx, trackingID, token, now, true)
+}
+
+// SecurityReportStatusForResearcherPreview validates the daily-use status
+// token without consuming it, for metadata-only HEAD requests.
+func SecurityReportStatusForResearcherPreview(ctx context.Context, trackingID, token string, now time.Time) (SecurityReportStatus, error) {
+	return securityReportStatusForResearcher(ctx, trackingID, token, now, false)
+}
+
+func securityReportStatusForResearcher(ctx context.Context, trackingID, token string, now time.Time, consume bool) (SecurityReportStatus, error) {
 	if serverDB == nil {
 		return SecurityReportStatus{}, fmt.Errorf("security reports: database is not initialized")
 	}
@@ -368,23 +378,23 @@ func SecurityReportStatusForResearcher(ctx context.Context, trackingID, token st
 	}
 	var storedHash, tokenLastUsed, closedAt string
 	var status SecurityReportStatus
-	err := withWriteTransaction(ctx, serverDB, func(tx *sql.Tx) error {
-		err := queryRowTxContext(ctx, tx, `SELECT token_hash, COALESCE(token_last_used, ''), COALESCE(closed_at, ''),
-		status, severity, researcher_comment, COALESCE(disclosure_date, ''), created_at, updated_at
-		FROM security_reports WHERE tracking_id = ?`, trackingID).Scan(
+	utcNow := now.UTC()
+	selectStatus := func(row interface{ Scan(...any) error }) error {
+		if err := row.Scan(
 			&storedHash, &tokenLastUsed, &closedAt, &status.Status, &status.Severity,
-			&status.ResearcherComment, &status.DisclosureDate, &status.CreatedAt, &status.UpdatedAt)
-		if errors.Is(err, sql.ErrNoRows) {
+			&status.ResearcherComment, &status.DisclosureDate, &status.CreatedAt, &status.UpdatedAt,
+		); errors.Is(err, sql.ErrNoRows) {
 			return ErrSecurityReportNotFound
-		}
-		if err != nil {
+		} else if err != nil {
 			return fmt.Errorf("security reports: load status: %w", err)
 		}
+		return nil
+	}
+	validateStatus := func() error {
 		providedHash := securityStatusTokenHash(token)
 		if subtle.ConstantTimeCompare([]byte(storedHash), []byte(providedHash)) != 1 {
 			return ErrSecurityStatusToken
 		}
-		utcNow := now.UTC()
 		if tokenLastUsed == utcNow.Format("2006-01-02") {
 			return ErrSecurityStatusToken
 		}
@@ -393,6 +403,28 @@ func SecurityReportStatusForResearcher(ctx context.Context, trackingID, token st
 			if parseErr != nil || !utcNow.Before(closed.Add(30*24*time.Hour)) {
 				return ErrSecurityReportNotFound
 			}
+		}
+		return nil
+	}
+	statusQuery := `SELECT token_hash, COALESCE(token_last_used, ''), COALESCE(closed_at, ''),
+		status, severity, researcher_comment, COALESCE(disclosure_date, ''), created_at, updated_at
+		FROM security_reports WHERE tracking_id = ?`
+	if !consume {
+		if err := selectStatus(queryRowContext(ctx, serverDB, statusQuery, trackingID)); err != nil {
+			return SecurityReportStatus{}, err
+		}
+		if err := validateStatus(); err != nil {
+			return SecurityReportStatus{}, err
+		}
+		status.TrackingID = trackingID
+		return status, nil
+	}
+	err := withWriteTransaction(ctx, serverDB, func(tx *sql.Tx) error {
+		if err := selectStatus(queryRowTxContext(ctx, tx, statusQuery, trackingID)); err != nil {
+			return err
+		}
+		if err := validateStatus(); err != nil {
+			return err
 		}
 		result, err := execTxContext(ctx, tx, `UPDATE security_reports SET token_last_used = ?
 		WHERE tracking_id = ? AND (token_last_used IS NULL OR token_last_used <> ?)`,

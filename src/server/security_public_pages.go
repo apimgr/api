@@ -55,7 +55,11 @@ func securityPublicPageTemplate(name string) (*template.Template, error) {
 func securityReportStatusPageHandler(cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		trackingID := chi.URLParam(r, "tracking_id")
-		status, err := database.SecurityReportStatusForResearcher(r.Context(), trackingID, r.URL.Query().Get("token"), time.Now().UTC())
+		statusReader := database.SecurityReportStatusForResearcher
+		if r.Method == http.MethodHead {
+			statusReader = database.SecurityReportStatusForResearcherPreview
+		}
+		status, err := statusReader(r.Context(), trackingID, r.URL.Query().Get("token"), time.Now().UTC())
 		if err != nil {
 			http.NotFound(w, r)
 			return

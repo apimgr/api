@@ -175,7 +175,26 @@ func apiNetworkURLHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeEnvelopeOK(w, http.StatusOK, result)
+	fields := taggedResponseObject{
+		responseField("scheme", result.Scheme),
+		responseField("host", result.Host),
+		responseField("hostname", result.Hostname),
+		responseField("path", result.Path),
+		responseField("query", result.Query),
+	}
+	if result.User != "" {
+		fields = append(fields, responseField("user", result.User))
+	}
+	if result.Port != "" {
+		fields = append(fields, responseField("port", result.Port))
+	}
+	if result.RawQuery != "" {
+		fields = append(fields, responseField("raw_query", result.RawQuery))
+	}
+	if result.Fragment != "" {
+		fields = append(fields, responseField("fragment", result.Fragment))
+	}
+	writeEnvelopeOK(w, http.StatusOK, fields)
 }
 
 // networkWhoisParams validates apiNetworkWhoisHandler's ?domain= input.

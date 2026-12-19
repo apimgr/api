@@ -51,19 +51,30 @@ func AttachSimpleCaptcha(ctx context.Context, language string, page *PageData) e
 // IssueSimpleCaptcha creates a localized arithmetic challenge and stores
 // only its keyed answer hash for ten minutes.
 func IssueSimpleCaptcha(ctx context.Context, language string) (CaptchaDescriptor, error) {
-	left, err := randomCaptchaNumber(20)
+	descriptor, answer, err := newSimpleCaptchaChallenge(language)
 	if err != nil {
 		return CaptchaDescriptor{}, err
 	}
+	if err := database.StoreCaptchaChallenge(ctx, descriptor.CaptchaID, answer, time.Now().UTC().Add(captchaLifetime)); err != nil {
+		return CaptchaDescriptor{}, err
+	}
+	return descriptor, nil
+}
+
+func newSimpleCaptchaChallenge(language string) (CaptchaDescriptor, string, error) {
+	left, err := randomCaptchaNumber(20)
+	if err != nil {
+		return CaptchaDescriptor{}, "", err
+	}
 	right, err := randomCaptchaNumber(20)
 	if err != nil {
-		return CaptchaDescriptor{}, err
+		return CaptchaDescriptor{}, "", err
 	}
 	operator := "+"
 	answer := left + right
 	choice, err := rand.Int(rand.Reader, big.NewInt(2))
 	if err != nil {
-		return CaptchaDescriptor{}, fmt.Errorf("generate captcha operator: %w", err)
+		return CaptchaDescriptor{}, "", fmt.Errorf("generate captcha operator: %w", err)
 	}
 	if choice.Int64() == 1 {
 		if right > left {
@@ -74,16 +85,21 @@ func IssueSimpleCaptcha(ctx context.Context, language string) (CaptchaDescriptor
 	}
 	idBytes := make([]byte, 16)
 	if _, err := rand.Read(idBytes); err != nil {
-		return CaptchaDescriptor{}, fmt.Errorf("generate captcha id: %w", err)
+		return CaptchaDescriptor{}, "", fmt.Errorf("generate captcha id: %w", err)
 	}
 	id := hex.EncodeToString(idBytes)
 	question := i18n.TranslateFormat(language, "contact.captcha_question", map[string]string{
 		"left": strconv.FormatInt(left, 10), "operator": operator, "right": strconv.FormatInt(right, 10),
 	})
-	if err := database.StoreCaptchaChallenge(ctx, id, strconv.FormatInt(answer, 10), time.Now().UTC().Add(captchaLifetime)); err != nil {
-		return CaptchaDescriptor{}, err
+	return CaptchaDescriptor{Provider: "simple", CaptchaID: id, Question: question}, strconv.FormatInt(answer, 10), nil
+}
+
+func simpleCaptchaForRequest(ctx context.Context, language, method string) (CaptchaDescriptor, error) {
+	if method == http.MethodHead {
+		descriptor, _, err := newSimpleCaptchaChallenge(language)
+		return descriptor, err
 	}
-	return CaptchaDescriptor{Provider: "simple", CaptchaID: id, Question: question}, nil
+	return IssueSimpleCaptcha(ctx, language)
 }
 
 // VerifySimpleCaptcha trims the submitted answer and atomically consumes a
@@ -117,7 +133,7 @@ func randomCaptchaNumber(max int64) (int64, error) {
 // callers building the contact and security-report API descriptors.
 func CaptchaDescriptorHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		descriptor, err := IssueSimpleCaptcha(r.Context(), i18n.LangFromRequest(r))
+		descriptor, err := simpleCaptchaForRequest(r.Context(), i18n.LangFromRequest(r), r.Method)
 		if err != nil {
 			writeCaptchaError(w, http.StatusServiceUnavailable, "captcha_unavailable")
 			return

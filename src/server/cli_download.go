@@ -23,7 +23,7 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 			token := bearerToken(r)
 			credential, err := validateConfiguredOwnerToken(r.Context(), cfg, token)
 			if err != nil {
-				if token != "" && strings.HasPrefix(r.UserAgent(), paths.ProjectName+"-cli/") {
+				if r.Method != http.MethodHead && token != "" && strings.HasPrefix(r.UserAgent(), paths.ProjectName+"-cli/") {
 					if auditErr := database.WriteAuditEventWithSource(r.Context(), "cli.token_revoked_detected", "", getClientIP(r), "cli", map[string]any{"token_prefix": ownerTokenPrefix(token)}); auditErr != nil {
 						log.Printf("CLI download: could not record invalid-token audit event: %v", auditErr)
 					}
@@ -67,8 +67,10 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		if err := database.WriteAuditEventWithSource(r.Context(), "cli.update_started", "", getClientIP(r), "cli", map[string]any{"platform": platform, "served_version": release.Version}); err != nil {
-			log.Printf("CLI download: could not record update audit event: %v", err)
+		if r.Method != http.MethodHead {
+			if err := database.WriteAuditEventWithSource(r.Context(), "cli.update_started", "", getClientIP(r), "cli", map[string]any{"platform": platform, "served_version": release.Version}); err != nil {
+				log.Printf("CLI download: could not record update audit event: %v", err)
+			}
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))

@@ -158,7 +158,7 @@ func languageMiddlewareFor(enabled []string, consent func(*http.Request) bool) f
 
 			if q := r.URL.Query().Get(QueryParam); q != "" {
 				if normalized, ok := normalizeEnabled(q, allowed); ok && normalized == lang {
-					if consent != nil && consent(r) {
+					if r.Method != http.MethodHead && consent != nil && consent(r) {
 						http.SetCookie(w, &http.Cookie{
 							Name:     CookieName,
 							Value:    lang,

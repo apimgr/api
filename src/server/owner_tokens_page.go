@@ -280,7 +280,11 @@ func webOwnerCredential(r *http.Request, cfg *config.ServerConfig, cookieName st
 	if err != nil || c.Value == "" {
 		return database.OwnerCredential{}, "", database.ErrInvalidOwnerToken
 	}
-	credential, err := validateConfiguredOwnerToken(r.Context(), cfg, c.Value)
+	validateToken := validateConfiguredOwnerToken
+	if r.Method == http.MethodHead {
+		validateToken = validateConfiguredOwnerTokenReadOnly
+	}
+	credential, err := validateToken(r.Context(), cfg, c.Value)
 	if err != nil || credential.Kind != "primary" {
 		return database.OwnerCredential{}, "", database.ErrInvalidOwnerToken
 	}

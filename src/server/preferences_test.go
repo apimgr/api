@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/apimgr/api/src/config"
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -348,6 +350,35 @@ func TestAPIPreferencesSyncHandler(t *testing.T) {
 	body := w.Body.String()
 	assert.Contains(t, body, "/server/preferences/sync/import?")
 	assert.Contains(t, body, preferenceCode(preferenceQuery("light", "fr")))
+}
+
+func TestRFC9110Section932HEADAPIPreferenceImportDoesNotSetCookies(t *testing.T) {
+	router := chi.NewRouter()
+	router.Get("/api/v1/server/preferences/sync/import", preferencesImportAPIHandler)
+	httpServer := httptest.NewServer(headAwareRouter{Mux: router})
+	t.Cleanup(httpServer.Close)
+	url := httpServer.URL + "/api/v1/server/preferences/sync/import?theme=light&lang=fr"
+
+	getResponse, err := httpServer.Client().Get(url)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, getResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, getResponse.Body.Close())
+	require.Equal(t, http.StatusOK, getResponse.StatusCode)
+	require.NotEmpty(t, getResponse.Header.Values("Set-Cookie"))
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headResponse, err := httpServer.Client().Do(headRequest)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, headResponse.Body.Close()) }()
+	require.Equal(t, getResponse.StatusCode, headResponse.StatusCode)
+	require.Equal(t, getResponse.Header.Get("Content-Type"), headResponse.Header.Get("Content-Type"))
+	require.Equal(t, getResponse.Header.Get("Content-Length"), headResponse.Header.Get("Content-Length"))
+	require.Empty(t, headResponse.Header.Values("Set-Cookie"))
+	body, err := io.ReadAll(headResponse.Body)
+	require.NoError(t, err)
+	require.Empty(t, body)
 }
 
 func TestPreferencesSyncPageContentNegotiation(t *testing.T) {

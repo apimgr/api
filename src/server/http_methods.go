@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -20,5 +21,39 @@ func (router headAwareRouter) ServeHTTP(w http.ResponseWriter, request *http.Req
 	routeContext := chi.NewRouteContext()
 	routeContext.RouteMethod = http.MethodGet
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-	router.Mux.ServeHTTP(w, request)
+	headWriter := &headResponseWriter{ResponseWriter: w}
+	router.Mux.ServeHTTP(headWriter, request)
+	headWriter.finish()
+}
+
+type headResponseWriter struct {
+	http.ResponseWriter
+	status     int
+	bodyLength int64
+}
+
+func (writer *headResponseWriter) WriteHeader(status int) {
+	if status >= http.StatusOK && writer.status == 0 {
+		writer.status = status
+	}
+}
+
+func (writer *headResponseWriter) Write(body []byte) (int, error) {
+	if writer.status == 0 {
+		writer.status = http.StatusOK
+	}
+	writer.bodyLength += int64(len(body))
+	return len(body), nil
+}
+
+func (writer *headResponseWriter) Flush() {}
+
+func (writer *headResponseWriter) finish() {
+	if writer.status == 0 {
+		writer.status = http.StatusOK
+	}
+	if writer.bodyLength > 0 && writer.status != http.StatusNoContent && writer.status != http.StatusNotModified && writer.Header().Get("Content-Length") == "" {
+		writer.Header().Set("Content-Length", strconv.FormatInt(writer.bodyLength, 10))
+	}
+	writer.ResponseWriter.WriteHeader(writer.status)
 }

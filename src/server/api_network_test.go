@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -250,6 +251,26 @@ func TestRFC3986Section3APINetworkURIComponents(t *testing.T) {
 		assert.Equal(t, "/path", data["path"])
 		assert.Equal(t, "frag", data["fragment"])
 	})
+}
+
+func TestRFC3986Section21APINetworkURIPercentEncoding(t *testing.T) {
+	input := "https://u%3Aer@example.com/a%2Fb?x=%2F+%25#frag%20ment"
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url?url="+url.QueryEscape(input), nil)
+	w := httptest.NewRecorder()
+
+	apiNetworkURLHandler(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	env := decodeEnvelope(t, w.Body.Bytes())
+	data, ok := env["data"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, "u:er", data["user"])
+	assert.Equal(t, "/a/b", data["path"])
+	assert.Equal(t, "x=%2F+%25", data["raw_query"])
+	assert.Equal(t, "frag ment", data["fragment"])
+	query, ok := data["query"].(map[string]interface{})
+	require.True(t, ok, "decoded query component = %#v", data["query"])
+	assert.Equal(t, []interface{}{"/ %"}, query["x"])
 }
 
 // apiNetworkWhoisHandler must 400 with MISSING_DOMAIN when ?domain= is

@@ -347,19 +347,56 @@ func writeXMLDocument(w http.ResponseWriter, r *http.Request, document any, modi
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Last-Modified", lastModified.Format(http.TimeFormat))
 	w.Header().Set("Vary", "Host, X-Forwarded-Host, X-Forwarded-Proto, X-Forwarded-Port, X-Forwarded-Prefix")
-	if ifNoneMatch := r.Header.Get("If-None-Match"); ifNoneMatch != "" {
-		if ifNoneMatch == etag || ifNoneMatch == "*" {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-	} else if since, err := http.ParseTime(r.Header.Get("If-Modified-Since")); err == nil && !lastModified.After(since) {
-		w.WriteHeader(http.StatusNotModified)
+	if status := httpConditionalStatus(r, etag, lastModified); status != 0 {
+		w.WriteHeader(status)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(body)
 	}
+}
+
+func httpConditionalStatus(r *http.Request, etag string, lastModified time.Time) int {
+	lastModified = lastModified.UTC().Truncate(time.Second)
+	if ifMatch := strings.Join(r.Header.Values("If-Match"), ","); ifMatch != "" {
+		if !entityTagListMatches(ifMatch, etag, false) {
+			return http.StatusPreconditionFailed
+		}
+	} else if since, err := http.ParseTime(r.Header.Get("If-Unmodified-Since")); err == nil && lastModified.After(since) {
+		return http.StatusPreconditionFailed
+	}
+
+	if ifNoneMatch := strings.Join(r.Header.Values("If-None-Match"), ","); ifNoneMatch != "" {
+		if entityTagListMatches(ifNoneMatch, etag, true) {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				return http.StatusNotModified
+			}
+			return http.StatusPreconditionFailed
+		}
+	} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if since, err := http.ParseTime(r.Header.Get("If-Modified-Since")); err == nil && !lastModified.After(since) {
+			return http.StatusNotModified
+		}
+	}
+	return 0
+}
+
+func entityTagListMatches(header, current string, weakComparison bool) bool {
+	for _, candidate := range strings.Split(header, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "*" {
+			return true
+		}
+		weak := strings.HasPrefix(candidate, "W/")
+		if weak {
+			candidate = strings.TrimPrefix(candidate, "W/")
+		}
+		if candidate == current && (weakComparison || !weak) {
+			return true
+		}
+	}
+	return false
 }
 
 func cleanXMLValues(document any) any {

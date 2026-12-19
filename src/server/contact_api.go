@@ -44,7 +44,7 @@ func contactAPIHandler(cfg *config.ServerConfig, router chi.Router) http.Handler
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method == http.MethodGet {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			contactAPIGet(cfg, w, r)
 			return
 		}
@@ -75,7 +75,7 @@ func contactAPIGet(cfg *config.ServerConfig, w http.ResponseWriter, r *http.Requ
 		}
 		fields = securityAPIFields()
 	}
-	captcha, err := IssueSimpleCaptcha(r.Context(), lang)
+	captcha, err := simpleCaptchaForRequest(r.Context(), lang, r.Method)
 	if err != nil {
 		contactAPIError(w, r, http.StatusServiceUnavailable, "CAPTCHA_UNAVAILABLE", "contact.errors.unavailable", nil)
 		return

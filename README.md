@@ -90,6 +90,8 @@ curl -q -LSsf 'http://172.17.0.1:64580/api/v1/datetime/now?timezone=UTC'
 
 Interactive API references are available at `/server/docs/swagger` and `/server/docs/graphql`. The corresponding JSON/OpenAPI and read-only GraphQL endpoints are also available under the versioned API path, with the documented unversioned aliases; GraphQL accepts GET and POST queries.
 
+HTTP GET routes other than WebSocket upgrades also accept HEAD and return the GET status and representation headers without a body. The URL parser API returns decoded query values alongside the original encoded query string. Large CLI downloads support HTTP byte ranges.
+
 ## Other
 
 - [Documentation](docs/index.md)

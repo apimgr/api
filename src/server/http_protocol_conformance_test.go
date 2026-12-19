@@ -2,6 +2,8 @@ package server
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net"
 	"net/http"
@@ -136,6 +138,151 @@ func TestRFC9110Section932HEADHealthResponseMatchesGET(t *testing.T) {
 	headBody, err := io.ReadAll(headResponse.Body)
 	require.NoError(t, err)
 	require.Empty(t, headBody)
+}
+
+func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+
+	paths := []string{"/", "/categories"}
+	for _, category := range allCategories() {
+		paths = append(paths, category.Path)
+	}
+	for _, page := range toolPages() {
+		paths = append(paths, "/"+page.category+"/"+page.tool)
+	}
+	for _, page := range registeredServerPages("en").Help {
+		paths = append(paths, page.Path)
+	}
+	for _, page := range registeredServerPages("en").Preferences {
+		paths = append(paths, page.Path)
+	}
+	paths = append(paths,
+		"/server/about",
+		"/server/contact",
+		"/server/dpo",
+		"/server/docs/graphql",
+		"/server/docs/swagger",
+		"/server/healthz",
+		"/server/privacy",
+		"/server/security",
+		"/server/security/policy",
+		"/server/security/report/invalid?token=invalid",
+		"/server/security/thanks",
+		"/server/terms",
+		"/server/preferences/sync/import",
+	)
+	paths = uniquePagePaths(paths)
+
+	for _, pagePath := range paths {
+		pagePath := pagePath
+		t.Run(pagePath, func(t *testing.T) {
+			getRequest, err := http.NewRequest(http.MethodGet, httpServer.URL+pagePath, nil)
+			require.NoError(t, err)
+			getRequest.Header.Set("Accept", "text/html")
+			getRequest.Header.Set("Accept-Encoding", "identity")
+			getResponse, err := httpServer.Client().Do(getRequest)
+			require.NoError(t, err)
+			_, err = io.Copy(io.Discard, getResponse.Body)
+			require.NoError(t, err)
+			require.NoError(t, getResponse.Body.Close())
+
+			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+pagePath, nil)
+			require.NoError(t, err)
+			headRequest.Header.Set("Accept", "text/html")
+			headRequest.Header.Set("Accept-Encoding", "identity")
+			headResponse, err := httpServer.Client().Do(headRequest)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, headResponse.Body.Close()) }()
+
+			require.Equal(t, getResponse.StatusCode, headResponse.StatusCode)
+			for _, header := range []string{
+				"Content-Type", "Content-Language", "Content-Encoding",
+				"Cache-Control", "ETag", "Last-Modified", "Vary", "Location", "Content-Disposition",
+			} {
+				require.Equal(t, getResponse.Header.Values(header), headResponse.Header.Values(header), "HEAD must preserve GET representation metadata for %s", header)
+			}
+			if headLength := headResponse.Header.Get("Content-Length"); headLength != "" {
+				require.Equal(t, getResponse.Header.Get("Content-Length"), headLength)
+			}
+			require.Empty(t, headResponse.Header.Values("Set-Cookie"))
+			require.Empty(t, headResponse.Header.Get("Clear-Site-Data"))
+			headBody, err := io.ReadAll(headResponse.Body)
+			require.NoError(t, err)
+			require.Empty(t, headBody)
+		})
+	}
+}
+
+func TestRFC9110Section932HEADContactFormDoesNotStoreCaptcha(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	client := httpServer.Client()
+	databaseConn := database.GetServerDB()
+	require.NotNil(t, databaseConn)
+	for _, path := range []string{"/server/contact?type=abuse", "/api/v1/server/contact"} {
+		t.Run(path, func(t *testing.T) {
+			url := httpServer.URL + path
+			getResponse, err := client.Get(url)
+			require.NoError(t, err)
+			_, err = io.Copy(io.Discard, getResponse.Body)
+			require.NoError(t, err)
+			require.NoError(t, getResponse.Body.Close())
+			require.Equal(t, http.StatusOK, getResponse.StatusCode)
+
+			var before int
+			require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM captcha_challenges").Scan(&before))
+			headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+			require.NoError(t, err)
+			headResponse, err := client.Do(headRequest)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, headResponse.Body.Close()) }()
+			require.Equal(t, getResponse.StatusCode, headResponse.StatusCode)
+			require.Empty(t, headResponse.Header.Values("Set-Cookie"))
+			headBody, err := io.ReadAll(headResponse.Body)
+			require.NoError(t, err)
+			require.Empty(t, headBody)
+
+			var after int
+			require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM captcha_challenges").Scan(&after))
+			require.Equal(t, before, after, "HEAD must not create a contact-form CAPTCHA challenge")
+		})
+	}
+}
+
+func TestRFC9110Section932HEADSecurityStatusDoesNotConsumeToken(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	token := "head-security-status-token"
+	tokenHash := sha256.Sum256([]byte(token))
+	trackingHash := sha256.Sum256([]byte(t.Name()))
+	trackingID := "sec_" + hex.EncodeToString(trackingHash[:8])
+	report := database.SecurityReportInput{
+		TrackingID: trackingID,
+		IDWindow:   time.Now().UTC().Unix() / (48 * 60 * 60),
+		Severity:   "low",
+		Body:       []byte("encrypted-body-fixture"),
+		BodyAlg:    "pgp",
+		Contact:    []byte("encrypted-contact-fixture"),
+		CreditPref: "anon",
+		TokenHash:  hex.EncodeToString(tokenHash[:]),
+	}
+	require.NoError(t, database.StoreSecurityReport(t.Context(), report))
+	url := httpServer.URL + "/server/security/report/" + trackingID + "?token=" + token
+
+	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
+	require.NoError(t, err)
+	headResponse, err := httpServer.Client().Do(headRequest)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, headResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, headResponse.Body.Close())
+	require.Equal(t, http.StatusOK, headResponse.StatusCode)
+
+	getResponse, err := httpServer.Client().Get(url)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, getResponse.Body.Close()) }()
+	require.Equal(t, http.StatusOK, getResponse.StatusCode, "HEAD must leave the one-time status token available to GET")
 }
 
 func TestRFC9110Section932HEADDoesNotTriggerBuildStampPurge(t *testing.T) {

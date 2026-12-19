@@ -205,7 +205,11 @@ func RateLimitMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handl
 			var authenticatedCredential database.OwnerCredential
 			authenticated := false
 			if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); authHeader != "" {
-				credential, err := validateConfiguredOwnerToken(r.Context(), cfg, bearerToken(r))
+				validateToken := validateConfiguredOwnerToken
+				if r.Method == http.MethodHead {
+					validateToken = validateConfiguredOwnerTokenReadOnly
+				}
+				credential, err := validateToken(r.Context(), cfg, bearerToken(r))
 				if err != nil {
 					count, reset, failureErr := recordAuthenticationFailure(r)
 					if failureErr != nil {

@@ -97,7 +97,7 @@ type contactRouteMatcherContextKey struct{}
 // submit/review/confirm flow. The route registration is owned by server.go.
 func contactWorkflowHandler(cfg *config.ServerConfig, router chi.Router) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 			http.Error(w, i18n.Translate(i18n.LangFromRequest(r), "errors.method_not_allowed"), http.StatusMethodNotAllowed)
 			return
 		}
@@ -105,7 +105,7 @@ func contactWorkflowHandler(cfg *config.ServerConfig, router chi.Router) http.Ha
 			http.NotFound(w, r)
 			return
 		}
-		if r.Method == http.MethodGet {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			contactWorkflowGet(cfg, w, r)
 			return
 		}
@@ -143,7 +143,7 @@ func contactWorkflowGet(cfg *config.ServerConfig, w http.ResponseWriter, r *http
 		page.FormToken, err = issueContactFormToken(r.Context())
 		if err == nil {
 			var captcha CaptchaDescriptor
-			captcha, err = IssueSimpleCaptcha(r.Context(), page.Lang)
+			captcha, err = simpleCaptchaForRequest(r.Context(), page.Lang, r.Method)
 			if err == nil {
 				page.CaptchaID, page.CaptchaText = captcha.CaptchaID, captcha.Question
 			}
@@ -161,7 +161,7 @@ func contactWorkflowGet(cfg *config.ServerConfig, w http.ResponseWriter, r *http
 			page.FormToken, err = issueContactFormToken(r.Context())
 			if err == nil {
 				var captcha CaptchaDescriptor
-				captcha, err = IssueSimpleCaptcha(r.Context(), page.Lang)
+				captcha, err = simpleCaptchaForRequest(r.Context(), page.Lang, r.Method)
 				if err == nil {
 					page.CaptchaID, page.CaptchaText = captcha.CaptchaID, captcha.Question
 				}
