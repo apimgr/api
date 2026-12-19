@@ -33,6 +33,22 @@ func TestRFC9113Section32TLSALPNSelectsHTTP2(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestRFC9113Section822HTTP2ResponseOmitsConnectionSpecificFields(t *testing.T) {
+	httpServer := httptest.NewUnstartedServer(newRFCProtocolTestHandler(t))
+	httpServer.EnableHTTP2 = true
+	httpServer.StartTLS()
+	t.Cleanup(httpServer.Close)
+
+	response, err := httpServer.Client().Get(httpServer.URL + "/api/v1/server/healthz")
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, 2, response.ProtoMajor)
+	for _, header := range []string{"Connection", "Keep-Alive", "Proxy-Connection", "Transfer-Encoding", "Upgrade"} {
+		require.Empty(t, response.Header.Get(header), "HTTP/2 must not carry connection-specific field %s", header)
+	}
+}
+
 func TestRFC9112Section21ListenerUsesHTTP11(t *testing.T) {
 	appHandler := newRFCProtocolTestHandler(t)
 	httpServer := httptest.NewServer(appHandler)
