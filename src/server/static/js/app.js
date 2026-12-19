@@ -287,26 +287,6 @@ document.querySelectorAll('[data-confirm-dialog]').forEach(function(btn) {
   });
 });
 
-// Form validation helper
-function validateForm(formId) {
-  const form = document.getElementById(formId);
-  if (!form) return false;
-  
-  const required = form.querySelectorAll('[required]');
-  let valid = true;
-  
-  required.forEach(field => {
-    if (!field.value.trim()){
-      field.classList.add('is-invalid');
-      valid = false;
-    } else {
-      field.classList.remove('is-invalid');
-    }
-  });
-  
-  return valid;
-}
-
 // ============================================================================
 // Tool page helpers (CasTools specific)
 // ============================================================================

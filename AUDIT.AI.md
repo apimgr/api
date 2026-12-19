@@ -31,10 +31,9 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   incremental-sync, conflict, and recovery validation remain incomplete.
 - [ ] MySQL/MariaDB legacy timestamp fallback does not yet cover direct SQL in
   config-trigger DDL and initial seed statements.
-- [ ] IDEA.md lacks the closed HTTP RFC set, normative-reference inventory,
-  per-MUST conformance tests, and explicit non-goals required by AI.md PART 14.
-- [ ] IDEA.md still lacks the required project page-route and scoped
-  JavaScript inventories from AI.md PART 0.
+- [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the
+  required normative-reference inventory and per-MUST conformance test or
+  explicit non-goal mapping from AI.md PART 14.
 - [ ] AI.md PART 3 says libSQL uses only the system trust store and does not
   support TLS files, while PART 12 says libSQL follows the client-certificate
   file behavior. The implementation currently rejects libSQL TLS file options.
