@@ -52,6 +52,26 @@ owner_token: api_owner_token_suexgbvs
 
 **HTTP protocol scope:** The server directly serves HTTP/1.1 and HTTP/2. Its cleartext listener serves HTTP/1.1; its TLS listener uses Go's `net/http` server. The required HTTP conformance baseline is RFC 9110 (semantics), RFC 9111 (caching), RFC 9112 (HTTP/1.1), RFC 9113 (HTTP/2), and RFC 3986 (URIs). RFC 7230–7235 are obsolete as stated by AI.md PART 14.
 
+**RFC lineage (RFC Editor index metadata):**
+
+| RFC | Updates | Obsoletes |
+|-----|---------|-----------|
+| [9110](https://www.rfc-editor.org/info/rfc9110) | 3864 | 2818, 7230, 7231, 7232, 7233, 7235, 7538, 7615, 7694 |
+| [9111](https://www.rfc-editor.org/info/rfc9111) | None | 7234 |
+| [9112](https://www.rfc-editor.org/info/rfc9112) | None | 7230 |
+| [9113](https://www.rfc-editor.org/info/rfc9113) | None | 7540, 8740 |
+| [3986](https://www.rfc-editor.org/info/rfc3986) | 1738 | 1808, 2396, 2732 |
+
+**Normative references for the served roles:**
+
+- RFC 9110: RFC 1950, 1951, 1952, 2046, 2119, 3986, 4647, 4648, 5234, 5280, 5322, 5646, 6125, 6365, 7405, 793, 8174, 8446, and 9111.
+- RFC 9111: RFC 2119, 5234, 7405, 8174, and 9110.
+- RFC 9112: RFC 1950, 1951, 1952, 2119, 3986, 5234, 7405, 8174, 8446, 9110, and 9111.
+- RFC 9113: RFC 6265, 7301, 7541, 793, 2119, 3986, 5246, 5289, 6066, 7525, 8174, 8422, 8446, 8470, 9110, and 9111. RFC 9000 applies only to the HTTP/2-over-QUIC mapping and is outside this product's HTTP/3/QUIC non-goal.
+- RFC 3986: RFC 2234 and 3629, plus ANSI X3.4 and ISO/IEC 10646:2003.
+
+These references identify protocol dependencies; the RFC-by-section MUST-clause conformance tests and explicit non-goal rows are tracked separately in `TODO.AI.md` until the complete matrix is verified.
+
 **Non-goals:**
 - No user accounts, registration, or login of any kind
 - No admin web panel (server configured via `server.yml` only)
