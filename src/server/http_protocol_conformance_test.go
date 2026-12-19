@@ -51,6 +51,27 @@ func TestRFC9113Section822HTTP2ResponseOmitsConnectionSpecificFields(t *testing.
 	}
 }
 
+func TestRFC9113Section822TEAllowsTrailers(t *testing.T) {
+	requestTE := make(chan string, 1)
+	httpServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestTE <- r.Header.Get("Te")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	httpServer.EnableHTTP2 = true
+	httpServer.StartTLS()
+	t.Cleanup(httpServer.Close)
+
+	request, err := http.NewRequest(http.MethodGet, httpServer.URL, nil)
+	require.NoError(t, err)
+	request.Header.Set("Te", "trailers")
+	response, err := httpServer.Client().Do(request)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusNoContent, response.StatusCode)
+	require.Equal(t, 2, response.ProtoMajor)
+	require.Equal(t, "trailers", <-requestTE)
+}
+
 func TestRFC9112Section21ListenerUsesHTTP11(t *testing.T) {
 	appHandler := newRFCProtocolTestHandler(t)
 	httpServer := httptest.NewServer(appHandler)

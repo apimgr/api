@@ -155,6 +155,55 @@ func TestRFC9113Section831PseudoFieldsMustPrecedeRegularFields(t *testing.T) {
 	require.False(t, called, "invalid pseudo-field order must not reach the handler")
 }
 
+func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		fields []hpack.HeaderField
+	}{
+		{
+			name: "missing path",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodGet},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":authority", Value: "example.test"},
+			},
+		},
+		{
+			name: "duplicate path",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodGet},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":authority", Value: "example.test"},
+				{Name: ":path", Value: "/"},
+				{Name: ":path", Value: "/healthz"},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			called := false
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called = true
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			server.EnableHTTP2 = true
+			server.StartTLS()
+			t.Cleanup(server.Close)
+
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+			var block bytes.Buffer
+			encoder := hpack.NewEncoder(&block)
+			for _, field := range test.fields {
+				require.NoError(t, encoder.WriteField(field))
+			}
+			require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+				StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+			}))
+			require.True(t, readRFC9113MalformedRequest(t, framer), "invalid pseudo-fields must be rejected")
+			require.False(t, called, "invalid pseudo-fields must not reach the handler")
+		})
+	}
+}
+
 func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Framer) {
 	t.Helper()
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address, &tls.Config{
