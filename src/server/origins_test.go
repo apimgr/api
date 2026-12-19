@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/apimgr/api/src/config"
+	"github.com/apimgr/api/src/database"
 )
 
 // TestDomainEnvOrigins covers DOMAIN env parsing: comma-separated
@@ -151,6 +152,24 @@ func TestBuildStartupURLUsesHTTPSListenerForDualPort(t *testing.T) {
 	assert.Equal(t, "https://api.example.com:8443", got)
 }
 
+func TestBuildStartupURLUsesPersistedProxyScheme(t *testing.T) {
+	t.Setenv("DOMAIN", "api.example.com")
+	previousConfig := config.Get()
+	previousScheme := getLearnedProxyScheme()
+	t.Cleanup(func() {
+		config.Set(previousConfig)
+		setLearnedProxyScheme(previousScheme)
+	})
+	cfg := config.DefaultConfig()
+	cfg.Server.Port = "8080"
+	config.Set(cfg)
+	setLearnedProxyScheme("https")
+
+	got, ok := BuildStartupURL("")
+	assert.True(t, ok)
+	assert.Equal(t, "https://api.example.com", got)
+}
+
 func TestBuildStartupURLOmitsUnresolvedOrigin(t *testing.T) {
 	t.Setenv("DOMAIN", "localhost")
 	t.Setenv("HOSTNAME", "localhost")
@@ -243,6 +262,7 @@ func TestLearnedOrigins(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.RemoteAddr = "127.0.0.1:9999"
 		req.Header.Set("X-Forwarded-Host", "proxy.example.com")
+		req.Header.Set("X-Forwarded-Proto", "https")
 		for range 3 {
 			learnedOrigins(cfg, req)
 		}
@@ -254,7 +274,7 @@ func TestLearnedOrigins(t *testing.T) {
 		assert.Equal(t, []string{"https://proxy.example.com"}, learnedOrigins(cfg, plain))
 	})
 
-	t.Run("missing X-Forwarded-Proto defaults to https", func(t *testing.T) {
+	t.Run("missing forwarded scheme defaults to request scheme", func(t *testing.T) {
 		resetLearnedOrigins()
 		t.Setenv("DOMAIN", "")
 		cfg := &config.ServerConfig{}
@@ -268,18 +288,18 @@ func TestLearnedOrigins(t *testing.T) {
 		for range 3 {
 			origins = learnedOrigins(cfg, req)
 		}
-		assert.Equal(t, []string{"https://proxy.example.com"}, origins)
+		assert.Equal(t, []string{"http://proxy.example.com"}, origins)
 	})
 }
 
 func TestOriginSetRequiresThresholdWithinSampleWindow(t *testing.T) {
 	set := &originSet{}
 	start := time.Date(2026, time.December, 18, 12, 0, 0, 0, time.UTC)
-	set.addAt("https://api.example.com", 3, 5*time.Minute, false, start)
-	set.addAt("https://api.example.com", 3, 5*time.Minute, false, start.Add(4*time.Minute))
-	set.addAt("https://api.example.com", 3, 5*time.Minute, false, start.Add(8*time.Minute))
+	assert.False(t, set.addAt("https://api.example.com", 3, 5*time.Minute, false, start))
+	assert.False(t, set.addAt("https://api.example.com", 3, 5*time.Minute, false, start.Add(4*time.Minute)))
+	assert.False(t, set.addAt("https://api.example.com", 3, 5*time.Minute, false, start.Add(8*time.Minute)))
 	assert.Empty(t, set.snapshot())
-	set.addAt("https://api.example.com", 3, 5*time.Minute, false, start.Add(9*time.Minute))
+	assert.True(t, set.addAt("https://api.example.com", 3, 5*time.Minute, false, start.Add(9*time.Minute)))
 	assert.Equal(t, []string{"https://api.example.com"}, set.snapshot())
 }
 
@@ -293,7 +313,7 @@ func TestOriginSetBoundsUnacceptedCandidates(t *testing.T) {
 	assert.Empty(t, set.snapshot())
 }
 
-func TestLearnedOriginsRejectsInvalidForwardedScheme(t *testing.T) {
+func TestLearnedOriginsFallsBackAfterInvalidForwardedScheme(t *testing.T) {
 	resetLearnedOrigins()
 	t.Setenv("DOMAIN", "")
 	cfg := &config.ServerConfig{URLDetection: config.DefaultURLDetectionConfig()}
@@ -304,7 +324,7 @@ func TestLearnedOriginsRejectsInvalidForwardedScheme(t *testing.T) {
 	for range 3 {
 		learnedOrigins(cfg, req)
 	}
-	assert.Empty(t, learnedOriginStore.snapshot())
+	assert.Equal(t, []string{"http://proxy.example.com"}, learnedOriginStore.snapshot())
 }
 
 func TestLearnedOriginsRespectLiveReloadSetting(t *testing.T) {
@@ -320,6 +340,57 @@ func TestLearnedOriginsRespectLiveReloadSetting(t *testing.T) {
 		learnedOrigins(cfg, req)
 	}
 	assert.Empty(t, learnedOriginStore.snapshot())
+}
+
+func TestLearnedProxySchemePersistsIndependentlyOfHostThreshold(t *testing.T) {
+	previousConfig := config.Get()
+	previousResolver := activeURLConfig.Load()
+	if err := database.InitDatabase(config.DatabaseConfig{Driver: "sqlite"}, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+		config.Set(previousConfig)
+		ConfigureURLResolver(previousResolver)
+		resetLearnedOrigins()
+		setLearnedProxyScheme("")
+	})
+	t.Setenv("DOMAIN", "")
+
+	cases := []struct {
+		name    string
+		url     string
+		headers map[string]string
+		want    string
+	}{
+		{name: "forwarded proto", url: "http://internal.example/", headers: map[string]string{"X-Forwarded-Proto": "https"}, want: "https"},
+		{name: "forwarded ssl off", url: "http://internal.example/", headers: map[string]string{"X-Forwarded-Ssl": "off"}, want: "http"},
+		{name: "URL scheme", url: "http://internal.example/", headers: map[string]string{"X-Url-Scheme": "https"}, want: "https"},
+		{name: "front end https", url: "http://internal.example/", headers: map[string]string{"Front-End-Https": "on"}, want: "https"},
+		{name: "TLS request", url: "https://internal.example/", want: "https"},
+		{name: "default", url: "http://internal.example/", want: "http"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			resetLearnedOrigins()
+			setLearnedProxyScheme("")
+			cfg := config.DefaultConfig()
+			cfg.URLDetection.MinSamples = 10
+			config.Set(cfg)
+			ConfigureURLResolver(cfg)
+			req := httptest.NewRequest(http.MethodGet, test.url, nil)
+			req.RemoteAddr = "127.0.0.1:9999"
+			req.Header.Set("X-Forwarded-Host", "proxy.example.com")
+			for name, value := range test.headers {
+				req.Header.Set(name, value)
+			}
+			learnedOrigins(cfg, req)
+			persisted, err := database.GetServerState(context.Background(), learnedProxySchemeKey)
+			assert.NoError(t, err)
+			assert.Equal(t, test.want, persisted)
+			assert.Empty(t, learnedOriginStore.snapshot())
+		})
+	}
 }
 
 func TestBaseAndWildcardDomainInference(t *testing.T) {

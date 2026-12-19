@@ -791,6 +791,11 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 
 	server.ConfigureURLResolver(cfg)
 	defer server.ConfigureURLResolver(nil)
+	if databaseReady {
+		if err := server.LoadPersistedProxyScheme(context.Background()); err != nil {
+			log.Printf("URL detection: could not load persisted trusted-proxy scheme: %v", err)
+		}
+	}
 
 	// Start config file watcher for hot reload
 	configWatcher := config.NewConfigWatcherWithAuditCallbacks(func(newCfg *config.ServerConfig) {

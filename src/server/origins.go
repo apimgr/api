@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/apimgr/api/src/config"
+	"github.com/apimgr/api/src/database"
 	"github.com/apimgr/api/src/i2p"
 	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
@@ -21,6 +23,10 @@ import (
 )
 
 var activeURLConfig atomic.Pointer[config.ServerConfig]
+var learnedProxyScheme atomic.Value
+var learnedProxySchemeMu sync.Mutex
+
+const learnedProxySchemeKey = "url_detection.proxy_scheme"
 
 // ConfigureURLResolver atomically publishes the current URL-related server
 // configuration for request and startup URL resolution.
@@ -33,6 +39,48 @@ func effectiveURLConfig(fallback *config.ServerConfig) *config.ServerConfig {
 		return cfg
 	}
 	return fallback
+}
+
+// LoadPersistedProxyScheme restores the trusted-proxy scheme used by startup
+// URL resolution.
+func LoadPersistedProxyScheme(ctx context.Context) error {
+	scheme, err := database.GetServerState(ctx, learnedProxySchemeKey)
+	if err != nil {
+		return err
+	}
+	setLearnedProxyScheme(scheme)
+	return nil
+}
+
+func setLearnedProxyScheme(scheme string) {
+	if scheme != "http" && scheme != "https" {
+		scheme = ""
+	}
+	learnedProxyScheme.Store(scheme)
+}
+
+func getLearnedProxyScheme() string {
+	scheme, _ := learnedProxyScheme.Load().(string)
+	return scheme
+}
+
+func persistLearnedProxyScheme(ctx context.Context, scheme string) {
+	if scheme != "http" && scheme != "https" {
+		return
+	}
+	if database.GetServerDB() == nil {
+		return
+	}
+	learnedProxySchemeMu.Lock()
+	defer learnedProxySchemeMu.Unlock()
+	if getLearnedProxyScheme() == scheme {
+		return
+	}
+	if err := database.SetServerState(ctx, learnedProxySchemeKey, scheme); err != nil {
+		log.Printf("URL detection: could not persist trusted-proxy scheme: %v", err)
+		return
+	}
+	setLearnedProxyScheme(scheme)
 }
 
 // GetURLVars resolves the public origin for a request. Forwarded values are
@@ -204,7 +252,10 @@ func BuildStartupURL(path string) (string, bool) {
 	default:
 		return "", false
 	}
-	if !validPort(port) {
+	learnedHTTPS := proto == "http" && cfg.URLDetection.Learning && cfg.URLDetection.LiveReload && getLearnedProxyScheme() == "https"
+	if learnedHTTPS {
+		proto, port = "https", ""
+	} else if !validPort(port) {
 		return "", false
 	}
 	if port == "80" && proto == "http" || port == "443" && proto == "https" {
@@ -565,22 +616,22 @@ const maxOriginCandidates = 1024
 var learnedOriginStore = &originSet{samples: map[string][]time.Time{}, seen: map[string]string{}}
 
 // add records an origin after enough recent samples of its hostname.
-func (s *originSet) add(origin string, minSamples int, sampleWindow time.Duration, logChanges bool) {
-	s.addAt(origin, minSamples, sampleWindow, logChanges, time.Now())
+func (s *originSet) add(origin string, minSamples int, sampleWindow time.Duration, logChanges bool) bool {
+	return s.addAt(origin, minSamples, sampleWindow, logChanges, time.Now())
 }
 
-func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Duration, logChanges bool, now time.Time) {
+func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Duration, logChanges bool, now time.Time) bool {
 	if origin == "" {
-		return
+		return false
 	}
 	separator := strings.Index(origin, "://")
-	if separator < 0 || !isPublicURLHost(origin[separator+3:]) {
-		return
+	if separator < 0 || (origin[:separator] != "http" && origin[:separator] != "https") || !isPublicURLHost(origin[separator+3:]) {
+		return false
 	}
 	host, _ := splitURLHost(origin[separator+3:])
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if host == "" || minSamples < 1 || sampleWindow <= 0 {
-		return
+		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -629,13 +680,13 @@ func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Durat
 	s.samples[host] = recent
 	s.lastSeen[host] = now
 	if len(recent) < minSamples {
-		return
+		return false
 	}
 	previous, exists := s.seen[host]
 	if !exists {
 		s.order = append(s.order, host)
 	} else if previous == origin {
-		return
+		return false
 	}
 	s.seen[host] = origin
 	if logChanges {
@@ -645,6 +696,7 @@ func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Durat
 			log.Printf("URL detection: learned origin %s after %d trusted-proxy samples", origin, minSamples)
 		}
 	}
+	return true
 }
 
 // snapshot returns a copy of the currently recorded origins, in the order
@@ -740,11 +792,9 @@ func learnedOrigins(cfg *config.ServerConfig, r *http.Request) []string {
 			}
 		}
 		if settings.Learning && settings.LiveReload && isTrustedPeer(cfg, peer) {
+			scheme, _, _ := getURLVarsResolved(r, cfg)
+			persistLearnedProxyScheme(r.Context(), scheme)
 			if fwHost := firstForwardedValue(r.Header.Get("X-Forwarded-Host")); fwHost != "" {
-				scheme := strings.ToLower(firstForwardedValue(r.Header.Get("X-Forwarded-Proto")))
-				if scheme == "" {
-					scheme = "https"
-				}
 				if scheme == "http" || scheme == "https" {
 					learnedOriginStore.add(scheme+"://"+fwHost, settings.MinSamples, settings.SampleWindowDuration(), settings.LogChanges)
 				}
