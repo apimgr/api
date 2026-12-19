@@ -56,9 +56,12 @@ func ReencryptSecurityReportData(ctx context.Context, db *sql.DB, previousKey, c
 			} else if report.algorithm != "pgp" {
 				return fmt.Errorf("security report key rotation: unsupported body algorithm for %s", report.id)
 			}
-			contact, err := reencryptAESValue(report.contact, previousKey, currentKey)
-			if err != nil {
-				return fmt.Errorf("security report key rotation: contact %s: %w", report.id, err)
+			var contact []byte
+			if report.contact != nil {
+				contact, err = reencryptAESValue(report.contact, previousKey, currentKey)
+				if err != nil {
+					return fmt.Errorf("security report key rotation: contact %s: %w", report.id, err)
+				}
 			}
 			if _, err := execTxContext(ctx, tx, `UPDATE security_reports SET body_enc = ?, contact_enc = ?, updated_at = ? WHERE tracking_id = ?`,
 				body, contact, time.Now().UTC().Format(time.RFC3339), report.id); err != nil {

@@ -2,6 +2,8 @@ package scheduler
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,6 +69,9 @@ func updateNVDWithMinimumSpacing(ctx context.Context, cfg *config.ServerConfig, 
 	directory := filepath.Join(securityDir, "cve")
 	nvdPath := filepath.Join(directory, "nvd.json")
 	lastUpdatedPath := filepath.Join(directory, ".last_updated")
+	if err := cleanupNVDStaging(directory); err != nil {
+		return fmt.Errorf("recover NVD staging files: %w", err)
+	}
 	records, hasRecords, err := readNVDRecords(nvdPath)
 	if err != nil {
 		return err
@@ -120,12 +125,77 @@ func updateNVDWithMinimumSpacing(ctx context.Context, cfg *config.ServerConfig, 
 	if err != nil {
 		return fmt.Errorf("encode NVD CVE records: %w", err)
 	}
-	if err := writeSecurityFileAtomically(nvdPath, encoded, 0o644); err != nil {
-		return fmt.Errorf("install NVD CVE records: %w", err)
-	}
 	marker := []byte(now.Format(time.RFC3339) + "\n")
-	if err := writeSecurityFileAtomically(lastUpdatedPath, marker, 0o644); err != nil {
-		return fmt.Errorf("write NVD update marker: %w", err)
+	dataStage, err := stageSecurityFile(directory, ".nvd-*.tmp", encoded, 0o644)
+	if err != nil {
+		return fmt.Errorf("stage NVD CVE records: %w", err)
+	}
+	defer func() { _ = os.Remove(dataStage) }()
+	markerStage, err := stageSecurityFile(directory, ".nvd-*.tmp", marker, 0o644)
+	if err != nil {
+		return fmt.Errorf("stage NVD update marker: %w", err)
+	}
+	defer func() { _ = os.Remove(markerStage) }()
+	if err := replaceDataAndMarker(dataStage, nvdPath, markerStage, lastUpdatedPath, ".nvd-rollback-"); err != nil {
+		return fmt.Errorf("install NVD CVE records and marker: %w", err)
+	}
+	return nil
+}
+
+func cleanupNVDStaging(directory string) error {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	const prefix = ".nvd-"
+	rollbackPrefix := prefix + "rollback-"
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		rollback := strings.HasPrefix(name, rollbackPrefix)
+		part := strings.TrimSuffix(strings.TrimPrefix(name, prefix), ".tmp")
+		if rollback {
+			rollbackState := strings.TrimPrefix(part, "rollback-")
+			parts := strings.Split(rollbackState, "-")
+			if len(parts) != 2 || len(parts[0]) != 64 || !isTempRandomPart(parts[1]) {
+				continue
+			}
+			markerData, markerErr := os.ReadFile(filepath.Join(directory, ".last_updated"))
+			markerHash := sha256.Sum256(markerData)
+			if markerErr == nil && hex.EncodeToString(markerHash[:]) == parts[0] {
+				if err := os.Remove(filepath.Join(directory, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+				continue
+			}
+			part = parts[1]
+		}
+		if !isTempRandomPart(part) {
+			continue
+		}
+		path := filepath.Join(directory, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return err
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if rollback {
+			if err := os.Rename(path, filepath.Join(directory, "nvd.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		} else if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
@@ -285,36 +355,4 @@ func marshalNVDRecords(records map[string]json.RawMessage) ([]byte, error) {
 		values = append(values, records[identifier])
 	}
 	return json.MarshalIndent(values, "", "  ")
-}
-
-func writeSecurityFileAtomically(path string, contents []byte, permissions os.FileMode) (retErr error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	temporaryPath := temporary.Name()
-	defer func() {
-		if removeErr := os.Remove(temporaryPath); retErr == nil && removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			retErr = removeErr
-		}
-	}()
-	if _, err := temporary.Write(contents); err != nil {
-		_ = temporary.Close()
-		return err
-	}
-	if err := temporary.Sync(); err != nil {
-		_ = temporary.Close()
-		return err
-	}
-	if err := temporary.Chmod(permissions); err != nil {
-		_ = temporary.Close()
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
-	return replaceSecurityFileAtomically(temporaryPath, path)
 }

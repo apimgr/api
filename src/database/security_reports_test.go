@@ -6,6 +6,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"testing"
@@ -52,6 +53,35 @@ func TestReencryptSecurityReportAESMovesBodyAndContactToCurrentKey(t *testing.T)
 	require.Equal(t, "researcher@example.test", openReportTestValue(t, newKey, contact))
 	_, err = decryptAESValue(body, oldKey)
 	require.Error(t, err)
+}
+
+func TestReencryptSecurityReportAESAllowsLegacyNullContact(t *testing.T) {
+	ctx := context.Background()
+	oldKey := []byte("0123456789abcdef0123456789abcdef")
+	newKey := []byte("abcdef0123456789abcdef0123456789")
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.ExecContext(ctx, `CREATE TABLE security_reports (
+		tracking_id TEXT PRIMARY KEY, body_enc BLOB NOT NULL, body_alg TEXT NOT NULL,
+		contact_enc BLOB, updated_at TEXT NOT NULL
+	)`)
+	require.NoError(t, err)
+	body := sealReportTestValue(t, oldKey, "legacy private report")
+	_, err = db.ExecContext(ctx, `INSERT INTO security_reports (tracking_id, body_enc, body_alg, contact_enc, updated_at)
+		VALUES ('sec_legacy_null_contact', ?, 'aes-256-gcm', NULL, ?)`, body, time.Now().UTC().Format(time.RFC3339))
+	require.NoError(t, err)
+
+	require.NoError(t, ReencryptSecurityReportData(ctx, db, oldKey, newKey))
+	var encryptedBody []byte
+	var algorithm string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT body_enc, body_alg FROM security_reports WHERE tracking_id = 'sec_legacy_null_contact'`).Scan(&encryptedBody, &algorithm))
+	require.NoError(t, err)
+	require.Equal(t, "aes-256-gcm", algorithm)
+	require.Equal(t, "legacy private report", openReportTestValue(t, newKey, encryptedBody))
+	var contact []byte
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT contact_enc FROM security_reports WHERE tracking_id = 'sec_legacy_null_contact'`).Scan(&contact))
+	require.Nil(t, contact)
 }
 
 func newSecurityReportTestInput(t *testing.T, now time.Time) (SecurityReportInput, string) {

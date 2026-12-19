@@ -452,9 +452,7 @@ func TestCORSConfigUnmarshalYAML_StructForm(t *testing.T) {
 	assert.Equal(t, []string{"https://a.example.com", "https://b.example.com"}, cfg.Web.CORS.AllowedOrigins)
 }
 
-// TestApplyDatabaseEnvOverrides covers the three override env vars
-// (DATABASE_DRIVER, DATABASE_URL, DATABASE_DIR), their priority
-// (DATABASE_URL over DATABASE_DIR), and the no-env no-op case.
+// TestApplyDatabaseEnvOverrides covers init-only database seed variables.
 func TestApplyDatabaseEnvOverrides(t *testing.T) {
 	t.Run("no env vars leaves config untouched", func(t *testing.T) {
 		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{Driver: "sqlite", URL: "orig"}}}
@@ -463,11 +461,12 @@ func TestApplyDatabaseEnvOverrides(t *testing.T) {
 		assert.Equal(t, "orig", cfg.Server.Database.URL)
 	})
 
-	t.Run("DATABASE_DRIVER overrides driver", func(t *testing.T) {
+	t.Run("DB_TYPE overrides the deprecated driver alias", func(t *testing.T) {
+		t.Setenv("DB_TYPE", "mysql")
 		t.Setenv("DATABASE_DRIVER", "postgres")
 		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{Driver: "sqlite"}}}
 		applyDatabaseEnvOverrides(cfg)
-		assert.Equal(t, "postgres", cfg.Server.Database.Driver)
+		assert.Equal(t, "mysql", cfg.Server.Database.Driver)
 	})
 
 	t.Run("DATABASE_URL overrides URL directly", func(t *testing.T) {
@@ -477,19 +476,18 @@ func TestApplyDatabaseEnvOverrides(t *testing.T) {
 		assert.Equal(t, "postgres://host/db", cfg.Server.Database.URL)
 	})
 
-	t.Run("DATABASE_DIR builds server.db path when URL unset", func(t *testing.T) {
-		t.Setenv("DATABASE_DIR", "/custom/data")
-		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{URL: "orig"}}}
-		applyDatabaseEnvOverrides(cfg)
-		assert.Equal(t, filepath.Join("/custom/data", "server.db"), cfg.Server.Database.URL)
-	})
-
-	t.Run("DATABASE_URL takes priority over DATABASE_DIR", func(t *testing.T) {
+	t.Run("DATABASE_URL seeds the configured URL", func(t *testing.T) {
 		t.Setenv("DATABASE_URL", "postgres://host/db")
-		t.Setenv("DATABASE_DIR", "/custom/data")
 		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{URL: "orig"}}}
 		applyDatabaseEnvOverrides(cfg)
 		assert.Equal(t, "postgres://host/db", cfg.Server.Database.URL)
+	})
+
+	t.Run("DATABASE_DIR does not rewrite database configuration", func(t *testing.T) {
+		t.Setenv("DATABASE_DIR", "/custom/data")
+		cfg := &ServerConfig{Server: ServerSettings{Database: DatabaseConfig{URL: "orig"}}}
+		applyDatabaseEnvOverrides(cfg)
+		assert.Equal(t, "orig", cfg.Server.Database.URL)
 	})
 }
 

@@ -532,6 +532,38 @@ func completePendingRotationMetadata(ctx context.Context) error {
 	metadata, err := database.GetSecurityPGPMetadata(ctx)
 	if err != nil {
 		if errors.Is(err, database.ErrSecurityPGPMetadataNotFound) {
+			publicKey, readErr := ReadPublic()
+			if errors.Is(readErr, os.ErrNotExist) {
+				return nil
+			}
+			if readErr != nil {
+				return fmt.Errorf("adopt existing PGP public key: %w", readErr)
+			}
+			entities, parseErr := openpgp.ReadArmoredKeyRing(strings.NewReader(string(publicKey)))
+			if parseErr != nil || len(entities) != 1 {
+				return errors.New("adopt existing PGP public key: invalid key ring")
+			}
+			created := entities[0].PrimaryKey.CreationTime.UTC()
+			expires := time.Time{}
+			for _, identity := range entities[0].Identities {
+				if identity.SelfSignature != nil && identity.SelfSignature.KeyLifetimeSecs != nil && *identity.SelfSignature.KeyLifetimeSecs > 0 {
+					expires = identity.SelfSignature.CreationTime.Add(time.Duration(*identity.SelfSignature.KeyLifetimeSecs) * time.Second).UTC()
+					break
+				}
+			}
+			fingerprint, fingerprintErr := servicecrypto.PGPKeyFingerprint(string(publicKey))
+			if fingerprintErr != nil {
+				return fmt.Errorf("adopt existing PGP public key fingerprint: %w", fingerprintErr)
+			}
+			metadata = database.SecurityPGPMetadata{
+				Fingerprint:         fingerprint,
+				CreatedAt:           created,
+				ExpiresAt:           expires,
+				KeyserversPublished: map[string]string{},
+			}
+			if saveErr := database.SaveSecurityPGPMetadata(ctx, metadata); saveErr != nil {
+				return fmt.Errorf("adopt existing PGP public key metadata: %w", saveErr)
+			}
 			return nil
 		}
 		return err

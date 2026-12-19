@@ -27,24 +27,57 @@ func ensureSecurityPGPTable(ctx context.Context) error {
 	if serverDB == nil {
 		return fmt.Errorf("security PGP: database is not initialized")
 	}
-	_, err := execContext(ctx, serverDB, `CREATE TABLE IF NOT EXISTS security_pgp_metadata (
-		singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-		fingerprint TEXT NOT NULL,
-		created_at TEXT NOT NULL,
-		expires_at TEXT NOT NULL,
-		last_rotated_at TEXT,
-		keyservers_published TEXT NOT NULL DEFAULT '{}',
+	table := TableName("security_pgp_key_metadata")
+	_, err := execContext(ctx, serverDB, `CREATE TABLE IF NOT EXISTS `+table+` (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		fingerprint VARCHAR(40) NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		expires_at TIMESTAMP,
+		last_rotated_at TIMESTAMP,
+		keyservers_published TEXT NOT NULL DEFAULT '[]',
 		revoked BOOLEAN NOT NULL DEFAULT FALSE
 	)`)
 	if err != nil {
 		return fmt.Errorf("security PGP: create metadata table: %w", err)
 	}
-	_, err = execContext(ctx, serverDB, `CREATE TABLE IF NOT EXISTS security_pgp_exports (
+	if err := migrateLegacySecurityPGPMetadata(ctx); err != nil {
+		return err
+	}
+	_, err = execContext(ctx, serverDB, `CREATE TABLE IF NOT EXISTS `+TableName("security_pgp_exports")+` (
 		actor TEXT PRIMARY KEY,
 		last_export_at TEXT NOT NULL
 	)`)
 	if err != nil {
 		return fmt.Errorf("security PGP: create export limiter: %w", err)
+	}
+	return nil
+}
+
+func migrateLegacySecurityPGPMetadata(ctx context.Context) error {
+	legacyTable := TableName("security_pgp_metadata")
+	table := TableName("security_pgp_key_metadata")
+	var fingerprint, created, expires, rotated, published string
+	var revoked bool
+	err := queryRowContext(ctx, serverDB, `SELECT fingerprint, created_at, expires_at,
+		COALESCE(last_rotated_at, ''), keyservers_published, revoked
+		FROM `+legacyTable+` WHERE singleton = 1`).Scan(
+		&fingerprint, &created, &expires, &rotated, &published, &revoked)
+	if err != nil {
+		message := strings.ToLower(err.Error())
+		if errors.Is(err, sql.ErrNoRows) || strings.Contains(message, "no such table") ||
+			strings.Contains(message, "does not exist") || strings.Contains(message, "invalid object name") {
+			return nil
+		}
+		return fmt.Errorf("security PGP: read legacy metadata: %w", err)
+	}
+	if published == "" {
+		published = "[]"
+	}
+	if _, err := execContext(ctx, serverDB, `INSERT INTO `+table+`
+		(id, fingerprint, created_at, expires_at, last_rotated_at, keyservers_published, revoked)
+		VALUES (1, ?, ?, ?, NULLIF(?, ''), ?, ?)
+		ON CONFLICT(id) DO NOTHING`, fingerprint, created, expires, rotated, published, revoked); err != nil {
+		return fmt.Errorf("security PGP: migrate legacy metadata: %w", err)
 	}
 	return nil
 }
@@ -59,10 +92,11 @@ func ClaimSecurityPGPExport(ctx context.Context, actor string, now time.Time) (b
 		return false, err
 	}
 	cutoff := now.UTC().Add(-time.Hour).Format(time.RFC3339Nano)
-	result, err := execContext(ctx, serverDB, `INSERT INTO security_pgp_exports (actor, last_export_at)
+	table := TableName("security_pgp_exports")
+	result, err := execContext(ctx, serverDB, `INSERT INTO `+table+` (actor, last_export_at)
 		VALUES (?, ?)
 		ON CONFLICT(actor) DO UPDATE SET last_export_at = excluded.last_export_at
-		WHERE security_pgp_exports.last_export_at <= ?`, actor, now.UTC().Format(time.RFC3339Nano), cutoff)
+		WHERE `+table+`.last_export_at <= ?`, actor, now.UTC().Format(time.RFC3339Nano), cutoff)
 	if err != nil {
 		return false, fmt.Errorf("security PGP: claim private-key export: %w", err)
 	}
@@ -92,10 +126,12 @@ func GetSecurityPGPMetadata(ctx context.Context) (SecurityPGPMetadata, error) {
 		return SecurityPGPMetadata{}, err
 	}
 	var result SecurityPGPMetadata
-	var created, expires, rotated, published string
+	table := TableName("security_pgp_key_metadata")
+	var created, rotated, published string
+	var expires sql.NullString
 	err := queryRowContext(ctx, serverDB, `SELECT fingerprint, created_at, expires_at,
 		COALESCE(last_rotated_at, ''), keyservers_published, revoked
-		FROM security_pgp_metadata WHERE singleton = 1`).Scan(
+		FROM `+table+` WHERE id = 1`).Scan(
 		&result.Fingerprint, &created, &expires, &rotated, &published, &result.Revoked)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -107,8 +143,10 @@ func GetSecurityPGPMetadata(ctx context.Context) (SecurityPGPMetadata, error) {
 	if result.CreatedAt, parseErr = time.Parse(time.RFC3339Nano, created); parseErr != nil {
 		return SecurityPGPMetadata{}, fmt.Errorf("security PGP: invalid creation time")
 	}
-	if result.ExpiresAt, parseErr = time.Parse(time.RFC3339Nano, expires); parseErr != nil {
-		return SecurityPGPMetadata{}, fmt.Errorf("security PGP: invalid expiration time")
+	if expires.Valid {
+		if result.ExpiresAt, parseErr = time.Parse(time.RFC3339Nano, expires.String); parseErr != nil {
+			return SecurityPGPMetadata{}, fmt.Errorf("security PGP: invalid expiration time")
+		}
 	}
 	if rotated != "" {
 		parsed, err := time.Parse(time.RFC3339Nano, rotated)
@@ -118,8 +156,10 @@ func GetSecurityPGPMetadata(ctx context.Context) (SecurityPGPMetadata, error) {
 		result.LastRotatedAt = &parsed
 	}
 	result.KeyserversPublished = map[string]string{}
-	if err := json.Unmarshal([]byte(published), &result.KeyserversPublished); err != nil {
-		return SecurityPGPMetadata{}, fmt.Errorf("security PGP: decode keyserver metadata: %w", err)
+	if published != "[]" {
+		if err := json.Unmarshal([]byte(published), &result.KeyserversPublished); err != nil {
+			return SecurityPGPMetadata{}, fmt.Errorf("security PGP: decode keyserver metadata: %w", err)
+		}
 	}
 	return result, nil
 }
@@ -140,18 +180,27 @@ func SaveSecurityPGPMetadata(ctx context.Context, metadata SecurityPGPMetadata) 
 	if metadata.LastRotatedAt != nil {
 		rotated = metadata.LastRotatedAt.UTC().Format(time.RFC3339Nano)
 	}
-	_, err = execContext(ctx, serverDB, `INSERT INTO security_pgp_metadata
-		(singleton, fingerprint, created_at, expires_at, last_rotated_at, keyservers_published, revoked)
+	table := TableName("security_pgp_key_metadata")
+	expires := pgpMetadataExpiry(metadata.ExpiresAt)
+	_, err = execContext(ctx, serverDB, `INSERT INTO `+table+`
+		(id, fingerprint, created_at, expires_at, last_rotated_at, keyservers_published, revoked)
 		VALUES (1, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(singleton) DO UPDATE SET fingerprint = excluded.fingerprint,
+		ON CONFLICT(id) DO UPDATE SET fingerprint = excluded.fingerprint,
 		created_at = excluded.created_at, expires_at = excluded.expires_at,
 		last_rotated_at = excluded.last_rotated_at, keyservers_published = excluded.keyservers_published,
 		revoked = excluded.revoked`, metadata.Fingerprint, metadata.CreatedAt.UTC().Format(time.RFC3339Nano),
-		metadata.ExpiresAt.UTC().Format(time.RFC3339Nano), rotated, string(published), metadata.Revoked)
+		expires, rotated, string(published), metadata.Revoked)
 	if err != nil {
 		return fmt.Errorf("security PGP: save metadata: %w", err)
 	}
 	return nil
+}
+
+func pgpMetadataExpiry(expiresAt time.Time) any {
+	if expiresAt.IsZero() {
+		return nil
+	}
+	return expiresAt.UTC().Format(time.RFC3339Nano)
 }
 
 // ReencryptPGPSecurityReports updates all PGP-encrypted report bodies while
@@ -284,14 +333,14 @@ func RotatePGPSecurityReports(ctx context.Context, metadata SecurityPGPMetadata,
 			return failBeforeCommit(fmt.Errorf("security PGP: update report %s: %w", report.id, err))
 		}
 	}
-	if _, err := execTxContext(ctx, tx, `INSERT INTO security_pgp_metadata
-		(singleton, fingerprint, created_at, expires_at, last_rotated_at, keyservers_published, revoked)
+	if _, err := execTxContext(ctx, tx, `INSERT INTO `+TableName("security_pgp_key_metadata")+`
+		(id, fingerprint, created_at, expires_at, last_rotated_at, keyservers_published, revoked)
 		VALUES (1, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(singleton) DO UPDATE SET fingerprint = excluded.fingerprint,
+		ON CONFLICT(id) DO UPDATE SET fingerprint = excluded.fingerprint,
 		created_at = excluded.created_at, expires_at = excluded.expires_at,
 		last_rotated_at = excluded.last_rotated_at, keyservers_published = excluded.keyservers_published,
 		revoked = excluded.revoked`, metadata.Fingerprint, metadata.CreatedAt.UTC().Format(time.RFC3339Nano),
-		metadata.ExpiresAt.UTC().Format(time.RFC3339Nano), rotated, string(published), metadata.Revoked); err != nil {
+		pgpMetadataExpiry(metadata.ExpiresAt), rotated, string(published), metadata.Revoked); err != nil {
 		return failBeforeCommit(fmt.Errorf("security PGP: update rotation metadata: %w", err))
 	}
 	if err := tx.Commit(); err != nil {

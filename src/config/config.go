@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"mime"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 // ServerConfig represents the complete server process configuration.
 type ServerConfig struct {
 	Server           ServerSettings         `yaml:"server"`
+	URLDetection     URLDetectionConfig     `yaml:"url_detection"`
 	Web              WebConfig              `yaml:"web"`
 	Output           OutputConfig           `yaml:"output"`
 	Debug            DebugConfig            `yaml:"debug"`
@@ -751,7 +753,7 @@ type HealthzRootConfig struct {
 // Only peers in this list (plus always-trusted private ranges) may set
 // X-Forwarded-*/X-Real-IP and related client-IP/FQDN/proto headers
 type TrustedProxiesConfig struct {
-	// Additional IPs/CIDRs/DNS names to trust beyond the always-trusted
+	// Additional IPs/CIDRs to trust beyond the always-trusted
 	// private ranges (RFC 1918, RFC 4193, loopback, link-local)
 	Additional []string `yaml:"additional"`
 	// ClientIPHeader selects the client-address header to read from a trusted
@@ -762,21 +764,36 @@ type TrustedProxiesConfig struct {
 // Normalized restores the automatic header selection when the configured
 // client IP header is unsupported and canonicalizes supported header names.
 func (c TrustedProxiesConfig) Normalized() (TrustedProxiesConfig, []string) {
+	additional := make([]string, 0, len(c.Additional))
+	warnings := make([]string, 0)
+	for _, entry := range c.Additional {
+		entry = strings.TrimSpace(entry)
+		if address, err := netip.ParseAddr(entry); err == nil {
+			additional = append(additional, address.Unmap().String())
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(entry); err == nil {
+			additional = append(additional, prefix.Masked().String())
+			continue
+		}
+		warnings = append(warnings, fmt.Sprintf("server.trusted_proxies.additional entry %q is not an IP address or CIDR; ignoring it", entry))
+	}
+	c.Additional = additional
 	if c.ClientIPHeader == "" {
 		c.ClientIPHeader = "auto"
 	}
 	if strings.EqualFold(c.ClientIPHeader, "auto") {
 		c.ClientIPHeader = "auto"
-		return c, nil
+		return c, warnings
 	}
 	for _, header := range []string{"X-Forwarded-For", "Forwarded", "CF-Connecting-IP", "True-Client-IP", "X-Real-IP", "X-Client-IP"} {
 		if strings.EqualFold(c.ClientIPHeader, header) {
 			c.ClientIPHeader = header
-			return c, nil
+			return c, warnings
 		}
 	}
 	c.ClientIPHeader = "auto"
-	return c, []string{"server.trusted_proxies.client_ip_header is unsupported; using auto"}
+	return c, append(warnings, "server.trusted_proxies.client_ip_header is unsupported; using auto")
 }
 
 // BrandingConfig holds branding/SEO settings
@@ -1475,6 +1492,7 @@ func defaultConfig() *ServerConfig {
 				"source":  "ghcr.io/aquasecurity/trivy-db:2",
 			},
 		},
+		URLDetection: DefaultURLDetectionConfig(),
 		Server: ServerSettings{
 			Port:        defaultServerPort(),
 			FQDN:        hostname,
@@ -1521,7 +1539,7 @@ func defaultConfig() *ServerConfig {
 			},
 			Database: DatabaseConfig{
 				Driver: "sqlite",
-				URL:    filepath.Join(paths.DataDir(), "db", "server.db"),
+				URL:    filepath.Join(paths.GetDatabaseDir(paths.DataDir()), "server.db"),
 				Pool: DatabasePoolConfig{
 					MaxOpen: 25, MaxIdle: 5, MaxLifetime: "5m", MaxIdleTime: "1m",
 				},
@@ -1860,9 +1878,21 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 		logConfigWarning(warning)
 	}
 
-	applyDatabaseEnvOverrides(cfg)
-	applySMTPEnvOverrides(cfg)
-	applyI2PEnvOverrides(cfg)
+	seededFromEnvironment := false
+	if firstRun {
+		seededFromEnvironment = applyDatabaseEnvOverrides(cfg) || seededFromEnvironment
+		seededFromEnvironment = applyCacheEnvOverrides(cfg) || seededFromEnvironment
+		seededFromEnvironment = applySMTPEnvOverrides(cfg) || seededFromEnvironment
+		seededFromEnvironment = applyI2PEnvOverrides(cfg) || seededFromEnvironment
+		if value, ok := os.LookupEnv("APPLICATION_NAME"); ok && value != "" {
+			cfg.Server.Branding.Title = value
+			seededFromEnvironment = true
+		}
+		if value, ok := os.LookupEnv("APPLICATION_TAGLINE"); ok && value != "" {
+			cfg.Server.Branding.Tagline = value
+			seededFromEnvironment = true
+		}
+	}
 	var languageWarnings []string
 	cfg.Server.SEO, languageWarnings = cfg.Server.SEO.Normalized()
 	for _, warning := range languageWarnings {
@@ -1877,6 +1907,10 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 		logConfigWarning(warning)
 	}
 	cfg.Server.Update, languageWarnings = cfg.Server.Update.Normalized()
+	for _, warning := range languageWarnings {
+		logConfigWarning(warning)
+	}
+	cfg.URLDetection, languageWarnings = cfg.URLDetection.Normalized()
 	for _, warning := range languageWarnings {
 		logConfigWarning(warning)
 	}
@@ -1932,10 +1966,13 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 	secretsUnreadable := health.HasDegradedReason("secrets_unreadable")
 	secretsChanged := false
 	if !secretsUnreadable {
-		secretsChanged, err = ensureFirstRunSecrets(cfg)
+		secretsChanged = seededFromEnvironment
+		var generatedSecrets bool
+		generatedSecrets, err = ensureFirstRunSecrets(cfg)
 		if err != nil {
 			return cfg, err
 		}
+		secretsChanged = secretsChanged || generatedSecrets
 	}
 	invalidOperatorToken := !validOperatorToken(cfg.Server.Token)
 	health.SetDegradedReasonSource("server_token_invalid", "operator_token", invalidOperatorToken)
@@ -1959,62 +1996,154 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 }
 
 // applyI2PEnvOverrides resolves I2P_ENABLED over server.i2p.enabled.
-func applyI2PEnvOverrides(cfg *ServerConfig) {
+func applyI2PEnvOverrides(cfg *ServerConfig) bool {
 	if value, ok := os.LookupEnv("I2P_ENABLED"); ok {
 		if enabled, err := ParseBool(value, cfg.Server.I2P.Enabled); err == nil {
 			cfg.Server.I2P.Enabled = enabled
+			return true
 		} else {
 			log.Printf("Warning: invalid I2P_ENABLED value; retaining configured I2P setting")
 		}
 	}
+	return false
 }
 
-// applyDatabaseEnvOverrides applies DATABASE_DRIVER/DATABASE_URL/DATABASE_DIR
-// runtime environment variables over the loaded config. These are checked
-// on every load (not just first run), and take priority over the
-// server.yml values when explicitly set.
-func applyDatabaseEnvOverrides(cfg *ServerConfig) {
-	if v := os.Getenv("DATABASE_DRIVER"); v != "" {
-		cfg.Server.Database.Driver = v
+// applyDatabaseEnvOverrides seeds init-only database settings on first run.
+func applyDatabaseEnvOverrides(cfg *ServerConfig) bool {
+	seeded := false
+	if value := os.Getenv("DATABASE_URL"); value != "" {
+		cfg.Server.Database.URL = value
+		if separator := strings.Index(value, "://"); separator > 0 {
+			switch strings.ToLower(value[:separator]) {
+			case "sqlite", "file":
+				cfg.Server.Database.Driver = "sqlite"
+			case "libsql", "https", "http":
+				cfg.Server.Database.Driver = "libsql"
+			case "postgres", "postgresql":
+				cfg.Server.Database.Driver = "postgres"
+			case "mysql", "mariadb":
+				cfg.Server.Database.Driver = "mysql"
+			case "sqlserver", "mssql":
+				cfg.Server.Database.Driver = "mssql"
+			}
+		}
+		var ignored []string
+		for _, name := range []string{"DB_TYPE", "DATABASE_DRIVER", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_TOKEN"} {
+			if os.Getenv(name) != "" {
+				ignored = append(ignored, name)
+			}
+		}
+		if len(ignored) > 0 {
+			log.Printf("Warning: DATABASE_URL is set; ignoring %s", strings.Join(ignored, ", "))
+		}
+		return true
 	}
-	if v := os.Getenv("DATABASE_URL"); v != "" {
-		cfg.Server.Database.URL = v
-	} else if v := os.Getenv("DATABASE_DIR"); v != "" {
-		cfg.Server.Database.URL = filepath.Join(v, "server.db")
+	driver := os.Getenv("DB_TYPE")
+	legacyDriver := os.Getenv("DATABASE_DRIVER")
+	if driver != "" && legacyDriver != "" && !strings.EqualFold(driver, legacyDriver) {
+		log.Printf("Warning: DB_TYPE and deprecated DATABASE_DRIVER differ; DB_TYPE takes precedence")
 	}
+	if driver == "" {
+		driver = legacyDriver
+	}
+	if driver != "" {
+		cfg.Server.Database.Driver = driver
+		seeded = true
+	}
+	if token := os.Getenv("DB_TOKEN"); token != "" {
+		cfg.Server.Database.Token = token
+		seeded = true
+	}
+	return seeded
 }
 
-// applySMTPEnvOverrides applies the SMTP_* runtime environment variables
-// (AI.md PART 17 "Environment Variable Priority") over the loaded config.
-// These are checked on every load (not just first run), and take priority
-// over the server.yml values when explicitly set - useful for containers.
-func applySMTPEnvOverrides(cfg *ServerConfig) {
+// applyCacheEnvOverrides seeds init-only cache settings on first run.
+func applyCacheEnvOverrides(cfg *ServerConfig) bool {
+	cache := &cfg.Server.Cache
+	if value := os.Getenv("CACHE_URL"); value != "" {
+		cache.URL = value
+		if separator := strings.Index(value, "://"); separator > 0 {
+			switch strings.ToLower(value[:separator]) {
+			case "redis", "rediss":
+				cache.Type = "redis"
+			case "valkey", "valkeys":
+				cache.Type = "valkey"
+			case "unix":
+				cache.Type = "valkey"
+			}
+		}
+		var ignored []string
+		for _, name := range []string{"CACHE_TYPE", "CACHE_HOST", "CACHE_PORT", "CACHE_DB", "CACHE_USER", "CACHE_PASSWORD"} {
+			if os.Getenv(name) != "" {
+				ignored = append(ignored, name)
+			}
+		}
+		if len(ignored) > 0 {
+			log.Printf("Warning: CACHE_URL is set; ignoring %s", strings.Join(ignored, ", "))
+		}
+		return true
+	}
+	seeded := false
+	for name, target := range map[string]*string{"CACHE_TYPE": &cache.Type, "CACHE_HOST": &cache.Host, "CACHE_USER": &cache.Username, "CACHE_PASSWORD": &cache.Password} {
+		if value := os.Getenv(name); value != "" {
+			*target = value
+			seeded = true
+		}
+	}
+	if cache.Type == "" && cache.Host != "" {
+		cache.Type = "valkey"
+	}
+	for name, target := range map[string]*int{"CACHE_PORT": &cache.Port, "CACHE_DB": &cache.DB} {
+		if value := os.Getenv(name); value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 0 {
+				log.Printf("Warning: invalid %s value; retaining configured cache setting", name)
+				continue
+			}
+			*target = parsed
+			seeded = true
+		}
+	}
+	return seeded
+}
+
+// applySMTPEnvOverrides seeds init-only SMTP settings on first run.
+func applySMTPEnvOverrides(cfg *ServerConfig) bool {
 	smtp := &cfg.Server.Notifications.Email.SMTP
 	from := &cfg.Server.Notifications.Email.From
+	seeded := false
 
 	if v := os.Getenv("SMTP_HOST"); v != "" {
 		smtp.Host = v
+		seeded = true
 	}
 	if v := os.Getenv("SMTP_PORT"); v != "" {
 		if port, err := strconv.Atoi(v); err == nil {
 			smtp.Port = port
+			seeded = true
 		}
 	}
 	if v := os.Getenv("SMTP_USERNAME"); v != "" {
 		smtp.Username = v
+		seeded = true
 	}
 	if v := os.Getenv("SMTP_PASSWORD"); v != "" {
 		smtp.Password = v
+		seeded = true
 	}
 	if v := os.Getenv("SMTP_TLS"); v != "" {
 		smtp.TLS = v
+		seeded = true
 	}
 	if v := os.Getenv("SMTP_FROM_NAME"); v != "" {
 		from.Name = v
+		seeded = true
 	}
 	if v := os.Getenv("SMTP_FROM_EMAIL"); v != "" {
 		from.Email = v
+		seeded = true
 	}
+	return seeded
 }
 
 // Save saves configuration to file

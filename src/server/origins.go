@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/i2p"
@@ -180,6 +181,88 @@ func configuredDomains(projectName string) []string {
 		})
 	}
 	return validDomains
+}
+
+// GetBaseDomain returns the registrable domain for the primary configured or
+// learned host, or an empty string when no public domain has been detected.
+func GetBaseDomain() string {
+	domains := configuredDomains(paths.ProjectName)
+	if len(domains) > 0 {
+		return registrableDomain(domains[0])
+	}
+	counts := make(map[string]int)
+	var order []string
+	for _, host := range learnedHostnames() {
+		base := registrableDomain(host)
+		if base == "" {
+			continue
+		}
+		if counts[base] == 0 {
+			order = append(order, base)
+		}
+		counts[base]++
+	}
+	best := ""
+	for _, base := range order {
+		if best == "" || counts[base] > counts[best] {
+			best = base
+		}
+	}
+	return best
+}
+
+// GetWildcardDomain infers a wildcard when configured or learned hosts share
+// one registrable domain. A single configured host can learn its subdomains;
+// without an explicit host, at least two distinct hosts are required.
+func GetWildcardDomain() string {
+	configured := configuredDomains(paths.ProjectName)
+	hosts := append([]string(nil), configured...)
+	hosts = append(hosts, learnedHostnames()...)
+	if len(hosts) == 0 {
+		return ""
+	}
+	base := ""
+	distinct := make(map[string]struct{})
+	for _, host := range hosts {
+		current := registrableDomain(host)
+		if current == "" {
+			continue
+		}
+		if base == "" {
+			base = current
+		} else if current != base {
+			return ""
+		}
+		distinct[host] = struct{}{}
+	}
+	if base == "" || len(distinct) < 2 {
+		return ""
+	}
+	return "*." + base
+}
+
+func learnedHostnames() []string {
+	origins := learnedOriginStore.snapshot()
+	hosts := make([]string, 0, len(origins))
+	for _, origin := range origins {
+		separator := strings.Index(origin, "://")
+		if separator < 0 {
+			continue
+		}
+		host, _ := splitURLHost(origin[separator+3:])
+		if isDomainNameValid(host, appmode.IsVerboseMode(), paths.ProjectName) {
+			hosts = append(hosts, strings.ToLower(strings.TrimSuffix(host, ".")))
+		}
+	}
+	return hosts
+}
+
+func registrableDomain(host string) string {
+	base, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(strings.TrimSuffix(host, ".")))
+	if err != nil {
+		return ""
+	}
+	return base
 }
 
 func resolveFQDN(domains []string, hostname, environmentHostname, publicIPv6, publicIPv4 string, devMode bool, projectName string) string {
@@ -392,35 +475,102 @@ func globalIP(wantIPv6 bool) string {
 	return ""
 }
 
-// originSet is a thread-safe, order-preserving, deduplicated collection of
-// reverse-proxy-learned origins (step 3 of the CORS Allow-list Resolution
-// Order). Ordering is kept stable so CORS/CSP output and tests are
-// deterministic across requests.
+// originSet tracks trusted-proxy host samples and accepted origins in memory.
 type originSet struct {
-	mu    sync.RWMutex
-	order []string
-	seen  map[string]bool
+	mu       sync.RWMutex
+	order    []string
+	samples  map[string][]time.Time
+	lastSeen map[string]time.Time
+	seen     map[string]string
 }
 
-// learnedOriginStore accumulates X-Forwarded-Host values seen from trusted
-// reverse-proxy peers over the life of the process.
-var learnedOriginStore = &originSet{seen: map[string]bool{}}
+const maxOriginCandidates = 1024
 
-// add records origin if it hasn't been seen before.
-func (s *originSet) add(origin string) {
+// learnedOriginStore accumulates X-Forwarded-Host values seen from trusted
+// reverse-proxy peers after the configured sample threshold is reached.
+var learnedOriginStore = &originSet{samples: map[string][]time.Time{}, seen: map[string]string{}}
+
+// add records an origin after enough recent samples of its hostname.
+func (s *originSet) add(origin string, minSamples int, sampleWindow time.Duration, logChanges bool) {
+	s.addAt(origin, minSamples, sampleWindow, logChanges, time.Now())
+}
+
+func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Duration, logChanges bool, now time.Time) {
 	if origin == "" {
+		return
+	}
+	separator := strings.Index(origin, "://")
+	if separator < 0 || !isPublicURLHost(origin[separator+3:]) {
+		return
+	}
+	host, _ := splitURLHost(origin[separator+3:])
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "" || minSamples < 1 || sampleWindow <= 0 {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.seen[origin] {
-		return
+	if s.samples == nil {
+		s.samples = map[string][]time.Time{}
+	}
+	if s.lastSeen == nil {
+		s.lastSeen = map[string]time.Time{}
 	}
 	if s.seen == nil {
-		s.seen = map[string]bool{}
+		s.seen = map[string]string{}
 	}
-	s.seen[origin] = true
-	s.order = append(s.order, origin)
+	cutoff := now.Add(-sampleWindow)
+	for candidate, samples := range s.samples {
+		recentSamples := samples[:0]
+		for _, sample := range samples {
+			if !sample.Before(cutoff) {
+				recentSamples = append(recentSamples, sample)
+			}
+		}
+		if len(recentSamples) == 0 {
+			delete(s.samples, candidate)
+			delete(s.lastSeen, candidate)
+			continue
+		}
+		s.samples[candidate] = recentSamples
+	}
+	if _, exists := s.samples[host]; !exists && len(s.samples) >= maxOriginCandidates {
+		oldestHost := ""
+		var oldest time.Time
+		for candidate, lastSeen := range s.lastSeen {
+			if oldestHost == "" || lastSeen.Before(oldest) {
+				oldestHost, oldest = candidate, lastSeen
+			}
+		}
+		delete(s.samples, oldestHost)
+		delete(s.lastSeen, oldestHost)
+	}
+	recent := s.samples[host][:0]
+	for _, sample := range s.samples[host] {
+		if !sample.Before(cutoff) {
+			recent = append(recent, sample)
+		}
+	}
+	recent = append(recent, now)
+	s.samples[host] = recent
+	s.lastSeen[host] = now
+	if len(recent) < minSamples {
+		return
+	}
+	previous, exists := s.seen[host]
+	if !exists {
+		s.order = append(s.order, host)
+	} else if previous == origin {
+		return
+	}
+	s.seen[host] = origin
+	if logChanges {
+		if exists {
+			log.Printf("URL detection: learned origin changed from %s to %s", previous, origin)
+		} else {
+			log.Printf("URL detection: learned origin %s after %d trusted-proxy samples", origin, minSamples)
+		}
+	}
 }
 
 // snapshot returns a copy of the currently recorded origins, in the order
@@ -428,8 +578,12 @@ func (s *originSet) add(origin string) {
 func (s *originSet) snapshot() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make([]string, len(s.order))
-	copy(out, s.order)
+	out := make([]string, 0, len(s.order))
+	for _, host := range s.order {
+		if origin := s.seen[host]; origin != "" {
+			out = append(out, origin)
+		}
+	}
 	return out
 }
 
@@ -439,7 +593,9 @@ func resetLearnedOrigins() {
 	learnedOriginStore.mu.Lock()
 	defer learnedOriginStore.mu.Unlock()
 	learnedOriginStore.order = nil
-	learnedOriginStore.seen = map[string]bool{}
+	learnedOriginStore.samples = map[string][]time.Time{}
+	learnedOriginStore.lastSeen = map[string]time.Time{}
+	learnedOriginStore.seen = map[string]string{}
 }
 
 // firstForwardedValue returns the first entry of a comma-separated proxy
@@ -495,13 +651,28 @@ func learnedOrigins(cfg *config.ServerConfig, r *http.Request) []string {
 
 	if r != nil {
 		peer := originalPeerAddr(r)
-		if isTrustedPeer(cfg, peer) {
+		settings := config.DefaultURLDetectionConfig()
+		if cfg != nil {
+			settings = cfg.URLDetection
+			if settings == (config.URLDetectionConfig{}) {
+				settings = config.DefaultURLDetectionConfig()
+			}
+			if settings.MinSamples == 0 {
+				settings.MinSamples = 3
+			}
+			if settings.SampleWindow == "" {
+				settings.SampleWindow = "5m"
+			}
+		}
+		if settings.Learning && settings.LiveReload && isTrustedPeer(cfg, peer) {
 			if fwHost := firstForwardedValue(r.Header.Get("X-Forwarded-Host")); fwHost != "" {
-				scheme := "https"
-				if proto := firstForwardedValue(r.Header.Get("X-Forwarded-Proto")); proto != "" {
-					scheme = proto
+				scheme := strings.ToLower(firstForwardedValue(r.Header.Get("X-Forwarded-Proto")))
+				if scheme == "" {
+					scheme = "https"
 				}
-				learnedOriginStore.add(scheme + "://" + fwHost)
+				if scheme == "http" || scheme == "https" {
+					learnedOriginStore.add(scheme+"://"+fwHost, settings.MinSamples, settings.SampleWindowDuration(), settings.LogChanges)
+				}
 			}
 		}
 	}

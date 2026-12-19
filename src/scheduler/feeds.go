@@ -4,7 +4,10 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -58,10 +61,6 @@ func blocklistUpdateTask() error {
 		succeeded++
 	}
 	if succeeded > 0 {
-		stamp := []byte(time.Now().UTC().Format(time.RFC3339) + "\n")
-		if err := writeSecurityFileAtomically(filepath.Join(securityDir, ".last_updated"), stamp, 0o644); err != nil {
-			return err
-		}
 		securitydata.DefaultBlocklists.Reload(cfg, time.Now().UTC())
 		securitydata.RegisterHealthChecks(cfg)
 		for _, source := range sources {
@@ -82,6 +81,12 @@ func blocklistUpdateTask() error {
 }
 
 func updateBlocklistSource(source config.BlocklistSource, cfg *config.ServerConfig, directory string) error {
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return err
+	}
+	if err := cleanupBlocklistStaging(directory, source.ID); err != nil {
+		return fmt.Errorf("clean blocklist %s staging files: %w", source.ID, err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), feedDownloadTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
@@ -114,10 +119,7 @@ func updateBlocklistSource(source config.BlocklistSource, cfg *config.ServerConf
 	if skipped > 0 {
 		log.Printf("Scheduler: skipped %d invalid or unsafe entries from blocklist %s", skipped, source.ID)
 	}
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(directory, source.ID+".*.tmp")
+	tmp, err := os.CreateTemp(directory, ".blocklist-"+source.ID+"-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -132,7 +134,155 @@ func updateBlocklistSource(source config.BlocklistSource, cfg *config.ServerConf
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return replaceSecurityFileAtomically(tmpName, filepath.Join(directory, source.ID+".txt"))
+	stamp := []byte(time.Now().UTC().Format(time.RFC3339) + "\n")
+	marker, err := stageSecurityFile(directory, ".blocklist-"+source.ID+"-*.tmp", stamp, 0o644)
+	if err != nil {
+		return fmt.Errorf("stage freshness marker for blocklist %s: %w", source.ID, err)
+	}
+	defer func() { _ = os.Remove(marker) }()
+	return replaceDataAndMarker(tmpName, filepath.Join(directory, source.ID+".txt"), marker, filepath.Join(directory, source.ID+".last_updated"), ".blocklist-"+source.ID+"-rollback-")
+}
+
+func stageSecurityFile(directory, pattern string, data []byte, mode os.FileMode) (string, error) {
+	tmp, err := os.CreateTemp(directory, pattern)
+	if err != nil {
+		return "", err
+	}
+	path := tmp.Name()
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	return path, nil
+}
+
+func replaceDataAndMarker(candidate, target, markerCandidate, marker, rollbackPrefix string) error {
+	markerData, err := os.ReadFile(markerCandidate)
+	if err != nil {
+		return fmt.Errorf("read staged freshness marker: %w", err)
+	}
+	markerHash := sha256.Sum256(markerData)
+	markerHashText := hex.EncodeToString(markerHash[:])
+	backup, err := os.CreateTemp(filepath.Dir(target), rollbackPrefix+markerHashText+"-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create blocklist rollback link: %w", err)
+	}
+	backupPath := backup.Name()
+	if err := backup.Close(); err != nil {
+		_ = os.Remove(backupPath)
+		return err
+	}
+	if err := os.Remove(backupPath); err != nil {
+		return err
+	}
+	hasBackup := false
+	if err := os.Link(target, backupPath); err == nil {
+		hasBackup = true
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("preserve previous blocklist: %w", err)
+	}
+	if err := replaceSecurityFileAtomically(candidate, target); err != nil {
+		_ = os.Remove(backupPath)
+		return fmt.Errorf("replace blocklist: %w", err)
+	}
+	if err := replaceSecurityFileAtomically(markerCandidate, marker); err != nil {
+		var rollbackErr error
+		if hasBackup {
+			rollbackErr = os.Rename(backupPath, target)
+		} else {
+			rollbackErr = os.Remove(target)
+		}
+		_ = os.Remove(backupPath)
+		return errors.Join(fmt.Errorf("replace blocklist freshness marker: %w", err), rollbackErr)
+	}
+	_ = os.Remove(backupPath)
+	return nil
+}
+
+func cleanupBlocklistStaging(directory, sourceID string) error {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return err
+	}
+	prefix := ".blocklist-" + sourceID + "-"
+	rollbackPrefix := prefix + "rollback-"
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		rollback := strings.HasPrefix(name, rollbackPrefix)
+		randomPart := strings.TrimSuffix(strings.TrimPrefix(name, prefix), ".tmp")
+		if rollback {
+			rollbackState := strings.TrimPrefix(randomPart, "rollback-")
+			parts := strings.Split(rollbackState, "-")
+			if len(parts) != 2 || len(parts[0]) != 64 || !isTempRandomPart(parts[1]) {
+				continue
+			}
+			markerData, markerErr := os.ReadFile(filepath.Join(directory, sourceID+".last_updated"))
+			markerHash := sha256.Sum256(markerData)
+			if markerErr == nil && hex.EncodeToString(markerHash[:]) == parts[0] {
+				path := filepath.Join(directory, name)
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+				continue
+			}
+			randomPart = parts[1]
+		}
+		if !isTempRandomPart(randomPart) {
+			continue
+		}
+		path := filepath.Join(directory, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if rollback {
+			if err := os.Rename(path, filepath.Join(directory, sourceID+".txt")); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			continue
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func isTempRandomPart(value string) bool {
+	if len(value) < 9 || len(value) > 10 {
+		return false
+	}
+	for _, char := range value {
+		if char >= '0' && char <= '9' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // cveUpdateTask refreshes NVD CVE records and the optional Trivy vulnerability
@@ -189,6 +339,9 @@ func downloadTrivyDB() error {
 		source = defaultTrivySource
 	}
 	targetDir := filepath.Join(securityDataDirectory(cfg), "trivy")
+	if err := cleanupTrivyStaging(filepath.Dir(targetDir)); err != nil {
+		return fmt.Errorf("clean Trivy staging directories: %w", err)
+	}
 	if trivyDatabaseFresh(targetDir, time.Now().UTC()) {
 		return nil
 	}
@@ -336,7 +489,10 @@ func installTrivyDatabase(ctx context.Context, client *http.Client, blobURL, tok
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return fmt.Errorf("create Trivy directory: %w", err)
 	}
-	stage, err := os.MkdirTemp(parent, ".trivy-stage-*")
+	if err := cleanupTrivyStaging(parent); err != nil {
+		return fmt.Errorf("clean Trivy staging directories: %w", err)
+	}
+	stage, err := os.MkdirTemp(parent, ".trivy-stage-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create Trivy staging directory: %w", err)
 	}
@@ -406,6 +562,45 @@ func installTrivyDatabase(ctx context.Context, client *http.Client, blobURL, tok
 		return err
 	}
 	return replaceTrivyDirectory(stage, targetDir)
+}
+
+func cleanupTrivyStaging(parent string) error {
+	if err := securitydata.RecoverTrivyDirectory(filepath.Join(parent, "trivy")); err != nil {
+		return fmt.Errorf("recover previous Trivy database: %w", err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	const prefix, suffix = ".trivy-stage-", ".tmp"
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+			continue
+		}
+		randomPart := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
+		if !isTempRandomPart(randomPart) {
+			continue
+		}
+		path := filepath.Join(parent, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func parseOCIImageReference(reference string) (registry, repository, tag string, err error) {

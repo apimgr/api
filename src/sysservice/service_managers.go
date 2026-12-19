@@ -49,7 +49,6 @@ func installSystemd() error {
 
 	serviceContent := fmt.Sprintf(`[Unit]
 Description=%s service
-Documentation=https://%s.github.io/%s
 After=network-online.target
 Wants=network-online.target
 
@@ -72,7 +71,7 @@ ExecStartPre=+/usr/bin/install -d -m 0755 %s
 
 [Install]
 WantedBy=multi-user.target
-`, appName, orgName, appName, binaryPath, installDirs, strings.Join(readWritePaths, "\n"))
+`, appName, binaryPath, installDirs, strings.Join(readWritePaths, "\n"))
 
 	servicePath := fmt.Sprintf("/etc/systemd/system/%s.service", appName)
 

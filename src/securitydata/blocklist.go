@@ -85,6 +85,9 @@ func RegisterHealthChecks(cfg *config.ServerConfig) {
 	if trivyEnabled {
 		trivyPath := filepath.Join(securityDir, "trivy")
 		health.Register("trivy_db", false, func() string {
+			if err := RecoverTrivyDirectory(trivyPath); err != nil {
+				return "error"
+			}
 			return dataDirectoryStatus(trivyPath, time.Now().UTC(), func() bool {
 				info, err := os.Stat(filepath.Join(trivyPath, "trivy.db"))
 				if err != nil || info.Size() == 0 {
@@ -102,6 +105,64 @@ func RegisterHealthChecks(cfg *config.ServerConfig) {
 			})
 		})
 	}
+}
+
+// RecoverTrivyDirectory restores the last-good database if a process stopped
+// after moving the current directory aside but before installing its stage.
+func RecoverTrivyDirectory(directory string) error {
+	parent := filepath.Dir(directory)
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	const prefix = ".trivy-old-"
+	var backups []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, prefix) || !numericSuffix(strings.TrimPrefix(name, prefix)) {
+			continue
+		}
+		info, err := os.Lstat(filepath.Join(parent, name))
+		if err != nil {
+			return err
+		}
+		if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			backups = append(backups, filepath.Join(parent, name))
+		}
+	}
+	if len(backups) == 0 {
+		return nil
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(backups)))
+	if _, err := os.Lstat(directory); os.IsNotExist(err) {
+		if err := os.Rename(backups[0], directory); err != nil {
+			return err
+		}
+		backups = backups[1:]
+	} else if err != nil {
+		return err
+	}
+	for _, backup := range backups {
+		if err := os.RemoveAll(backup); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func numericSuffix(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func dataDirectoryStatus(directory string, now time.Time, valid func() bool) string {
@@ -250,8 +311,6 @@ func (m *BlocklistManager) Reload(cfg *config.ServerConfig, now time.Time) {
 		securityDir = filepath.Join("data", "security")
 	}
 	root := filepath.Join(securityDir, "blocklists")
-	stampBytes, stampErr := os.ReadFile(filepath.Join(root, ".last_updated"))
-	_, stampParseErr := time.Parse(time.RFC3339, strings.TrimSpace(string(stampBytes)))
 	sources := []config.BlocklistSource{{ID: "firehol_level1", Type: "ip", Enabled: boolPointer(true)}}
 	for _, source := range cfg.Server.Security.Blocklists.ExtraSources {
 		if source.Enabled == nil || *source.Enabled {
@@ -263,9 +322,6 @@ func (m *BlocklistManager) Reload(cfg *config.ServerConfig, now time.Time) {
 	trusted := trustedNetworks(cfg)
 	for _, source := range sources {
 		path := filepath.Join(root, source.ID+".txt")
-		if stampErr != nil || stampParseErr != nil {
-			continue
-		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
@@ -274,11 +330,15 @@ func (m *BlocklistManager) Reload(cfg *config.ServerConfig, now time.Time) {
 		if err != nil {
 			continue
 		}
-		stat, err := os.Stat(path)
-		if err != nil {
-			continue
+		stampBytes, stampErr := os.ReadFile(filepath.Join(root, source.ID+".last_updated"))
+		stamp, stampParseErr := time.Parse(time.RFC3339, strings.TrimSpace(string(stampBytes)))
+		if stampErr != nil || stampParseErr != nil {
+			stat, statErr := os.Stat(path)
+			if statErr != nil {
+				continue
+			}
+			stamp = stat.ModTime().UTC()
 		}
-		stamp := stat.ModTime().UTC()
 		parsed.LoadedAt = stamp
 		loaded[source.ID] = parsed
 		loadedAt[source.ID] = stamp
@@ -357,7 +417,7 @@ func (m *BlocklistManager) Status(id string, now time.Time) string {
 	defer m.mu.RUnlock()
 	stamp, ok := m.loadedAt[id]
 	if !ok {
-		return "error"
+		return "degraded"
 	}
 	if now.Sub(stamp) > blocklistMaxAge {
 		return "degraded"

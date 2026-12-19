@@ -234,9 +234,7 @@ func TestRealIPMiddlewarePreservesTorCircuitIdentity(t *testing.T) {
 	assert.Equal(t, "tor:0123456789abcdef", original)
 }
 
-// trustedProxyResolver.resolve must accept CIDR entries, bare IP entries,
-// and DNS-name entries (resolved to IPs), and trusts() must match against
-// all three forms.
+// trustedProxyResolver.resolve accepts only CIDR and bare IP entries.
 func TestTrustedProxyResolverResolveAndTrusts(t *testing.T) {
 	t.Run("CIDR and bare IP entries", func(t *testing.T) {
 		resolver := &trustedProxyResolver{}
@@ -247,11 +245,11 @@ func TestTrustedProxyResolverResolveAndTrusts(t *testing.T) {
 		assert.False(t, resolver.trusts(mustParseIP(t, "8.8.8.8")))
 	})
 
-	t.Run("DNS name entry resolves via loopback hostname", func(t *testing.T) {
+	t.Run("DNS name entry is ignored", func(t *testing.T) {
 		resolver := &trustedProxyResolver{}
 		resolver.resolve([]string{"localhost"})
 
-		assert.True(t, resolver.trusts(mustParseIP(t, "127.0.0.1")))
+		assert.False(t, resolver.trusts(mustParseIP(t, "127.0.0.1")))
 	})
 
 	t.Run("malformed CIDR entry is skipped, does not error", func(t *testing.T) {

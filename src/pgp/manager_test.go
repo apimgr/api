@@ -2,6 +2,7 @@ package pgp
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/apimgr/api/src/paths"
 	servicecrypto "github.com/apimgr/api/src/service/crypto"
 	"github.com/stretchr/testify/require"
+	_ "modernc.org/sqlite"
 )
 
 func initPGPTestEnvironment(t *testing.T) context.Context {
@@ -170,6 +172,31 @@ func TestRecoverRotationDiscardsUncommittedStage(t *testing.T) {
 		_, err := os.Stat(path)
 		require.ErrorIs(t, err, os.ErrNotExist)
 	}
+}
+
+func TestRecoverRotationAdoptsExistingPublicKeyWithoutMetadata(t *testing.T) {
+	ctx := initPGPTestEnvironment(t)
+	cfg := &config.ServerConfig{}
+	cfg.Server.Branding.Title = "API"
+	cfg.Server.Contact.Security.Email = "security@example.invalid"
+	generated, err := Generate(ctx, cfg)
+	require.NoError(t, err)
+	publicKey, err := ReadPublic()
+	require.NoError(t, err)
+	writeDB, err := sql.Open("sqlite", filepath.Join(paths.GetDatabaseDir(paths.DataDir()), "server.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, writeDB.Close()) })
+	_, err = writeDB.ExecContext(ctx, `DELETE FROM security_pgp_key_metadata WHERE id = 1`)
+	require.NoError(t, err)
+
+	require.NoError(t, RecoverRotation(ctx, cfg))
+	adopted, err := database.GetSecurityPGPMetadata(ctx)
+	require.NoError(t, err)
+	require.Equal(t, generated.Fingerprint, adopted.Fingerprint)
+	require.Nil(t, adopted.LastRotatedAt)
+	require.True(t, adopted.CreatedAt.After(time.Time{}))
+	require.True(t, adopted.ExpiresAt.After(adopted.CreatedAt))
+	require.NotEmpty(t, publicKey)
 }
 
 func TestRecoverRotationCompletesCommittedStageFromRecipientKeyID(t *testing.T) {

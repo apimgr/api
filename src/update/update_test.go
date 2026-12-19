@@ -75,6 +75,43 @@ func TestMatchesBranch(t *testing.T) {
 	assert.True(t, matchesBranch(devel, BranchDaily))
 }
 
+func TestValidVersionForBranch(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		tag    string
+		branch string
+		want   bool
+	}{
+		{name: "stable lowercase v", tag: "v1.2.3", branch: BranchStable, want: true},
+		{name: "stable uppercase V", tag: "V1.2.3", branch: BranchStable, want: true},
+		{name: "stable is cumulative for beta", tag: "1.2.3", branch: BranchBeta, want: true},
+		{name: "timestamp beta", tag: "20251205143022-beta", branch: BranchBeta, want: true},
+		{name: "semver beta is cumulative for devel", tag: "0.0.9-beta", branch: BranchDevel, want: true},
+		{name: "beta rejected by stable", tag: "0.0.9-beta", branch: BranchStable, want: false},
+		{name: "devel rolling tag", tag: "devel", branch: BranchDevel, want: true},
+		{name: "devel rejected by beta", tag: "devel", branch: BranchBeta, want: false},
+		{name: "malformed beta", tag: "anything-beta", branch: BranchBeta, want: false},
+		{name: "invalid channel defaults to stable", tag: "1.2.3-beta", branch: "invalid", want: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, validVersionForBranch(test.tag, test.branch))
+		})
+	}
+}
+
+func TestApplyStagedRejectsVersionOutsideConfiguredBranch(t *testing.T) {
+	dataDir := t.TempDir()
+	updateDir := filepath.Join(dataDir, "update")
+	require.NoError(t, os.Mkdir(updateDir, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(updateDir, stagedVersionSelector), []byte("20251205143022-beta\n"), 0600))
+
+	didStage, err := ApplyStaged(dataDir, "1.2.3", BranchStable, os.Getuid())
+	require.True(t, didStage)
+	require.ErrorContains(t, err, "invalid for update branch")
+	_, statErr := os.Stat(updateDir)
+	require.ErrorIs(t, statErr, os.ErrNotExist)
+}
+
 func TestCheckEligibleIgnoresDeferDaysOnDevel(t *testing.T) {
 	published := time.Now().UTC()
 	withStubGitHubAPI(t, func(w http.ResponseWriter, r *http.Request) {

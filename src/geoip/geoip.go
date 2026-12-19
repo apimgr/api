@@ -62,25 +62,21 @@ type GeoIPEntry struct {
 	ASNOrg      string
 }
 
-// asnRecord maps the ASN MMDB database_type "asn ipvAll"
+// asnRecord maps the origin-asn MMDB record.
 type asnRecord struct {
 	ASN uint32 `maxminddb:"autonomous_system_number"`
 	Org string `maxminddb:"autonomous_system_organization"`
 }
 
-// countryRecord maps the iptoasn-country MMDB
+// countryRecord maps the user-country MMDB's canonical nested ISO code.
 type countryRecord struct {
 	Country struct {
 		ISOCode string `maxminddb:"iso_code"`
 	} `maxminddb:"country"`
-	CountryCode string `maxminddb:"country_code"`
 }
 
 func (r countryRecord) code() string {
-	if r.Country.ISOCode != "" {
-		return r.Country.ISOCode
-	}
-	return r.CountryCode
+	return r.Country.ISOCode
 }
 
 // cityRecord maps the dbip-city MMDB (IPv4/IPv6 split databases)
@@ -95,23 +91,24 @@ type cityRecord struct {
 	Timezone    string  `maxminddb:"timezone"`
 }
 
-// MMDB file names on disk. They match the upstream ip-location-db release
-// asset names exactly; the country dataset exposes only country_code.
+// MMDB file names on disk match the canonical upstream release assets.
 const (
-	fileASN      = "iptoasn-asn.mmdb"
-	fileCountry  = "iptoasn-country.mmdb"
-	fileCityIPv4 = "dbip-city-ipv4.mmdb"
-	fileCityIPv6 = "dbip-city-ipv6.mmdb"
-	lastUpdated  = ".last_updated"
+	fileASN           = "origin-asn.mmdb"
+	fileCountry       = "user-country.mmdb"
+	fileCityIPv4      = "dbip-city-ipv4.mmdb"
+	fileCityIPv6      = "dbip-city-ipv6.mmdb"
+	lastUpdatedSuffix = ".last_updated"
 )
 
 const maxDatabaseAge = 21 * 24 * time.Hour
 
 // dbFile describes one downloadable MMDB database
 type dbFile struct {
-	name        string
-	url         string
-	checksumURL string
+	id           string
+	name         string
+	url          string
+	databaseType string
+	probeIP      string
 }
 
 // geoipFiles is the exact set of MMDB databases per AI.md PART 19. There is
@@ -119,10 +116,10 @@ type dbFile struct {
 // database's autonomous_system_organization field, combined with the country
 // database at query time.
 var geoipFiles = []dbFile{
-	{name: fileASN, url: "https://github.com/sapics/ip-location-db/releases/download/latest/iptoasn-asn.mmdb", checksumURL: "https://github.com/sapics/ip-location-db/releases/download/checksum/iptoasn-asn.mmdb.sha256"},
-	{name: fileCountry, url: "https://github.com/sapics/ip-location-db/releases/download/latest/iptoasn-country.mmdb", checksumURL: "https://github.com/sapics/ip-location-db/releases/download/checksum/iptoasn-country.mmdb.sha256"},
-	{name: fileCityIPv4, url: "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv4.mmdb", checksumURL: "https://github.com/sapics/ip-location-db/releases/download/checksum/dbip-city-ipv4.mmdb.sha256"},
-	{name: fileCityIPv6, url: "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv6.mmdb", checksumURL: "https://github.com/sapics/ip-location-db/releases/download/checksum/dbip-city-ipv6.mmdb.sha256"},
+	{id: "asn", name: fileASN, url: "https://github.com/sapics/ip-location-db/releases/download/latest/origin-asn.mmdb", databaseType: "ASN (compat=GeoLite2-ASN)", probeIP: "8.8.8.8"},
+	{id: "country", name: fileCountry, url: "https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb", databaseType: "Country (compat=GeoLite2-Country)", probeIP: "8.8.8.8"},
+	{id: "city_ipv4", name: fileCityIPv4, url: "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv4.mmdb", databaseType: "city ipv4", probeIP: "8.8.8.8"},
+	{id: "city_ipv6", name: fileCityIPv6, url: "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv6.mmdb", databaseType: "city ipv6", probeIP: "2001:4860:4860::8888"},
 }
 
 var geoipHTTPClient = &http.Client{Timeout: 90 * time.Second}
@@ -154,37 +151,35 @@ func geoipDir(dataDir string) string {
 // NeedsInitialDownload reports whether this installation has no successful
 // full GeoIP database refresh recorded yet.
 func NeedsInitialDownload(dataDir string) bool {
-	_, err := os.Stat(filepath.Join(geoipDir(dataDir), lastUpdated))
-	return os.IsNotExist(err)
+	dir := geoipDir(dataDir)
+	for _, dataset := range geoipFiles {
+		if _, err := os.Stat(filepath.Join(dir, dataset.name)); err != nil {
+			return true
+		}
+		if _, err := os.Stat(datasetMarkerPath(dir, dataset)); err != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // RegisterHealthChecks exposes the freshness of each required GeoIP dataset.
 func RegisterHealthChecks(dataDir string) {
 	dir := geoipDir(dataDir)
-	datasets := []struct {
-		key   string
-		files []string
-	}{
-		{key: "asn", files: []string{fileASN}},
-		{key: "country", files: []string{fileCountry}},
-		{key: "city", files: []string{fileCityIPv4, fileCityIPv6}},
-	}
-	for _, dataset := range datasets {
-		datasetKey, datasetFiles := dataset.key, dataset.files
-		health.Register("geoip_"+datasetKey, false, func() string {
-			return databaseStatus(dir, datasetFiles, time.Now().UTC())
+	for _, dataset := range geoipFiles {
+		dataset := dataset
+		health.Register("geoip_"+dataset.id, false, func() string {
+			return databaseStatus(dir, dataset, time.Now().UTC())
 		})
 	}
 }
 
-func databaseStatus(dir string, files []string, now time.Time) string {
-	for _, name := range files {
-		info, err := os.Stat(filepath.Join(dir, name))
-		if err != nil || info.Size() == 0 {
-			return "degraded"
-		}
+func databaseStatus(dir string, dataset dbFile, now time.Time) string {
+	info, err := os.Stat(filepath.Join(dir, dataset.name))
+	if err != nil || info.Size() == 0 {
+		return "degraded"
 	}
-	data, err := os.ReadFile(filepath.Join(dir, lastUpdated))
+	data, err := os.ReadFile(datasetMarkerPath(dir, dataset))
 	if err != nil {
 		return "degraded"
 	}
@@ -403,8 +398,15 @@ func downloadInto(dir string) error {
 
 	for _, f := range geoipFiles {
 		selected++
+		if err := cleanupGeoIPStaging(dir, f); err != nil {
+			log.Printf("GeoIP: failed to recover %s staging files: %v", f.name, err)
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
 
-		if err := downloadWithRecovery(f, filepath.Join(dir, f.name)); err != nil {
+		if err := downloadWithRecovery(f, dir); err != nil {
 			log.Printf("GeoIP: failed to download %s: %v", f.name, err)
 			if firstErr == nil {
 				firstErr = err
@@ -421,113 +423,171 @@ func downloadInto(dir string) error {
 	}
 
 	if downloaded != selected {
-		markerPath := filepath.Join(dir, lastUpdated)
-		if err := os.Remove(markerPath); err != nil && !os.IsNotExist(err) {
-			firstErr = errors.Join(firstErr, fmt.Errorf("mark GeoIP data degraded: %w", err))
-		}
 		if firstErr != nil {
 			return fmt.Errorf("downloaded %d of %d GeoIP databases: %w", downloaded, selected, firstErr)
 		}
 		return fmt.Errorf("downloaded %d of %d GeoIP databases", downloaded, selected)
 	}
-	if err := os.WriteFile(filepath.Join(dir, lastUpdated), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0600); err != nil {
-		return fmt.Errorf("write GeoIP update marker: %w", err)
-	}
-
 	return nil
 }
 
-func downloadVerifiedFile(sourceURL, checksumURL, target string) error {
-	tmpPath, verified, err := fetchGeoIPCandidate(sourceURL, checksumURL, target)
+func datasetMarkerPath(dir string, dataset dbFile) string {
+	return filepath.Join(dir, dataset.id+lastUpdatedSuffix)
+}
+
+func stageDatasetMarker(dir string, dataset dbFile, updated time.Time) (path string, retErr error) {
+	tmp, err := os.CreateTemp(dir, "."+dataset.id+"-*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("create freshness marker: %w", err)
+	}
+	tmpPath := tmp.Name()
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return "", fmt.Errorf("secure freshness marker: %w", err)
+	}
+	if _, err := io.WriteString(tmp, updated.UTC().Format(time.RFC3339)+"\n"); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return "", fmt.Errorf("write freshness marker: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return "", fmt.Errorf("sync freshness marker: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", fmt.Errorf("close freshness marker: %w", err)
+	}
+	return tmpPath, nil
+}
+
+func replaceDatasetAndMarker(candidate, target, markerCandidate, marker string) error {
+	markerData, err := os.ReadFile(markerCandidate)
+	if err != nil {
+		return fmt.Errorf("read staged freshness marker: %w", err)
+	}
+	markerHash := sha256.Sum256(markerData)
+	markerHashText := hex.EncodeToString(markerHash[:])
+	backup, err := os.CreateTemp(filepath.Dir(target), ".geoip-rollback-"+filepath.Base(target)+"-"+markerHashText+"-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create database rollback link: %w", err)
+	}
+	backupPath := backup.Name()
+	if err := backup.Close(); err != nil {
+		_ = os.Remove(backupPath)
+		return fmt.Errorf("close database rollback link: %w", err)
+	}
+	if err := os.Remove(backupPath); err != nil {
+		return fmt.Errorf("prepare database rollback link: %w", err)
+	}
+	hasBackup := false
+	if err := os.Link(target, backupPath); err == nil {
+		hasBackup = true
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("preserve previous database: %w", err)
+	}
+	cleanupBackup := func() { _ = os.Remove(backupPath) }
+	if err := replaceFileAtomically(candidate, target); err != nil {
+		cleanupBackup()
+		return fmt.Errorf("replace database: %w", err)
+	}
+	if err := replaceFileAtomically(markerCandidate, marker); err != nil {
+		var rollbackErr error
+		if hasBackup {
+			rollbackErr = os.Rename(backupPath, target)
+		} else {
+			rollbackErr = os.Remove(target)
+		}
+		cleanupBackup()
+		return errors.Join(fmt.Errorf("replace freshness marker: %w", err), rollbackErr)
+	}
+	cleanupBackup()
+	return nil
+}
+
+func cleanupGeoIPStaging(dir string, dataset dbFile) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	rollbackPrefix := ".geoip-rollback-" + dataset.name + "-"
+	markerPrefix := "." + dataset.id + "-"
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if strings.HasPrefix(name, rollbackPrefix) {
+			parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(name, rollbackPrefix), ".tmp"), "-")
+			if len(parts) != 2 || len(parts[0]) != 64 || !isGeoIPTempRandomPart(parts[1]) {
+				continue
+			}
+			markerData, markerErr := os.ReadFile(datasetMarkerPath(dir, dataset))
+			markerHash := sha256.Sum256(markerData)
+			if markerErr == nil && hex.EncodeToString(markerHash[:]) == parts[0] {
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+			} else if err := os.Rename(path, filepath.Join(dir, dataset.name)); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			continue
+		}
+		if (strings.HasPrefix(name, ".geoip-") && isGeoIPTempRandomPart(strings.TrimSuffix(strings.TrimPrefix(name, ".geoip-"), ".tmp"))) ||
+			(strings.HasPrefix(name, markerPrefix) && isGeoIPTempRandomPart(strings.TrimSuffix(strings.TrimPrefix(name, markerPrefix), ".tmp"))) {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func isGeoIPTempRandomPart(value string) bool {
+	if len(value) < 9 || len(value) > 10 {
+		return false
+	}
+	for _, char := range value {
+		if char >= '0' && char <= '9' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func downloadWithRecovery(file dbFile, dir string) error {
+	target := filepath.Join(dir, file.name)
+	tmpPath, err := fetchGeoIPCandidate(file, target)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(tmpPath) }()
-	if !verified {
-		return errors.New("downloaded database checksum mismatch")
+	markerCandidate, err := stageDatasetMarker(dir, file, time.Now().UTC())
+	if err != nil {
+		return err
 	}
-	if err := replaceFileAtomically(tmpPath, target); err != nil {
-		return fmt.Errorf("failed to replace database: %w", err)
-	}
-	return nil
+	defer func() { _ = os.Remove(markerCandidate) }()
+	return replaceDatasetAndMarker(tmpPath, target, markerCandidate, datasetMarkerPath(dir, file))
 }
 
-func downloadWithRecovery(file dbFile, target string) error {
-	var lastCandidate string
-	for attempt := 0; attempt < 2; attempt++ {
-		tmpPath, verified, err := fetchGeoIPCandidate(file.url, file.checksumURL, target)
-		if err != nil {
-			if lastCandidate != "" {
-				_ = os.Remove(lastCandidate)
-			}
-			return err
-		}
-		if verified {
-			if lastCandidate != "" {
-				_ = os.Remove(lastCandidate)
-			}
-			defer func() { _ = os.Remove(tmpPath) }()
-			if err := replaceFileAtomically(tmpPath, target); err != nil {
-				return fmt.Errorf("failed to replace database: %w", err)
-			}
-			return nil
-		}
-		if attempt == 0 {
-			lastCandidate = tmpPath
-			time.Sleep(250 * time.Millisecond)
-			continue
-		}
-
-		if hasValidMMDB(target) {
-			_ = os.Remove(lastCandidate)
-			_ = os.Remove(tmpPath)
-			return errors.New("checksum mismatch after retry; keeping the live database")
-		}
-		if err := validateMMDB(tmpPath); err != nil {
-			_ = os.Remove(lastCandidate)
-			_ = os.Remove(tmpPath)
-			return fmt.Errorf("checksum mismatch after retry and unverified database is invalid: %w", err)
-		}
-		if err := replaceFileAtomically(tmpPath, target); err != nil {
-			_ = os.Remove(lastCandidate)
-			return fmt.Errorf("install unverified database: %w", err)
-		}
-		_ = os.Remove(lastCandidate)
-		log.Printf("GeoIP: WARNING installed %s without checksum verification after retry because no valid live database existed", file.name)
-		return errors.New("checksum mismatch after retry; installed a valid unverified database and marked the dataset degraded")
-	}
-	return errors.New("checksum verification failed")
-}
-
-func fetchGeoIPCandidate(sourceURL, checksumURL, target string) (string, bool, error) {
-	checksumResponse, err := geoipHTTPClient.Get(checksumURL)
+func fetchGeoIPCandidate(dataset dbFile, target string) (string, error) {
+	response, err := geoipHTTPClient.Get(dataset.url)
 	if err != nil {
-		return "", false, fmt.Errorf("checksum download failed: %w", err)
-	}
-	defer func() {
-		if err := checksumResponse.Body.Close(); err != nil {
-			log.Printf("GeoIP: failed to close checksum response: %v", err)
-		}
-	}()
-	if checksumResponse.StatusCode != http.StatusOK {
-		return "", false, fmt.Errorf("checksum download failed with status: %d", checksumResponse.StatusCode)
-	}
-	checksumBody, err := io.ReadAll(io.LimitReader(checksumResponse.Body, 4096))
-	if err != nil {
-		return "", false, fmt.Errorf("checksum read failed: %w", err)
-	}
-	fields := strings.Fields(string(checksumBody))
-	if len(fields) == 0 || len(fields[0]) != sha256.Size*2 {
-		return "", false, errors.New("checksum file has invalid format")
-	}
-	want, err := hex.DecodeString(fields[0])
-	if err != nil {
-		return "", false, fmt.Errorf("checksum file has invalid SHA-256: %w", err)
-	}
-
-	response, err := geoipHTTPClient.Get(sourceURL)
-	if err != nil {
-		return "", false, fmt.Errorf("download failed: %w", err)
+		return "", fmt.Errorf("download failed: %w", err)
 	}
 	defer func() {
 		if err := response.Body.Close(); err != nil {
@@ -535,12 +595,12 @@ func fetchGeoIPCandidate(sourceURL, checksumURL, target string) (string, bool, e
 		}
 	}()
 	if response.StatusCode != http.StatusOK {
-		return "", false, fmt.Errorf("download failed with status: %d", response.StatusCode)
+		return "", fmt.Errorf("download failed with status: %d", response.StatusCode)
 	}
 
 	file, err := os.CreateTemp(filepath.Dir(target), ".geoip-*.tmp")
 	if err != nil {
-		return "", false, fmt.Errorf("failed to create temporary file: %w", err)
+		return "", fmt.Errorf("failed to create temporary file: %w", err)
 	}
 	tmpPath := file.Name()
 	keepCandidate := false
@@ -551,55 +611,61 @@ func fetchGeoIPCandidate(sourceURL, checksumURL, target string) (string, bool, e
 	}()
 	if err := file.Chmod(0600); err != nil {
 		_ = file.Close()
-		return "", false, fmt.Errorf("failed to set temporary file permissions: %w", err)
+		return "", fmt.Errorf("failed to set temporary file permissions: %w", err)
 	}
-	hasher := sha256.New()
-	_, copyErr := io.Copy(io.MultiWriter(file, hasher), response.Body)
+	written, copyErr := io.Copy(file, response.Body)
 	closeErr := file.Close()
 	if copyErr != nil {
-		return "", false, fmt.Errorf("failed to write downloaded database: %w", copyErr)
+		return "", fmt.Errorf("failed to write downloaded database: %w", copyErr)
 	}
 	if closeErr != nil {
-		return "", false, fmt.Errorf("failed to close downloaded database: %w", closeErr)
+		return "", fmt.Errorf("failed to close downloaded database: %w", closeErr)
+	}
+	if written == 0 {
+		return "", errors.New("downloaded database is empty")
+	}
+	if err := validateMMDB(tmpPath, dataset); err != nil {
+		return "", fmt.Errorf("downloaded database is invalid: %w", err)
 	}
 	keepCandidate = true
-	return tmpPath, equalSHA256(hasher.Sum(nil), want), nil
+	return tmpPath, nil
 }
 
-func hasValidMMDB(path string) bool {
-	if _, err := os.Stat(path); err != nil {
-		return false
-	}
-	return validateMMDB(path) == nil
-}
-
-func validateMMDB(path string) error {
+func validateMMDB(path string, dataset dbFile) error {
 	reader, err := maxminddb.Open(path)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = reader.Close() }()
 	metadata := reader.Metadata
-	closeErr := reader.Close()
-	if closeErr != nil {
-		return closeErr
+	if metadata.DatabaseType != dataset.databaseType {
+		return fmt.Errorf("MMDB database_type is %q, expected %q", metadata.DatabaseType, dataset.databaseType)
 	}
-	if metadata.DatabaseType == "" || (metadata.IPVersion != 4 && metadata.IPVersion != 6) ||
-		(metadata.RecordSize != 24 && metadata.RecordSize != 28 && metadata.RecordSize != 32) ||
-		metadata.BinaryFormatMajorVersion != 2 || metadata.BuildEpoch == 0 {
-		return errors.New("MMDB metadata is incomplete or outside supported values")
+	if metadata.IPVersion != 4 && metadata.IPVersion != 6 {
+		return fmt.Errorf("MMDB ip_version %d is invalid", metadata.IPVersion)
+	}
+	if metadata.RecordSize != 24 && metadata.RecordSize != 28 && metadata.RecordSize != 32 {
+		return fmt.Errorf("MMDB record_size %d is invalid", metadata.RecordSize)
+	}
+	if metadata.BinaryFormatMajorVersion != 2 || metadata.BuildEpoch == 0 || time.Unix(int64(metadata.BuildEpoch), 0).After(time.Now().Add(24*time.Hour)) {
+		return errors.New("MMDB format version or build_epoch is invalid")
+	}
+	if metadata.NodeCount == 0 {
+		return errors.New("MMDB node_count is empty")
+	}
+	probeIP := net.ParseIP(dataset.probeIP)
+	if probeIP == nil {
+		return fmt.Errorf("invalid MMDB validation address %q", dataset.probeIP)
+	}
+	var record map[string]interface{}
+	_, found, err := reader.LookupNetwork(probeIP, &record)
+	if err != nil {
+		return fmt.Errorf("MMDB lookup for %s failed: %w", dataset.probeIP, err)
+	}
+	if !found {
+		return fmt.Errorf("MMDB has no record for validation address %s", dataset.probeIP)
 	}
 	return nil
-}
-
-func equalSHA256(left, right []byte) bool {
-	if len(left) != sha256.Size || len(right) != sha256.Size {
-		return false
-	}
-	var difference byte
-	for i := range left {
-		difference |= left[i] ^ right[i]
-	}
-	return difference == 0
 }
 
 // IsCountryBlocked checks if a country code is in the block list

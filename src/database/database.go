@@ -620,9 +620,9 @@ func createServerSchema(db interface {
 		status TEXT NOT NULL DEFAULT 'received',
 		body_enc BLOB NOT NULL,
 		body_alg TEXT NOT NULL,
-		contact_enc BLOB,
+		contact_enc BLOB NOT NULL,
 		credit_pref TEXT NOT NULL DEFAULT 'no',
-		credit_name TEXT,
+		credit_name VARCHAR(100),
 		researcher_comment TEXT NOT NULL DEFAULT '',
 		disclosure_date TEXT,
 		cve_requested BOOLEAN NOT NULL DEFAULT FALSE,
@@ -638,6 +638,15 @@ func createServerSchema(db interface {
 		credit TEXT NOT NULL,
 		severity TEXT NOT NULL,
 		disclosed_on TEXT NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS security_pgp_key_metadata (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		fingerprint VARCHAR(40) NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		expires_at TIMESTAMP,
+		last_rotated_at TIMESTAMP,
+		keyservers_published TEXT NOT NULL DEFAULT '[]',
+		revoked BOOLEAN NOT NULL DEFAULT FALSE
 	);
 	`
 	if normalizeDriver(driver) == "libsql" {

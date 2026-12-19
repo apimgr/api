@@ -287,6 +287,12 @@ func loadEarlyServerSettings(cfg *ServerConfig) error {
 	if value, ok := getConfigPath(merged, "server.daemonize"); ok {
 		cfg.Server.Daemonize = ParseBoolOrDefault("server.daemonize", fmt.Sprint(value), false)
 	}
+	if value, ok := getConfigPath(merged, "server.update.branch"); ok {
+		if branch, valid := value.(string); valid {
+			cfg.Server.Update.Branch = branch
+		}
+	}
+	cfg.Server.Update, _ = cfg.Server.Update.Normalized()
 	applyRuntimeOptions(cfg)
 	return nil
 }
@@ -296,10 +302,15 @@ func earlyServerSettingsOnly(values map[string]interface{}) map[string]interface
 	if !ok {
 		return map[string]interface{}{}
 	}
-	filtered := make(map[string]interface{}, 4)
+	filtered := make(map[string]interface{}, 5)
 	for _, key := range []string{"port", "address", "pidfile", "daemonize"} {
 		if value, exists := server[key]; exists {
 			filtered[key] = value
+		}
+	}
+	if update, ok := server["update"].(map[string]interface{}); ok {
+		if branch, exists := update["branch"]; exists {
+			filtered["update"] = map[string]interface{}{"branch": branch}
 		}
 	}
 	return map[string]interface{}{"server": filtered}

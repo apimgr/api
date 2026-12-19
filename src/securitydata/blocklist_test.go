@@ -2,9 +2,13 @@ package securitydata
 
 import (
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/apimgr/api/src/config"
 )
 
 func TestParseBlocklistFiltersUnsafeIPAndInvalidLines(t *testing.T) {
@@ -50,8 +54,51 @@ func TestBlocklistStatusFreshness(t *testing.T) {
 	if got := manager.Status("stale", now); got != "degraded" {
 		t.Fatalf("stale status=%q", got)
 	}
-	if got := manager.Status("missing", now); got != "error" {
-		t.Fatalf("missing status=%q", got)
+	if got := manager.Status("missing", now); got != "degraded" {
+		t.Fatalf("missing status=%q, want degraded for fail-open blocklists", got)
+	}
+}
+
+func TestReloadUsesEachBlocklistFreshnessMarker(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	root := t.TempDir()
+	directory := filepath.Join(root, "blocklists")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for id, marker := range map[string]time.Time{
+		"fresh": now.Add(-time.Hour),
+		"stale": now.Add(-73 * time.Hour),
+	} {
+		if err := os.WriteFile(filepath.Join(directory, id+".txt"), []byte("198.51.100.9\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, id+".last_updated"), []byte(marker.Format(time.RFC3339)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	freshEnabled, staleEnabled := true, true
+	cfg := &config.ServerConfig{
+		Data: map[string]interface{}{"security_dir": root},
+		Server: config.ServerSettings{
+			Security: config.ServerSecurityConfig{
+				Blocklists: config.BlocklistsConfig{Enabled: true, ExtraSources: []config.BlocklistSource{
+					{ID: "fresh", Type: "ip", Enabled: &freshEnabled},
+					{ID: "stale", Type: "ip", Enabled: &staleEnabled},
+				}},
+			},
+		},
+	}
+	manager := &BlocklistManager{}
+	manager.Reload(cfg, now)
+	if got := manager.Status("fresh", now); got != "ok" {
+		t.Fatalf("fresh source status=%q, want ok", got)
+	}
+	if got := manager.Status("stale", now); got != "degraded" {
+		t.Fatalf("stale source status=%q, want degraded", got)
+	}
+	if _, ok := manager.MatchesIP(netip.MustParseAddr("198.51.100.9")); !ok {
+		t.Fatal("last-known-good entries should remain loaded for fresh and stale sources")
 	}
 }
 

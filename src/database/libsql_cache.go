@@ -545,6 +545,17 @@ func ensureRestoredRemoteTable(ctx context.Context, tx *sql.Tx, table string) er
 		}
 		_, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS srv_idx_captcha_challenges_expires ON srv_captcha_challenges(expires_at)`)
 		return err
+	case "security_pgp_key_metadata":
+		_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS srv_security_pgp_key_metadata (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			fingerprint VARCHAR(40) NOT NULL,
+			created_at TIMESTAMP NOT NULL,
+			expires_at TIMESTAMP,
+			last_rotated_at TIMESTAMP,
+			keyservers_published TEXT NOT NULL DEFAULT '[]',
+			revoked BOOLEAN NOT NULL DEFAULT FALSE
+		)`)
+		return err
 	case "security_pgp_metadata":
 		_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS srv_security_pgp_metadata (
 			singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -802,7 +813,7 @@ func rewriteSQLTables(query string) string {
 		tables := []string{
 			"config", "config_meta", "app_secrets", "owners", "api_tokens", "audit_log",
 			"scheduler_tasks", "scheduler_history", "backups", "security_reports", "security_thanks",
-			"rate_limits", "server_stats", "server_request_hours", "server_state", "captcha_challenges", "security_pgp_metadata", "security_pgp_exports",
+			"rate_limits", "server_stats", "server_request_hours", "server_state", "captcha_challenges", "security_pgp_key_metadata", "security_pgp_metadata", "security_pgp_exports",
 		}
 		for _, table := range tables {
 			quoted := regexp.QuoteMeta(table)

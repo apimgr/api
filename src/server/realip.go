@@ -34,8 +34,7 @@ var alwaysTrustedProxyCIDRs = []string{
 	"fe80::/10",
 }
 
-// trustedProxyResolver resolves and caches the trusted_proxies.additional
-// allow-list, re-resolving DNS names every 5 minutes
+// trustedProxyResolver parses and caches the trusted_proxies.additional IP/CIDR allow-list.
 type trustedProxyResolver struct {
 	mu          sync.RWMutex
 	cidrs       []netip.Prefix
@@ -84,8 +83,7 @@ func IsTorRequest(r *http.Request) bool {
 	return ok && strings.HasPrefix(circuitID, "tor:")
 }
 
-// resolve refreshes the trusted-proxy allow-list from the configured
-// entries, re-resolving DNS names at most once every 5 minutes
+// resolve refreshes the trusted-proxy allow-list from configured IP/CIDR entries.
 func (t *trustedProxyResolver) resolve(entries []string) {
 	t.mu.Lock()
 	sameEntries := len(entries) == len(t.entries)
@@ -125,18 +123,6 @@ func (t *trustedProxyResolver) resolve(entries []string) {
 
 		if ip, err := netip.ParseAddr(entry); err == nil {
 			ips[ip.Unmap()] = true
-			continue
-		}
-
-		// Treat as a DNS name - resolve to IPs
-		resolved, err := net.LookupIP(entry)
-		if err != nil {
-			continue
-		}
-		for _, ip := range resolved {
-			if addr, ok := netip.AddrFromSlice(ip); ok {
-				ips[addr.Unmap()] = true
-			}
 		}
 	}
 

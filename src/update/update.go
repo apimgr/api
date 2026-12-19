@@ -463,7 +463,7 @@ func Stage(ctx context.Context, release *Release, dataDir string) (retErr error)
 
 // ApplyStaged verifies and atomically installs a staged update. Call only
 // before privilege drop; false means no staged update is waiting.
-func ApplyStaged(dataDir, currentVersion string, expectedServiceUID int) (didStage bool, retErr error) {
+func ApplyStaged(dataDir, currentVersion, branch string, expectedServiceUID int) (didStage bool, retErr error) {
 	updateDir := filepath.Join(dataDir, "update")
 	if _, err := os.Lstat(updateDir); os.IsNotExist(err) {
 		return false, nil
@@ -482,6 +482,9 @@ func ApplyStaged(dataDir, currentVersion string, expectedServiceUID int) (didSta
 			return false, nil
 		}
 		return discardStaged(updateDir, "", err)
+	}
+	if !validVersionForBranch(selectedVersion, branch) {
+		return discardStaged(updateDir, selectedVersion, fmt.Errorf("staged version %q is invalid for update branch %q", selectedVersion, branch))
 	}
 	binaryPath := filepath.Join(updateDir, "api.new")
 	// The staging directory is writable by the dropped service account. Fetch
@@ -876,7 +879,7 @@ func matchesBranch(r Release, branch string) bool {
 }
 
 func isStableReleaseTag(tag string) bool {
-	value := strings.TrimPrefix(tag, "v")
+	value := strings.TrimPrefix(strings.TrimPrefix(tag, "v"), "V")
 	parts := strings.Split(value, ".")
 	if len(parts) != 3 {
 		return false
@@ -889,6 +892,39 @@ func isStableReleaseTag(tag string) bool {
 			if char < '0' || char > '9' {
 				return false
 			}
+		}
+	}
+	return true
+}
+
+func validVersionForBranch(tag, branch string) bool {
+	canonical, ok := NormalizeBranch(branch)
+	if !ok {
+		canonical = BranchStable
+	}
+	if isStableReleaseTag(tag) {
+		return true
+	}
+	if isBetaReleaseTag(tag) {
+		return canonical == BranchBeta || canonical == BranchDevel
+	}
+	return tag == "devel" && canonical == BranchDevel
+}
+
+func isBetaReleaseTag(tag string) bool {
+	if !strings.HasSuffix(tag, "-beta") {
+		return false
+	}
+	value := strings.TrimSuffix(tag, "-beta")
+	if isStableReleaseTag(value) {
+		return true
+	}
+	if len(value) != 14 {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
 		}
 	}
 	return true

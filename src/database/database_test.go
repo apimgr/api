@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,42 @@ func TestInitCreatesDatabases(t *testing.T) {
 	require.NotNil(t, serverDBConn)
 
 	assert.NoError(t, serverDBConn.Ping())
+}
+
+func TestSecurityReportCreditNameSchemaUsesCharacterLimit(t *testing.T) {
+	var schema string
+	require.NoError(t, GetServerDB().QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'security_reports'`).Scan(&schema))
+	assert.Contains(t, schema, "credit_name VARCHAR(100)")
+	assert.Contains(t, schema, "contact_enc BLOB NOT NULL")
+}
+
+func TestSecurityPGPMetadataSchemaAndLegacyMigration(t *testing.T) {
+	var schema string
+	require.NoError(t, GetServerDB().QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'security_pgp_key_metadata'`).Scan(&schema))
+	assert.Contains(t, schema, "id INTEGER PRIMARY KEY CHECK (id = 1)")
+	assert.Contains(t, schema, "fingerprint VARCHAR(40) NOT NULL")
+	assert.Contains(t, schema, "keyservers_published TEXT NOT NULL DEFAULT '[]'")
+
+	_, err := serverDB.Exec(`CREATE TABLE IF NOT EXISTS security_pgp_metadata (
+		singleton INTEGER PRIMARY KEY CHECK (singleton = 1), fingerprint TEXT NOT NULL,
+		created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_rotated_at TEXT,
+		keyservers_published TEXT NOT NULL DEFAULT '{}', revoked BOOLEAN NOT NULL DEFAULT FALSE
+	)`)
+	require.NoError(t, err)
+	_, err = serverDB.Exec(`INSERT INTO security_pgp_metadata
+		(singleton, fingerprint, created_at, expires_at, last_rotated_at, keyservers_published, revoked)
+		VALUES (1, ?, ?, ?, NULL, '{}', FALSE)`, strings.Repeat("A", 40), "2026-01-01T00:00:00Z", "2028-01-01T00:00:00Z")
+	require.NoError(t, err)
+	require.NoError(t, ensureSecurityPGPTable(context.Background()))
+	metadata, err := GetSecurityPGPMetadata(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("A", 40), metadata.Fingerprint)
+	assert.Empty(t, metadata.KeyserversPublished)
+	_, err = serverDB.Exec(`UPDATE security_pgp_key_metadata SET expires_at = NULL WHERE id = 1`)
+	require.NoError(t, err)
+	metadata, err = GetSecurityPGPMetadata(context.Background())
+	require.NoError(t, err)
+	assert.True(t, metadata.ExpiresAt.IsZero())
 }
 
 func TestProbeServerDBWriteLeavesNoProbeRows(t *testing.T) {

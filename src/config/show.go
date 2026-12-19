@@ -119,6 +119,13 @@ func ShowConfigurationWithOptions(options RuntimeOptions) (string, error) {
 		}
 		fmt.Fprintf(&output, "%s: %s  [%s]\n", keyPath, text, layer)
 	}
+	if directory := strings.TrimSpace(os.Getenv("DATABASE_DIR")); directory != "" {
+		encoded, err := yaml.Marshal(directory)
+		if err != nil {
+			return "", fmt.Errorf("format environment value DATABASE_DIR: %w", err)
+		}
+		fmt.Fprintf(&output, "environment.DATABASE_DIR: %s  [environment]\n", strings.TrimSpace(string(encoded)))
+	}
 	return output.String(), nil
 }
 

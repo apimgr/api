@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -28,9 +27,27 @@ import (
 // github.com/oschwald/maxminddb-golang@v1.13.1's decoder.go) so the
 // synthetic metadata built below actually parses as a valid Metadata value.
 
-// mmdbWriteString appends a MaxMind DB string (type 2, len < 29) to buf.
+// mmdbWriteString appends a MaxMind DB string (type 2) to buf.
 func mmdbWriteString(buf *bytes.Buffer, s string) {
-	buf.WriteByte(byte(0x40 | len(s)))
+	length := len(s)
+	switch {
+	case length < 29:
+		buf.WriteByte(byte(0x40 | length))
+	case length <= 284:
+		buf.WriteByte(0x5D)
+		buf.WriteByte(byte(length - 29))
+	case length <= 65820:
+		buf.WriteByte(0x5E)
+		remainder := length - 285
+		buf.WriteByte(byte(remainder >> 8))
+		buf.WriteByte(byte(remainder))
+	default:
+		buf.WriteByte(0x5F)
+		remainder := length - 65821
+		buf.WriteByte(byte(remainder >> 16))
+		buf.WriteByte(byte(remainder >> 8))
+		buf.WriteByte(byte(remainder))
+	}
 	buf.WriteString(s)
 }
 
@@ -59,21 +76,20 @@ func mmdbWriteUint32(buf *bytes.Buffer, v uint32) {
 	buf.Write(data)
 }
 
-// buildMinimalMMDB constructs the smallest possible well-formed MaxMind DB
-// file: an empty search tree (node_count=0), an empty data section, and a
-// minimal metadata map. Every lookup against it returns "not found" (nil
-// error, untouched result) without requiring any real geo data, letting
-// Load/Lookup's "database present and opened" branches be exercised without
-// a real downloaded MMDB fixture (per project policy, real GeoIP databases
-// are never embedded/committed - they are downloaded at runtime).
+// buildMinimalMMDB constructs a small synthetic MaxMind DB whose root points
+// to an empty record, allowing validation lookups without real GeoIP data.
 func buildMinimalMMDB(t *testing.T, ipVersion uint8) []byte {
+	return buildMMDB(t, ipVersion, "Test")
+}
+
+func buildMMDB(t *testing.T, ipVersion uint8, databaseType string) []byte {
 	t.Helper()
 
 	var meta bytes.Buffer
 	mmdbWriteMap(&meta, 9)
 
 	mmdbWriteString(&meta, "node_count")
-	mmdbWriteUint32(&meta, 0)
+	mmdbWriteUint32(&meta, 1)
 
 	mmdbWriteString(&meta, "record_size")
 	mmdbWriteUint32(&meta, 24)
@@ -82,7 +98,7 @@ func buildMinimalMMDB(t *testing.T, ipVersion uint8) []byte {
 	mmdbWriteUint32(&meta, uint32(ipVersion))
 
 	mmdbWriteString(&meta, "database_type")
-	mmdbWriteString(&meta, "Test")
+	mmdbWriteString(&meta, databaseType)
 
 	mmdbWriteString(&meta, "languages")
 	mmdbWriteArray(&meta, 0)
@@ -94,7 +110,7 @@ func buildMinimalMMDB(t *testing.T, ipVersion uint8) []byte {
 	mmdbWriteUint32(&meta, 0)
 
 	mmdbWriteString(&meta, "build_epoch")
-	mmdbWriteUint32(&meta, 1)
+	mmdbWriteUint32(&meta, uint32(time.Now().Unix()))
 
 	mmdbWriteString(&meta, "description")
 	mmdbWriteMap(&meta, 1)
@@ -102,13 +118,27 @@ func buildMinimalMMDB(t *testing.T, ipVersion uint8) []byte {
 	mmdbWriteString(&meta, "Test")
 
 	var file bytes.Buffer
-	// data separator (search tree is empty since node_count=0, so this
-	// starts the file); data section is also empty.
+	// Both root branches point at the empty data record.
+	file.Write([]byte{0, 0, 17, 0, 0, 17})
 	file.Write(make([]byte, 16))
+	mmdbWriteMap(&file, 0)
 	file.WriteString("\xAB\xCD\xEFMaxMind.com")
 	file.Write(meta.Bytes())
 
 	return file.Bytes()
+}
+
+func buildDatasetMMDBs(t *testing.T) map[string][]byte {
+	t.Helper()
+	databases := make(map[string][]byte, len(geoipFiles))
+	for _, dataset := range geoipFiles {
+		ipVersion := uint8(4)
+		if dataset.id == "city_ipv6" {
+			ipVersion = 6
+		}
+		databases[dataset.name] = buildMMDB(t, ipVersion, dataset.databaseType)
+	}
+	return databases
 }
 
 func TestGet_ReturnsSingleton(t *testing.T) {
@@ -118,12 +148,10 @@ func TestGet_ReturnsSingleton(t *testing.T) {
 }
 
 func TestCountryRecordPrefersCanonicalNestedISOCode(t *testing.T) {
-	record := countryRecord{CountryCode: "ZZ"}
+	record := countryRecord{}
 	record.Country.ISOCode = "US"
 	assert.Equal(t, "US", record.code())
-
-	record.Country.ISOCode = ""
-	assert.Equal(t, "ZZ", record.code(), "deprecated top-level field remains a fallback")
+	assert.Empty(t, (countryRecord{}).code(), "deprecated top-level field is not used")
 }
 
 func TestGeoipDir(t *testing.T) {
@@ -250,59 +278,98 @@ func TestIsCountryBlocked(t *testing.T) {
 	}
 }
 
-func TestDownloadVerifiedFileChecksChecksumBeforeReplacing(t *testing.T) {
-	data := []byte("verified-mmdb")
-	digest := sha256.Sum256(data)
-	checksum := hex.EncodeToString(digest[:]) + "  sample.mmdb\n"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/checksum" {
-			_, _ = w.Write([]byte(checksum))
-			return
-		}
+func TestDownloadWithRecoveryValidatesMMDBBeforeReplacing(t *testing.T) {
+	dataset := geoipFiles[0]
+	data := buildMMDB(t, 4, dataset.databaseType)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(data)
 	}))
 	defer srv.Close()
+	dataset.url = srv.URL + "/" + dataset.name
 
-	target := filepath.Join(t.TempDir(), "sample.mmdb")
-	require.NoError(t, os.WriteFile(target, []byte("old-database"), 0600))
-	err := downloadVerifiedFile(srv.URL+"/database", srv.URL+"/checksum", target)
-	require.NoError(t, err)
+	target := filepath.Join(t.TempDir(), dataset.name)
+	oldData := []byte("old-database")
+	require.NoError(t, os.WriteFile(target, oldData, 0600))
+	require.NoError(t, downloadWithRecovery(dataset, filepath.Dir(target)))
 	got, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, data, got)
-
-	checksum = fmt.Sprintf("%064x  sample.mmdb\n", 0)
-	err = downloadVerifiedFile(srv.URL+"/database", srv.URL+"/checksum", target)
-	require.Error(t, err)
-	got, err = os.ReadFile(target)
-	require.NoError(t, err)
-	assert.Equal(t, data, got)
+	require.NoError(t, validateMMDB(target, dataset))
 }
 
-func TestDownloadWithRecoveryRetriesAndInstallsValidUnverifiedFirstCopy(t *testing.T) {
-	data := buildMinimalMMDB(t, 4)
-	checksumRequests, dataRequests := 0, 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/checksum" {
-			checksumRequests++
-			_, _ = fmt.Fprintf(w, "%064x  database.mmdb\n", 0)
-			return
-		}
-		dataRequests++
+func TestDownloadWithRecoveryRejectsInvalidMMDBWithoutReplacing(t *testing.T) {
+	dataset := geoipFiles[0]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("not an MMDB"))
+	}))
+	defer srv.Close()
+	dataset.url = srv.URL + "/" + dataset.name
+
+	target := filepath.Join(t.TempDir(), dataset.name)
+	oldData := []byte("old-database")
+	require.NoError(t, os.WriteFile(target, oldData, 0600))
+	require.Error(t, downloadWithRecovery(dataset, filepath.Dir(target)))
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, oldData, got)
+}
+
+func TestDownloadWithRecoveryRestoresDataWhenMarkerReplacementFails(t *testing.T) {
+	dataset := geoipFiles[0]
+	data := buildMMDB(t, 4, dataset.databaseType)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(data)
 	}))
 	defer srv.Close()
+	dataset.url = srv.URL + "/" + dataset.name
 
-	target := filepath.Join(t.TempDir(), "database.mmdb")
-	err := downloadWithRecovery(dbFile{name: "database.mmdb", url: srv.URL + "/database", checksumURL: srv.URL + "/checksum"}, target)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "installed a valid unverified database")
-	assert.Equal(t, 2, checksumRequests, "both checksum and data are fetched again once after mismatch")
-	assert.Equal(t, 2, dataRequests)
-	require.NoError(t, validateMMDB(target))
-	got, readErr := os.ReadFile(target)
-	require.NoError(t, readErr)
-	assert.Equal(t, data, got)
+	dir := t.TempDir()
+	target := filepath.Join(dir, dataset.name)
+	oldData := []byte("previous-database")
+	require.NoError(t, os.WriteFile(target, oldData, 0600))
+	marker := datasetMarkerPath(dir, dataset)
+	require.NoError(t, os.Mkdir(marker, 0700))
+	require.Error(t, downloadWithRecovery(dataset, dir))
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, oldData, got)
+}
+
+func TestGeoIPStagingRecoveryUsesMarkerCommitState(t *testing.T) {
+	for _, committed := range []bool{false, true} {
+		name := "uncommitted"
+		if committed {
+			name = "committed"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			dataset := geoipFiles[0]
+			target := filepath.Join(dir, dataset.name)
+			oldData := []byte("previous-database")
+			newData := []byte("new-database")
+			oldMarker := []byte("2026-12-18T10:00:00Z\n")
+			newMarker := []byte("2026-12-18T11:00:00Z\n")
+			marker := oldMarker
+			if committed {
+				marker = newMarker
+			}
+			require.NoError(t, os.WriteFile(target, newData, 0o600))
+			require.NoError(t, os.WriteFile(datasetMarkerPath(dir, dataset), marker, 0o600))
+			markerHash := sha256.Sum256(newMarker)
+			backup := filepath.Join(dir, ".geoip-rollback-"+dataset.name+"-"+hex.EncodeToString(markerHash[:])+"-0123456789.tmp")
+			require.NoError(t, os.WriteFile(backup, oldData, 0o600))
+			require.NoError(t, cleanupGeoIPStaging(dir, dataset))
+			got, err := os.ReadFile(target)
+			require.NoError(t, err)
+			want := oldData
+			if committed {
+				want = newData
+			}
+			assert.Equal(t, want, got)
+			_, err = os.Lstat(backup)
+			assert.True(t, os.IsNotExist(err))
+		})
+	}
 }
 
 // Download's MkdirAll failure path is exercised by pointing dataDir at a
@@ -319,26 +386,78 @@ func TestDownload_MkdirAllFailure(t *testing.T) {
 }
 
 type geoipTestTransport struct {
-	database []byte
+	databases map[string][]byte
+	failName  string
 }
 
 func (transport geoipTestTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	body := transport.database
-	if strings.Contains(request.URL.Path, "/checksum/") {
-		digest := sha256.Sum256(transport.database)
-		body = []byte(hex.EncodeToString(digest[:]) + "  database.mmdb\n")
+	status := http.StatusOK
+	var body []byte
+	for name, database := range transport.databases {
+		if strings.HasSuffix(request.URL.Path, name) {
+			body = database
+			break
+		}
+	}
+	if transport.failName != "" && strings.Contains(request.URL.Path, transport.failName) {
+		status = http.StatusServiceUnavailable
+		body = []byte("source unavailable")
 	}
 	return &http.Response{
-		StatusCode: http.StatusOK,
+		StatusCode: status,
 		Header:     make(http.Header),
 		Body:       io.NopCloser(bytes.NewReader(body)),
 		Request:    request,
 	}, nil
 }
 
-func TestDownloadWritesFreshnessMarkerAfterAllDatasets(t *testing.T) {
+func TestDownloadFailurePreservesOnlyFailedDatasetAndMarker(t *testing.T) {
 	oldClient := geoipHTTPClient
-	geoipHTTPClient = &http.Client{Transport: geoipTestTransport{database: buildMinimalMMDB(t, 4)}}
+	geoipHTTPClient = &http.Client{Transport: geoipTestTransport{
+		databases: buildDatasetMMDBs(t),
+		failName:  fileCountry,
+	}}
+	t.Cleanup(func() {
+		geoipHTTPClient = oldClient
+		GetGeoIPDatabase().mu.Lock()
+		GetGeoIPDatabase().closeLocked()
+		GetGeoIPDatabase().loaded = false
+		GetGeoIPDatabase().mu.Unlock()
+	})
+
+	dir := geoipDir(t.TempDir())
+	require.NoError(t, os.MkdirAll(dir, 0700))
+	oldData := []byte("previous-country-database")
+	oldUpdated := time.Now().UTC().Add(-maxDatabaseAge - time.Second)
+	for _, dataset := range geoipFiles {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, dataset.name), oldData, 0600))
+		require.NoError(t, os.WriteFile(datasetMarkerPath(dir, dataset), []byte(oldUpdated.Format(time.RFC3339)+"\n"), 0600))
+	}
+
+	err := downloadInto(dir)
+	require.Error(t, err)
+
+	countryData, readErr := os.ReadFile(filepath.Join(dir, fileCountry))
+	require.NoError(t, readErr)
+	assert.Equal(t, oldData, countryData)
+	countryMarker, readErr := os.ReadFile(datasetMarkerPath(dir, geoipFiles[1]))
+	require.NoError(t, readErr)
+	assert.Equal(t, []byte(oldUpdated.Format(time.RFC3339)+"\n"), countryMarker)
+	assert.Equal(t, "degraded", databaseStatus(dir, geoipFiles[1], time.Now().UTC()))
+
+	for _, dataset := range []dbFile{geoipFiles[0], geoipFiles[2], geoipFiles[3]} {
+		marker, readErr := os.ReadFile(datasetMarkerPath(dir, dataset))
+		require.NoError(t, readErr)
+		updated, parseErr := time.Parse(time.RFC3339, strings.TrimSpace(string(marker)))
+		require.NoError(t, parseErr)
+		assert.True(t, updated.After(oldUpdated))
+		assert.Equal(t, "ok", databaseStatus(dir, dataset, time.Now().UTC()))
+	}
+}
+
+func TestDownloadWritesFreshnessMarkerPerDataset(t *testing.T) {
+	oldClient := geoipHTTPClient
+	geoipHTTPClient = &http.Client{Transport: geoipTestTransport{databases: buildDatasetMMDBs(t)}}
 	t.Cleanup(func() {
 		geoipHTTPClient = oldClient
 		GetGeoIPDatabase().mu.Lock()
@@ -350,16 +469,18 @@ func TestDownloadWritesFreshnessMarkerAfterAllDatasets(t *testing.T) {
 	dataDir := t.TempDir()
 	require.NoError(t, Download(dataDir))
 	dir := geoipDir(dataDir)
-	marker, err := os.ReadFile(filepath.Join(dir, lastUpdated))
-	require.NoError(t, err)
-	updated, err := time.Parse(time.RFC3339, strings.TrimSpace(string(marker)))
-	require.NoError(t, err)
-	assert.WithinDuration(t, time.Now().UTC(), updated, time.Minute)
-	for _, name := range []string{fileASN, fileCountry, fileCityIPv4, fileCityIPv6} {
-		info, err := os.Stat(filepath.Join(dir, name))
+	for _, dataset := range geoipFiles {
+		marker, err := os.ReadFile(datasetMarkerPath(dir, dataset))
+		require.NoError(t, err)
+		updated, err := time.Parse(time.RFC3339, strings.TrimSpace(string(marker)))
+		require.NoError(t, err)
+		assert.WithinDuration(t, time.Now().UTC(), updated, time.Minute)
+		info, err := os.Stat(filepath.Join(dir, dataset.name))
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
 	}
+	_, err := os.Stat(filepath.Join(dir, ".last_updated"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
 // Load and Lookup both exercise their "database present and opened"
@@ -667,10 +788,16 @@ func TestGeoIPDatabaseFreshness(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("db"), 0600))
 	}
 	now := time.Now().UTC()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, lastUpdated), []byte(now.Format(time.RFC3339)), 0600))
+	for _, dataset := range geoipFiles {
+		require.NoError(t, os.WriteFile(datasetMarkerPath(dir, dataset), []byte(now.Format(time.RFC3339)), 0600))
+	}
 	require.False(t, NeedsInitialDownload(dataDir))
-	assert.Equal(t, "ok", databaseStatus(dir, []string{fileCityIPv4, fileCityIPv6}, now))
-	assert.Equal(t, "degraded", databaseStatus(dir, []string{fileASN}, now.Add(maxDatabaseAge+time.Second)))
+	assert.Equal(t, "ok", databaseStatus(dir, geoipFiles[2], now))
+	assert.Equal(t, "ok", databaseStatus(dir, geoipFiles[3], now))
+	assert.Equal(t, "degraded", databaseStatus(dir, geoipFiles[0], now.Add(maxDatabaseAge+time.Second)))
+	require.NoError(t, os.WriteFile(datasetMarkerPath(dir, geoipFiles[2]), []byte(now.Add(-maxDatabaseAge-time.Second).Format(time.RFC3339)), 0600))
+	assert.Equal(t, "degraded", databaseStatus(dir, geoipFiles[2], now))
+	assert.Equal(t, "ok", databaseStatus(dir, geoipFiles[3], now), "stale IPv4 data must not degrade IPv6 freshness")
 }
 
 func TestLoadFromConfig_DisabledClosesEverything(t *testing.T) {
@@ -752,10 +879,22 @@ func TestCountryCodeOf_NilAndUnknown(t *testing.T) {
 // four GitHub release assets, with no legacy jsDelivr or MaxMind source.
 func TestGeoipFilesMatchSpec(t *testing.T) {
 	want := map[string]string{
-		"iptoasn-asn.mmdb":     "https://github.com/sapics/ip-location-db/releases/download/latest/iptoasn-asn.mmdb",
-		"iptoasn-country.mmdb": "https://github.com/sapics/ip-location-db/releases/download/latest/iptoasn-country.mmdb",
-		"dbip-city-ipv4.mmdb":  "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv4.mmdb",
-		"dbip-city-ipv6.mmdb":  "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv6.mmdb",
+		"origin-asn.mmdb":     "https://github.com/sapics/ip-location-db/releases/download/latest/origin-asn.mmdb",
+		"user-country.mmdb":   "https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb",
+		"dbip-city-ipv4.mmdb": "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv4.mmdb",
+		"dbip-city-ipv6.mmdb": "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv6.mmdb",
+	}
+	wantTypes := map[string]string{
+		"origin-asn.mmdb":     "ASN (compat=GeoLite2-ASN)",
+		"user-country.mmdb":   "Country (compat=GeoLite2-Country)",
+		"dbip-city-ipv4.mmdb": "city ipv4",
+		"dbip-city-ipv6.mmdb": "city ipv6",
+	}
+	wantProbes := map[string]string{
+		"origin-asn.mmdb":     "8.8.8.8",
+		"user-country.mmdb":   "8.8.8.8",
+		"dbip-city-ipv4.mmdb": "8.8.8.8",
+		"dbip-city-ipv6.mmdb": "2001:4860:4860::8888",
 	}
 
 	require.Len(t, geoipFiles, len(want))
@@ -764,6 +903,9 @@ func TestGeoipFilesMatchSpec(t *testing.T) {
 		url, known := want[f.name]
 		require.True(t, known, "unexpected database file %q", f.name)
 		assert.Equal(t, url, f.url)
+		assert.Equal(t, wantTypes[f.name], f.databaseType)
+		assert.Equal(t, wantProbes[f.name], f.probeIP)
+		assert.NotContains(t, f.url, ".sha256")
 		assert.NotContains(t, strings.ToLower(f.url), "geolite")
 		assert.NotContains(t, strings.ToLower(f.url), "maxmind")
 	}

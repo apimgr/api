@@ -31,6 +31,14 @@ func TestTrustedProxiesClientIPHeaderNormalization(t *testing.T) {
 	}
 }
 
+func TestTrustedProxyAdditionalEntriesAcceptOnlyIPsAndCIDRs(t *testing.T) {
+	got, warnings := (TrustedProxiesConfig{Additional: []string{
+		" 203.0.113.9 ", "198.51.100.8/24", "localhost", "example.test", "bad/cidr",
+	}}).Normalized()
+	assert.Equal(t, []string{"203.0.113.9", "198.51.100.0/24"}, got.Additional)
+	assert.Len(t, warnings, 3)
+}
+
 func TestDefaultConfigTrustedProxyClientIPHeader(t *testing.T) {
 	cfg := DefaultConfig()
 	assert.Equal(t, "auto", cfg.Server.TrustedProxies.ClientIPHeader)

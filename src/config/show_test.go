@@ -78,3 +78,13 @@ func TestShowConfigurationIncludesRuntimeOverridesAndSources(t *testing.T) {
 		}
 	}
 }
+
+func TestShowConfigurationListsDatabaseDirectoryEnvironmentSource(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	t.Setenv("DATABASE_DIR", "/custom/sqlite")
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.yml"), []byte("server:\n  port: 8080\n"), 0600))
+
+	output, err := ShowConfiguration()
+	require.NoError(t, err)
+	require.Contains(t, output, "environment.DATABASE_DIR: /custom/sqlite  [environment]")
+}
