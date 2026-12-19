@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFrontendNegotiationAcrossRegisteredPages(t *testing.T) {
+func TestRFC9110Section125FrontendContentNegotiationAcrossRegisteredPages(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Server.RateLimit.Read.Requests = 100000
 	cfg.Server.RateLimit.GlobalBurst = 100000

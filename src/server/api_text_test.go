@@ -73,7 +73,7 @@ func TestAPIJSONToTextUsesRequestLanguage(t *testing.T) {
 	assert.Equal(t, "Correcto: Recuperado correctamente\n", got)
 }
 
-func TestAPITextMiddlewareNegotiation(t *testing.T) {
+func TestRFC9110Section125APIContentNegotiationUsesProjectPriority(t *testing.T) {
 	handler := apiTextMiddleware("api")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)

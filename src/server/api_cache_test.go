@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAPICachePolicyUsesRouteMetadata(t *testing.T) {
+func TestRFC9111Section52CacheControlUsesRouteMetadata(t *testing.T) {
 	routes := []swagger.Route{
 		{Method: http.MethodGet, Path: "/api/v1/items/{id}"},
 		{Method: http.MethodPost, Path: "/api/v1/items/{id}"},
