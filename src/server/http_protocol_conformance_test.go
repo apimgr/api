@@ -110,18 +110,30 @@ func TestRFC9110Section932HEADDoesNotTriggerBuildStampPurge(t *testing.T) {
 	require.Empty(t, headBody)
 }
 
-func TestRFC9110Section1021AllowHeaderIncludesHEAD(t *testing.T) {
+func TestRFC9110Section1021AllowHeaderIncludesHEADAndSupportedMethods(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
 
-	request, err := http.NewRequest(http.MethodPatch, httpServer.URL+"/api/v1/server/healthz", nil)
-	require.NoError(t, err)
-	response, err := httpServer.Client().Do(request)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, response.Body.Close()) }()
+	for _, test := range []struct {
+		path   string
+		method string
+		allow  string
+	}{
+		{path: "/api/v1/server/healthz", method: http.MethodPatch, allow: "GET, HEAD"},
+		{path: "/api/v1/server/reports/default", method: http.MethodGet, allow: http.MethodPost},
+		{path: "/api/v1/server/mcp", method: http.MethodGet, allow: http.MethodPost},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			request, err := http.NewRequest(test.method, httpServer.URL+test.path, nil)
+			require.NoError(t, err)
+			response, err := httpServer.Client().Do(request)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
 
-	require.Equal(t, http.StatusMethodNotAllowed, response.StatusCode)
-	require.Equal(t, "GET, HEAD", response.Header.Get("Allow"))
+			require.Equal(t, http.StatusMethodNotAllowed, response.StatusCode)
+			require.Equal(t, test.allow, response.Header.Get("Allow"))
+		})
+	}
 }
 
 func newRFCProtocolTestHandler(t *testing.T) http.Handler {

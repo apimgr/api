@@ -28,6 +28,7 @@ func reportsMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 		writeLocalizedAPIError(w, r, http.StatusNotFound, "NOT_FOUND")
 		return
 	}
+	w.Header().Set("Allow", http.MethodPost)
 	writeLocalizedAPIError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
 }
 
@@ -43,6 +44,7 @@ func reportsHandler() http.HandlerFunc {
 			return
 		}
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
 			writeLocalizedAPIError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
 			return
 		}

@@ -41,6 +41,9 @@ func TestReportsHandlerEnforcesRoutesAndMediaTypes(t *testing.T) {
 			response := httptest.NewRecorder()
 			reportsHandler()(response, req)
 			require.Equal(t, test.wantStatus, response.Code)
+			if test.wantStatus == http.StatusMethodNotAllowed {
+				require.Equal(t, http.MethodPost, response.Header().Get("Allow"))
+			}
 			if test.wantBody != "" {
 				require.Contains(t, response.Body.String(), test.wantBody)
 			} else {

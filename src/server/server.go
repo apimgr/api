@@ -775,6 +775,9 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	)
 	r.NotFound(frontendNotFoundHandler(cfg))
 	r.MethodNotAllowed(func(w http.ResponseWriter, request *http.Request) {
+		if methods, matched := routeMethods(r, request, false); matched {
+			w.Header().Set("Allow", methods)
+		}
 		if request.URL.Path == "/mcp" || request.URL.Path == "/api/mcp" || request.URL.Path == APIBasePath(cfg)+"/server/mcp" {
 			mcp.ServeHTTP(w, request)
 			return
@@ -782,9 +785,6 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 		if strings.HasPrefix(request.URL.Path, APIBasePath(cfg)+"/server/reports/") {
 			reportsMethodNotAllowed(w, request)
 			return
-		}
-		if methods, matched := routeMethods(r, request, false); matched {
-			w.Header().Set("Allow", methods)
 		}
 		frontendMethodNotAllowedHandler(cfg)(w, request)
 	})
