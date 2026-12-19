@@ -35,6 +35,9 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
 - [x] HTTP content negotiation parses exact media ranges, ignores q=0 and
   malformed choices, and preserves the API/frontend priority rules; tests cover
   quality values, wildcards, parameters, aliases, and multiple Accept fields.
+- [x] HTTP authority validation rejects empty and malformed Host values while
+  accepting valid registered names, IPv4, IPv6 and IPvFuture literals; the
+  RFC 9110 Allow/CORS tests cover GET/HEAD, POST, PATCH and DELETE route sets.
 - [x] libSQL uses system trust only: `ssl_ca` is ignored with one redacted
   warning, while `ssl_cert`/`ssl_key` are loaded as a client identity and routed
   only to that database host's HTTPS pipeline endpoint. Tests cover system
