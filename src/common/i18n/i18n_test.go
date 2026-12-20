@@ -264,6 +264,36 @@ func TestLangFromRequestAcceptLanguageHeader(t *testing.T) {
 	}
 }
 
+func TestRFC9110Section1254LanguageRangeQualityAndFallback(t *testing.T) {
+	tests := []struct {
+		name   string
+		values []string
+		want   string
+	}{
+		{name: "quality values", values: []string{"fr;q=0.5, de;q=0.9"}, want: "de"},
+		{name: "empty quality fraction", values: []string{"fr;q=1., de;q=0.9"}, want: "fr"},
+		{name: "zero quality excluded", values: []string{"fr;q=0, de;q=0.2"}, want: "de"},
+		{name: "regional tag falls back", values: []string{"fr-CA"}, want: "fr"},
+		{name: "separate fields", values: []string{"fr;q=0.4", "de;q=0.8"}, want: "de"},
+		{name: "wildcard", values: []string{"*"}, want: "en"},
+		{name: "wildcard respects explicit exclusion", values: []string{"en;q=0, *;q=1"}, want: "es"},
+		{name: "malformed quality ignored", values: []string{"fr;q=2, de;q=0.7"}, want: "de"},
+		{name: "malformed range ignored", values: []string{"fr_XX, es;q=0.6"}, want: "es"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			for _, value := range tt.values {
+				r.Header.Add("Accept-Language", value)
+			}
+			got := LangFromRequest(r)
+			if got != tt.want {
+				t.Errorf("LangFromRequest = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLangFromRequestDefaultsToEnglish(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	if got := LangFromRequest(r); got != DefaultLanguage {

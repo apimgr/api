@@ -3,7 +3,6 @@ package i18n
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -42,8 +41,8 @@ func LangFromRequest(r *http.Request) string {
 		}
 	}
 
-	if al := r.Header.Get("Accept-Language"); al != "" {
-		if lang, ok := langFromAcceptLanguageEnabled(al, enabled); ok {
+	if values := r.Header.Values("Accept-Language"); len(values) != 0 {
+		if lang, ok := langFromAcceptLanguageEnabled(strings.Join(values, ","), enabled); ok {
 			return lang
 		}
 	}
@@ -62,8 +61,8 @@ func LangFromEmailRequest(r *http.Request) string {
 			return lang
 		}
 	}
-	if header := r.Header.Get("Accept-Language"); header != "" {
-		if lang, ok := langFromAcceptLanguageEnabled(header, enabled); ok {
+	if values := r.Header.Values("Accept-Language"); len(values) != 0 {
+		if lang, ok := langFromAcceptLanguageEnabled(strings.Join(values, ","), enabled); ok {
 			return lang
 		}
 	}
@@ -91,6 +90,9 @@ func langFromAcceptLanguageEnabled(header string, enabled []string) (string, boo
 		q    float64
 	}
 	var candidates []candidate
+	excluded := make(map[string]struct{})
+	var wildcardQuality float64
+	wildcardMatched := false
 
 	for _, part := range strings.Split(header, ",") {
 		part = strings.TrimSpace(part)
@@ -101,15 +103,38 @@ func langFromAcceptLanguageEnabled(header string, enabled []string) (string, boo
 		q := 1.0
 		if i := strings.IndexByte(part, ';'); i != -1 {
 			tag = strings.TrimSpace(part[:i])
-			params := part[i+1:]
-			if j := strings.Index(params, "q="); j != -1 {
-				if parsed, err := strconv.ParseFloat(strings.TrimSpace(params[j+2:]), 64); err == nil {
-					q = parsed
-				}
+			weight := strings.TrimSpace(part[i+1:])
+			if !strings.HasPrefix(weight, "q=") {
+				continue
+			}
+			parsed, ok := parseLanguageQuality(weight[2:])
+			if !ok {
+				continue
+			}
+			q = parsed
+		}
+		if !validLanguageRange(tag) {
+			continue
+		}
+		if tag == "*" {
+			if q > 0 && (!wildcardMatched || q > wildcardQuality) {
+				wildcardQuality = q
+				wildcardMatched = true
+			}
+		} else if base, ok := normalizeEnabled(tag, enabled); ok {
+			if q == 0 {
+				excluded[base] = struct{}{}
+			} else {
+				candidates = append(candidates, candidate{lang: base, q: q})
 			}
 		}
-		if base, ok := normalizeEnabled(tag, enabled); ok {
-			candidates = append(candidates, candidate{lang: base, q: q})
+	}
+	if wildcardMatched {
+		for _, lang := range enabled {
+			if _, ok := excluded[lang]; !ok {
+				candidates = append(candidates, candidate{lang: lang, q: wildcardQuality})
+				break
+			}
 		}
 	}
 
@@ -124,6 +149,56 @@ func langFromAcceptLanguageEnabled(header string, enabled []string) (string, boo
 		}
 	}
 	return best.lang, true
+}
+
+func parseLanguageQuality(value string) (float64, bool) {
+	if value == "0" || value == "1" {
+		if value == "1" {
+			return 1, true
+		}
+		return 0, true
+	}
+	if len(value) < 2 || value[1] != '.' || len(value) > 5 || (value[0] != '0' && value[0] != '1') {
+		return 0, false
+	}
+	fraction := value[2:]
+	for _, digit := range fraction {
+		if digit < '0' || digit > '9' {
+			return 0, false
+		}
+		if value[0] == '1' && digit != '0' {
+			return 0, false
+		}
+	}
+	parsed := 0.0
+	for i, digit := range fraction {
+		parsed += float64(digit-'0') / float64([]int{10, 100, 1000}[i])
+	}
+	if value[0] == '1' {
+		return 1, true
+	}
+	return parsed, true
+}
+
+func validLanguageRange(tag string) bool {
+	if tag == "*" {
+		return true
+	}
+	for i, subtag := range strings.Split(tag, "-") {
+		if len(subtag) < 1 || len(subtag) > 8 {
+			return false
+		}
+		for _, char := range subtag {
+			if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' {
+				continue
+			}
+			if i > 0 && char >= '0' && char <= '9' {
+				continue
+			}
+			return false
+		}
+	}
+	return true
 }
 
 // LanguageMiddleware resolves the request language via LangFromRequest and
