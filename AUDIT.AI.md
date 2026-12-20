@@ -38,11 +38,11 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
 - [x] HTTP authority validation rejects empty and malformed Host values while
   accepting valid registered names, IPv4, IPv6 and IPvFuture literals; the
   RFC 9110 Allow/CORS tests cover GET/HEAD, POST, PATCH and DELETE route sets.
-- [x] libSQL uses system trust only: `ssl_ca` is ignored with one redacted
-  warning, while `ssl_cert`/`ssl_key` are loaded as a client identity and routed
-  only to that database host's HTTPS pipeline endpoint. Tests cover system
-  trust preservation, endpoint isolation, HTTP-to-HTTPS activation, and the
-  `sslmode=disable` conflict.
+- [x] libSQL uses system trust by default; configured `ssl_ca` roots are added
+  to the system pool, and `ssl_cert`/`ssl_key` are loaded as a client identity
+  and routed only to that database host's HTTPS pipeline endpoint. Tests cover
+  system trust defaults, configured CA verification, endpoint isolation,
+  HTTP-to-HTTPS activation, and the `sslmode=disable` conflict.
 
 ## Unresolved
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the
@@ -52,3 +52,7 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   scheme is retained, while its later URL-learning rule requires startup
   consumers to use the persisted scheme. The implementation follows the later
   rule; AI.md remains read-only without user confirmation.
+- [ ] AI.md PART 10's earlier libSQL TLS paragraph says `ssl_ca` is undefined
+  and ignored, while the later shared TLS rules explicitly apply `ssl_ca` to
+  libSQL. The implementation follows the later shared rule and adds configured
+  roots to system trust; AI.md remains read-only without user confirmation.

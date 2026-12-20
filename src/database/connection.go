@@ -6,7 +6,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,16 +25,15 @@ import (
 var mysqlTLSConfigMu sync.Mutex
 var mysqlTLSConfigs = make(map[string]struct{})
 var libSQLTLSMu sync.Mutex
-var libSQLCAWarning sync.Once
 
-type libSQLClientCertificateTransport struct {
+type libSQLTLSTransport struct {
 	fallback        http.RoundTripper
 	certificateBase *http.Transport
 	mu              sync.RWMutex
 	transports      map[string]http.RoundTripper
 }
 
-func (t *libSQLClientCertificateTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+func (t *libSQLTLSTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if request.Method == http.MethodPost && request.URL.Scheme == "https" && request.URL.Path == "/v2/pipeline" {
 		t.mu.RLock()
 		transport := t.transports[strings.ToLower(request.URL.Host)]
@@ -47,14 +45,36 @@ func (t *libSQLClientCertificateTransport) RoundTrip(request *http.Request) (*ht
 	return t.fallback.RoundTrip(request)
 }
 
-func installLibSQLClientCertificate(host, certPath, keyPath string) error {
-	certificate, err := tls.LoadX509KeyPair(certPath, keyPath)
-	if err != nil {
-		return fmt.Errorf("load libSQL client certificate: %w", err)
+func installLibSQLTLS(host, caPath, certPath, keyPath string) error {
+	var certificates []tls.Certificate
+	if certPath != "" {
+		certificate, err := tls.LoadX509KeyPair(certPath, keyPath)
+		if err != nil {
+			return fmt.Errorf("load libSQL client certificate: %w", err)
+		}
+		certificates = []tls.Certificate{certificate}
+	}
+	var roots *x509.CertPool
+	if caPath != "" {
+		var err error
+		roots, err = x509.SystemCertPool()
+		if err != nil {
+			return fmt.Errorf("load system CA certificates for libSQL: %w", err)
+		}
+		if roots == nil {
+			return errors.New("system CA certificates are unavailable for libSQL")
+		}
+		caPEM, err := os.ReadFile(caPath)
+		if err != nil {
+			return fmt.Errorf("read libSQL CA certificate: %w", err)
+		}
+		if !roots.AppendCertsFromPEM(caPEM) {
+			return errors.New("database ssl_ca contains no certificates")
+		}
 	}
 	libSQLTLSMu.Lock()
 	defer libSQLTLSMu.Unlock()
-	transport, ok := http.DefaultClient.Transport.(*libSQLClientCertificateTransport)
+	transport, ok := http.DefaultClient.Transport.(*libSQLTLSTransport)
 	var baseTransport *http.Transport
 	if !ok {
 		fallback := http.DefaultClient.Transport
@@ -65,7 +85,7 @@ func installLibSQLClientCertificate(host, certPath, keyPath string) error {
 		if !ok {
 			return errors.New("libSQL client certificate requires an HTTP transport")
 		}
-		transport = &libSQLClientCertificateTransport{
+		transport = &libSQLTLSTransport{
 			fallback:        fallback,
 			certificateBase: baseTransport,
 			transports:      make(map[string]http.RoundTripper),
@@ -75,23 +95,20 @@ func installLibSQLClientCertificate(host, certPath, keyPath string) error {
 		baseTransport = transport.certificateBase
 	}
 	base := baseTransport.Clone()
-	base.TLSClientConfig = &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		Certificates: []tls.Certificate{certificate},
-	}
+	base.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: certificates}
 	transport.mu.Lock()
 	transport.transports[strings.ToLower(host)] = base
 	transport.mu.Unlock()
 	return nil
 }
 
-func clearLibSQLClientCertificate(host string) {
+func clearLibSQLTLS(host string) {
 	if host == "" {
 		return
 	}
 	libSQLTLSMu.Lock()
 	defer libSQLTLSMu.Unlock()
-	transport, ok := http.DefaultClient.Transport.(*libSQLClientCertificateTransport)
+	transport, ok := http.DefaultClient.Transport.(*libSQLTLSTransport)
 	if !ok {
 		return
 	}
@@ -341,11 +358,6 @@ func applyDatabaseTLSFiles(cfg config.DatabaseConfig, driver, dsn string) (strin
 }
 
 func applyLibSQLTLSFiles(cfg config.DatabaseConfig, dsn string) (string, error) {
-	if cfg.SSLCA != "" {
-		libSQLCAWarning.Do(func() {
-			slog.Warn("server.database.ssl_ca is ignored for libSQL; system trust is used")
-		})
-	}
 	mode, err := normalizeSSLMode(cfg.SSLMode)
 	if err != nil {
 		return "", err
@@ -354,15 +366,9 @@ func applyLibSQLTLSFiles(cfg config.DatabaseConfig, dsn string) (string, error) 
 	if err != nil || parsed.Host == "" {
 		return "", errors.New("invalid libSQL database URL")
 	}
-	if mode == "disable" && (cfg.SSLCert != "" || cfg.SSLKey != "" || parsed.Scheme == "https" || parsed.Scheme == "libsql") {
-		return "", errors.New("database sslmode=disable is incompatible with a TLS URL or ssl_cert/ssl_key")
-	}
-	if mode != "" && mode != "disable" && parsed.Scheme == "http" {
-		parsed.Scheme = "https"
-		dsn = parsed.String()
-	}
-	if cfg.SSLCert == "" {
-		return dsn, nil
+	ca, err := resolveDatabaseTLSFile(cfg.SSLCA)
+	if err != nil {
+		return "", err
 	}
 	cert, err := resolveDatabaseTLSFile(cfg.SSLCert)
 	if err != nil {
@@ -372,13 +378,26 @@ func applyLibSQLTLSFiles(cfg config.DatabaseConfig, dsn string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if ca != "" && mode == "" {
+		mode = "verify-full"
+	}
+	if mode == "disable" && (ca != "" || cert != "" || parsed.Scheme == "https" || parsed.Scheme == "libsql") {
+		return "", errors.New("database sslmode=disable is incompatible with a TLS URL or ssl_ca/ssl_cert/ssl_key")
+	}
+	if mode != "" && mode != "disable" && parsed.Scheme == "http" {
+		parsed.Scheme = "https"
+		dsn = parsed.String()
+	}
+	if ca == "" && cert == "" {
+		return dsn, nil
+	}
 	if parsed.Scheme == "http" {
 		parsed.Scheme = "https"
 	}
 	if parsed.Scheme != "libsql" && parsed.Scheme != "https" {
-		return "", errors.New("libSQL client certificates require a TLS URL")
+		return "", errors.New("libSQL TLS files require a TLS URL")
 	}
-	if err := installLibSQLClientCertificate(parsed.Host, cert, key); err != nil {
+	if err := installLibSQLTLS(parsed.Host, ca, cert, key); err != nil {
 		return "", err
 	}
 	return parsed.String(), nil

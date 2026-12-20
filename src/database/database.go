@@ -170,7 +170,7 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 	}
 	libSQLTLSHost := ""
 	libSQLTLSPublished := false
-	if driver == "libsql" && dbCfg.SSLCert != "" {
+	if driver == "libsql" && (dbCfg.SSLCA != "" || dbCfg.SSLCert != "") {
 		parsed, parseErr := url.Parse(dsn)
 		if parseErr != nil || parsed.Host == "" {
 			return errors.New("invalid libSQL database URL")
@@ -178,7 +178,7 @@ func InitDatabase(dbCfg config.DatabaseConfig, dataDir string) error {
 		libSQLTLSHost = strings.ToLower(parsed.Host)
 		defer func() {
 			if !libSQLTLSPublished {
-				clearLibSQLClientCertificate(libSQLTLSHost)
+				clearLibSQLTLS(libSQLTLSHost)
 			}
 		}()
 	}
@@ -492,7 +492,7 @@ func Close() error {
 		serverDriver = ""
 		libSQLTLSHost := serverLibSQLTLSHost
 		serverLibSQLTLSHost = ""
-		clearLibSQLClientCertificate(libSQLTLSHost)
+		clearLibSQLTLS(libSQLTLSHost)
 		var err error
 		if cache != nil {
 			if cacheErr := cache.close(); cacheErr != nil {

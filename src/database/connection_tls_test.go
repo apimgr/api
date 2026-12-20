@@ -17,6 +17,7 @@ import (
 
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/paths"
+	"github.com/apimgr/api/src/ssl"
 )
 
 func TestVerifyCertificateChainChecksTrustWithoutHostname(t *testing.T) {
@@ -172,9 +173,9 @@ func TestLibSQLClientCertificateUsesSystemTrust(t *testing.T) {
 	if dsn != "libsql://db.example.test" {
 		t.Fatalf("DSN = %q, want libsql URL unchanged", dsn)
 	}
-	transport, ok := http.DefaultClient.Transport.(*libSQLClientCertificateTransport)
+	transport, ok := http.DefaultClient.Transport.(*libSQLTLSTransport)
 	if !ok {
-		t.Fatalf("default transport type = %T, want libSQL certificate router", http.DefaultClient.Transport)
+		t.Fatalf("default transport type = %T, want libSQL TLS router", http.DefaultClient.Transport)
 	}
 	certificateTransport, ok := transport.transports["db.example.test"].(*http.Transport)
 	if !ok {
@@ -211,31 +212,86 @@ func TestLibSQLClientCertificateUsesSystemTrust(t *testing.T) {
 	if certificateRequests.count != 1 || fallbackRequests.count != 3 {
 		t.Fatalf("certificate/fallback requests = %d/%d, want 1/3", certificateRequests.count, fallbackRequests.count)
 	}
-	clearLibSQLClientCertificate("db.example.test")
-	if _, ok := http.DefaultClient.Transport.(*libSQLClientCertificateTransport); ok {
-		t.Fatal("clearing the client certificate left its transport installed")
+	clearLibSQLTLS("db.example.test")
+	if _, ok := http.DefaultClient.Transport.(*libSQLTLSTransport); ok {
+		t.Fatal("clearing libSQL TLS configuration left its transport installed")
 	}
 }
 
-func TestLibSQLIgnoresConfiguredCAFile(t *testing.T) {
+func TestLibSQLConfiguredCAUsesSystemRootsAndVerifiesHost(t *testing.T) {
 	configDir := t.TempDir()
 	sslDir := filepath.Join(configDir, "ssl")
 	if err := os.Mkdir(sslDir, 0700); err != nil {
 		t.Fatal(err)
 	}
+	caPath, _, err := ssl.GenerateSelfSigned(sslDir, "db.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(caPath, 0600); err != nil {
+		t.Fatal(err)
+	}
+	caName, err := filepath.Rel(sslDir, caPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientCert, clientKey := writeDatabaseClientCertificate(t, sslDir)
 	previousConfigDir := paths.ConfigDir()
 	paths.SetApplicationPathOverrides(configDir, "", "")
 	t.Cleanup(func() { paths.SetApplicationPathOverrides(previousConfigDir, "", "") })
+	previousTransport := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = previousTransport })
 
 	dsn, err := applyDatabaseTLSFiles(config.DatabaseConfig{
-		URL:   "https://db.example.test",
-		SSLCA: "missing-private-ca.pem",
-	}, "libsql", "https://db.example.test")
+		URL:     "http://db.example.test",
+		SSLCA:   caName,
+		SSLCert: filepath.Base(clientCert),
+		SSLKey:  filepath.Base(clientKey),
+	}, "libsql", "http://db.example.test")
 	if err != nil {
-		t.Fatalf("libSQL should ignore db.ssl_ca and use system trust: %v", err)
+		t.Fatalf("apply configured libSQL CA: %v", err)
 	}
 	if dsn != "https://db.example.test" {
-		t.Fatalf("DSN = %q, want HTTPS URL unchanged", dsn)
+		t.Fatalf("DSN = %q, want HTTPS after configuring a CA", dsn)
+	}
+	transport, ok := http.DefaultClient.Transport.(*libSQLTLSTransport)
+	if !ok {
+		t.Fatalf("default transport type = %T, want libSQL TLS router", http.DefaultClient.Transport)
+	}
+	certificateTransport, ok := transport.transports["db.example.test"].(*http.Transport)
+	if !ok || certificateTransport.TLSClientConfig.RootCAs == nil {
+		t.Fatal("configured libSQL CA did not install a custom root pool")
+	}
+	if len(certificateTransport.TLSClientConfig.Certificates) != 1 {
+		t.Fatalf("loaded client certificates = %d, want 1", len(certificateTransport.TLSClientConfig.Certificates))
+	}
+	caPEM, err := os.ReadFile(caPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(caPEM)
+	if block == nil {
+		t.Fatal("generated CA file contains no PEM certificate")
+	}
+	caCertificate, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := caCertificate.Verify(x509.VerifyOptions{
+		Roots: certificateTransport.TLSClientConfig.RootCAs, DNSName: "db.example.test",
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}); err != nil {
+		t.Fatalf("configured libSQL CA did not verify its certificate: %v", err)
+	}
+	if _, err := applyDatabaseTLSFiles(config.DatabaseConfig{
+		URL: "https://db.example.test", SSLCA: caName, SSLMode: "disable",
+	}, "libsql", "https://db.example.test"); err == nil {
+		t.Fatal("sslmode=disable with ssl_ca was accepted")
+	}
+	if _, err := applyDatabaseTLSFiles(config.DatabaseConfig{
+		URL: "https://db.example.test", SSLCA: "missing-private-ca.pem",
+	}, "libsql", "https://db.example.test"); err == nil {
+		t.Fatal("missing configured libSQL CA was ignored")
 	}
 }
 
