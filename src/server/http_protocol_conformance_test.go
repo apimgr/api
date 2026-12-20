@@ -88,6 +88,34 @@ func TestRFC9112Section21ListenerUsesHTTP11(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestRFC9112Section32MalformedRequestTargetsRejected(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	tests := []struct {
+		name   string
+		target string
+	}{
+		{name: "relative target", target: "api/v1/server/healthz"},
+		{name: "malformed percent escape", target: "/api/v1/server/%2"},
+		{name: "space in target", target: "/api/v1/server/health z"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			connection, err := net.DialTimeout("tcp", httpServer.Listener.Addr().String(), 5*time.Second)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, connection.Close()) }()
+
+			request := "GET " + test.target + " HTTP/1.1\r\nHost: example.test\r\n\r\n"
+			_, err = io.WriteString(connection, request)
+			require.NoError(t, err)
+			response, err := http.ReadResponse(bufio.NewReader(connection), &http.Request{Method: http.MethodGet})
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			require.Equal(t, http.StatusBadRequest, response.StatusCode)
+		})
+	}
+}
+
 func TestRFC9112Section63ConflictingContentLengthRejected(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
