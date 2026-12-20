@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -449,6 +450,59 @@ func TestRFC9110Section1021AllowHeaderIncludesHEADAndSupportedMethods(t *testing
 	}
 }
 
+func TestRFC9110Sections1021And1556EveryRegisteredPublicPage405IncludesAllow(t *testing.T) {
+	appHandler := newRFCProtocolTestHandler(t)
+	router, ok := appHandler.(headAwareRouter)
+	require.True(t, ok, "configured HTTP handler must expose the route mux for conformance checks")
+
+	paths := []string{
+		"/",
+		"/categories",
+		"/server/about",
+		"/server/privacy",
+		"/server/contact",
+		"/server/help",
+		"/server/terms",
+		"/server/dpo",
+		"/server/security",
+		"/server/security/policy",
+		"/server/security/thanks",
+		"/server/healthz",
+		"/server/docs/swagger",
+		"/server/docs/graphql",
+		"/server/preferences",
+		"/server/preferences/sync/import",
+		"/server/security/report/invalid?token=invalid",
+	}
+	for _, category := range allCategories() {
+		paths = append(paths, category.Path)
+	}
+	for _, page := range toolPages() {
+		paths = append(paths, "/"+page.category+"/"+page.tool)
+	}
+	registry := registeredServerPages("en")
+	for _, page := range append(registry.Help, registry.Preferences...) {
+		paths = append(paths, page.Path)
+	}
+	paths = uniquePagePaths(paths)
+
+	for index, path := range paths {
+		path := path
+		remoteAddr := fmt.Sprintf("[2001:db8::%x]:1234", index+1)
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodTrace, path, nil)
+			request.RemoteAddr = remoteAddr
+			wantAllow, matched := routeMethods(router.Mux, request, false)
+			require.True(t, matched, "registered page must match its supported methods")
+
+			recorder := httptest.NewRecorder()
+			appHandler.ServeHTTP(recorder, request)
+			require.Equal(t, http.StatusMethodNotAllowed, recorder.Code)
+			require.Equal(t, wantAllow, recorder.Header().Get("Allow"))
+		})
+	}
+}
+
 func TestRFC9110Section1021CORSMethodMatrixMatchesRegisteredRoutes(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
@@ -472,6 +526,39 @@ func TestRFC9110Section1021CORSMethodMatrixMatchesRegisteredRoutes(t *testing.T)
 			defer func() { require.NoError(t, response.Body.Close()) }()
 			require.Equal(t, http.StatusNoContent, response.StatusCode)
 			require.Equal(t, test.methods, response.Header.Get("Access-Control-Allow-Methods"))
+		})
+	}
+}
+
+func TestRFC9110Section661OriginResponsesIncludeValidDate(t *testing.T) {
+	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	t.Cleanup(httpServer.Close)
+	client := httpServer.Client()
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+
+	for _, test := range []struct {
+		name   string
+		method string
+		path   string
+		status int
+	}{
+		{name: "success", method: http.MethodGet, path: "/api/v1/server/healthz", status: http.StatusOK},
+		{name: "redirect", method: http.MethodGet, path: "/api/v1/server/healthz/", status: http.StatusMovedPermanently},
+		{name: "not found", method: http.MethodGet, path: "/missing", status: http.StatusNotFound},
+		{name: "method not allowed", method: http.MethodPost, path: "/api/v1/server/healthz", status: http.StatusMethodNotAllowed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request, err := http.NewRequest(test.method, httpServer.URL+test.path, nil)
+			require.NoError(t, err)
+			response, err := client.Do(request)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+
+			require.Equal(t, test.status, response.StatusCode)
+			date := response.Header.Get("Date")
+			require.NotEmpty(t, date, "application origin responses with an available clock must include Date")
+			_, err = time.Parse(http.TimeFormat, date)
+			require.NoError(t, err, "Date must use the HTTP-date format")
 		})
 	}
 }
