@@ -658,6 +658,39 @@ func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
 	}
 }
 
+func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: []byte{0x3f, 0xe2, 0x1f}, EndHeaders: true, EndStream: true,
+	}))
+
+	compressionError := false
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			compressionError = goAway.ErrCode == http2.ErrCodeCompression
+			break
+		}
+	}
+	require.True(t, compressionError, "an oversized dynamic table update must terminate the connection with COMPRESSION_ERROR")
+	select {
+	case <-called:
+		t.Fatal("an invalid dynamic table update must not reach the handler")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Framer) {
 	t.Helper()
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address, &tls.Config{
