@@ -17,9 +17,11 @@ func TestOfflinePublicCacheMiddlewareMarksOnlyAnonymousHTMLPages(t *testing.T) {
 		status     int
 		content    string
 		wantHeader string
+		wantVary   bool
 	}{
-		{name: "public category", method: http.MethodGet, path: "/categories", status: http.StatusOK, content: "text/html; charset=utf-8", wantHeader: "public"},
-		{name: "public about", method: http.MethodGet, path: "/server/about", status: http.StatusOK, content: "text/html; charset=utf-8", wantHeader: "public"},
+		{name: "public category", method: http.MethodGet, path: "/categories", status: http.StatusOK, content: "text/html; charset=utf-8", wantHeader: "public", wantVary: true},
+		{name: "public about", method: http.MethodGet, path: "/server/about", status: http.StatusOK, content: "text/html; charset=utf-8", wantHeader: "public", wantVary: true},
+		{name: "public head metadata", method: http.MethodHead, path: "/categories", status: http.StatusOK, content: "text/html; charset=utf-8", wantVary: true},
 		{name: "tool page", method: http.MethodGet, path: "/text/hash", status: http.StatusOK, content: "text/html; charset=utf-8"},
 		{name: "cookie", method: http.MethodGet, path: "/categories", cookie: "lang=fr", status: http.StatusOK, content: "text/html; charset=utf-8"},
 		{name: "language negotiation", method: http.MethodGet, path: "/categories", acceptLang: "fr", status: http.StatusOK, content: "text/html; charset=utf-8"},
@@ -51,6 +53,23 @@ func TestOfflinePublicCacheMiddlewareMarksOnlyAnonymousHTMLPages(t *testing.T) {
 			if got := recorder.Header().Get("X-Offline-Cache"); got != test.wantHeader {
 				t.Fatalf("X-Offline-Cache = %q, want %q", got, test.wantHeader)
 			}
+			if test.wantHeader == "public" {
+				if got := recorder.Header().Get("X-Offline-Variant"); got != "dark.en.e0p0a0" {
+					t.Fatalf("X-Offline-Variant = %q, want dark.en.e0p0a0", got)
+				}
+			}
+			if test.wantVary {
+				if got := recorder.Header().Values("Vary"); len(got) != 2 || got[0] != "Cookie" || got[1] != "Accept-Language" {
+					t.Fatalf("Vary = %q, want Cookie and Accept-Language", got)
+				}
+			}
 		})
+	}
+}
+
+func TestOfflineVariantIncludesRenderedThemeLanguageAndConsent(t *testing.T) {
+	got := offlineVariant(ThemeLight, "fr-CA", consentCookie{Preferences: true, Analytics: true})
+	if got != "light.fr-ca.e0p1a1" {
+		t.Fatalf("offlineVariant() = %q, want light.fr-ca.e0p1a1", got)
 	}
 }

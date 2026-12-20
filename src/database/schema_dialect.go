@@ -95,15 +95,25 @@ func createRemoteServerSchema(db schemaDB, driver string) error {
 			return fmt.Errorf("create %s table: %w", table.name, err)
 		}
 	}
-	if err := migrateRemoteSchedulerNames(ctx, db, driver); err != nil {
-		return fmt.Errorf("migrate scheduler column names: %w", err)
-	}
 	for _, table := range definitions {
 		for _, column := range table.columns {
+			oldName, isRename := remoteSchedulerRenameSource(table.name, column.name)
+			if isRename {
+				oldExists, err := remoteColumnExists(ctx, db, driver, table.name, oldName)
+				if err != nil {
+					return fmt.Errorf("inspect legacy %s.%s: %w", table.name, oldName, err)
+				}
+				if oldExists {
+					continue
+				}
+			}
 			if err := ensureRemoteColumn(ctx, db, driver, table.name, column.name, column.definition); err != nil {
 				return fmt.Errorf("ensure %s.%s: %w", table.name, column.name, err)
 			}
 		}
+	}
+	if err := migrateRemoteSchedulerNames(ctx, db, driver); err != nil {
+		return fmt.Errorf("migrate scheduler column names: %w", err)
 	}
 	if err := normalizeRemoteSchedulerTimestamps(ctx, db, driver); err != nil {
 		return fmt.Errorf("normalize scheduler timestamps: %w", err)
@@ -148,6 +158,21 @@ func createRemoteServerSchema(db schemaDB, driver string) error {
 		return fmt.Errorf("create config version triggers: %w", err)
 	}
 	return nil
+}
+
+func remoteSchedulerRenameSource(table, column string) (string, bool) {
+	baseTable := strings.TrimPrefix(table, "srv_")
+	for _, rename := range []struct{ table, old, new string }{
+		{"scheduler_tasks", "task_id", "id"},
+		{"scheduler_tasks", "task_name", "name"},
+		{"scheduler_history", "ran_at", "started_at"},
+		{"scheduler_history", "completed_at", "finished_at"},
+	} {
+		if baseTable == rename.table && column == rename.new {
+			return rename.old, true
+		}
+	}
+	return "", false
 }
 
 func migrateRemoteSecurityReportWindows(ctx context.Context, db schemaDB, driver string) error {

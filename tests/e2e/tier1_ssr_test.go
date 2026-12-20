@@ -219,10 +219,15 @@ func TestTier1HomePageSSR(t *testing.T) {
 
 	requireContains(t, body, "<title>", "/ title tag")
 	requireContains(t, body, "CasTools", "/ brand")
-	requireContains(t, body, "Browse Categories", "/ hero call to action")
+	requireContains(t, body, `<h1 class="page-title">`, "/ homepage title")
 	requireContains(t, body, `href="/categories"`, "/ categories link")
 	requireContains(t, body, `href="/server/docs/swagger"`, "/ api docs link")
-	requireContains(t, body, "category-card", "/ category grid")
+	requireContains(t, body, `id="homepage-section-tool-categories"`, "/ category section")
+	requireContains(t, body, `class="hub-link"`, "/ category cards")
+	requireContains(t, body, `href="/text"`, "/ text category link")
+	if strings.Contains(body, "category-card") {
+		t.Error("/ rendered obsolete category-card markup")
+	}
 
 	if strings.Contains(body, `<div id="app"></div>`) {
 		t.Error("/ served a client-side rendering shell, which violates PART 14")

@@ -7,18 +7,26 @@ import (
 
 var offlinePublicPages = map[string]struct{}{
 	"/": {}, "/categories": {},
-	"/text": {}, "/crypto": {}, "/convert": {}, "/datetime": {},
-	"/generate": {}, "/validate": {}, "/math": {}, "/dev": {},
-	"/network": {}, "/parse": {}, "/geo": {}, "/osint": {},
-	"/weather": {}, "/image": {}, "/fun": {}, "/lorem": {},
-	"/language": {}, "/research": {}, "/docker": {}, "/testing": {},
-	"/system": {}, "/server/about": {}, "/server/help": {},
-	"/server/terms": {},
+	"/server/about": {}, "/server/help": {}, "/server/terms": {},
+}
+
+func offlineVariant(theme Theme, language string, consent consentCookie) string {
+	essential, preferences, analytics := "0", "0", "0"
+	if consent.Essential {
+		essential = "1"
+	}
+	if consent.Preferences {
+		preferences = "1"
+	}
+	if consent.Analytics {
+		analytics = "1"
+	}
+	return string(theme) + "." + strings.ToLower(language) + ".e" + essential + "p" + preferences + "a" + analytics
 }
 
 func offlinePublicCacheMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.RawQuery != "" ||
+		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.URL.RawQuery != "" ||
 			r.Header.Get("Cookie") != "" || r.Header.Get("Accept-Language") != "" {
 			next.ServeHTTP(w, r)
 			return
@@ -28,7 +36,14 @@ func offlinePublicCacheMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		w.Header().Add("Vary", "Cookie")
+		w.Header().Add("Vary", "Accept-Language")
+		if r.Method == http.MethodHead {
+			next.ServeHTTP(w, r)
+			return
+		}
 		w.Header().Set("X-Offline-Cache", "public")
+		w.Header().Set("X-Offline-Variant", "dark.en.e0p0a0")
 		next.ServeHTTP(&offlinePublicResponseWriter{ResponseWriter: w}, r)
 	})
 }

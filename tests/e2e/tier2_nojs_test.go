@@ -77,11 +77,21 @@ func TestTier2HomeRendersWithoutJavaScript(t *testing.T) {
 	ctx, _ := newTab(t, true)
 	html := renderNoJS(t, ctx, "/")
 
-	for _, want := range []string{"<title>", "CasTools", "Browse Categories", "category-card"} {
+	for _, want := range []string{
+		"<title>",
+		"CasTools",
+		`<h1 class="page-title">`,
+		`id="homepage-section-tool-categories"`,
+		`class="hub-link"`,
+		`href="/text"`,
+	} {
 		if !strings.Contains(html, want) {
 			saveArtifacts(t, ctx, "tier2-home")
 			t.Errorf("/: rendered document is missing %q without JavaScript", want)
 		}
+	}
+	if strings.Contains(html, "category-card") {
+		t.Error("/: rendered obsolete category-card markup without JavaScript")
 	}
 }
 

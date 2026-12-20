@@ -808,6 +808,7 @@ type PageData struct {
 	APIBasePath            string
 	Theme                  string
 	ThemeClass             string
+	OfflineVariant         string
 	Lang                   string
 	LangDir                string
 	Languages              []i18n.LanguageInfo
@@ -963,6 +964,7 @@ func newPageData(cfg *config.ServerConfig, r *http.Request, activePage string) P
 		APIBasePath:            APIBasePath(cfg),
 		Theme:                  string(theme),
 		ThemeClass:             ThemeClass(theme),
+		OfflineVariant:         offlineVariant(theme, lang, readCookieConsent(r)),
 		Lang:                   lang,
 		LangDir:                i18n.Dir(lang),
 		OfflineTitle:           i18n.Translate(lang, "offline.title"),

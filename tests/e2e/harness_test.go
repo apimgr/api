@@ -8,6 +8,7 @@ package e2e
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -25,6 +26,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -65,6 +67,8 @@ type harness struct {
 	port           int
 	localURL       string
 	browserURL     string
+	secureURL      string
+	secureProxy    *httptest.Server
 	artifactDir    string
 	serverLog      string
 	operatorToken  string
@@ -506,6 +510,12 @@ func newHarness() (*harness, error) {
 		h.egress.close()
 		return nil, err
 	}
+	if err := h.startSecureProxy(); err != nil {
+		_ = h.stopServer()
+		h.networkFixture.close()
+		h.egress.close()
+		return nil, err
+	}
 	if err := h.readOperatorToken(); err != nil {
 		_ = h.stopServer()
 		h.networkFixture.close()
@@ -519,6 +529,36 @@ func newHarness() (*harness, error) {
 		return nil, err
 	}
 	return h, nil
+}
+
+func (h *harness) startSecureProxy() error {
+	target, err := url.Parse(h.localURL)
+	if err != nil {
+		return fmt.Errorf("parse E2E server URL: %w", err)
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(h.port+1)))
+	if err != nil {
+		return fmt.Errorf("listen for secure browser proxy: %w", err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/previous-sw.js" {
+			w.Header().Set("Content-Type", "application/javascript")
+			_, _ = io.WriteString(w, `self.addEventListener('install', event => event.waitUntil(Promise.resolve()));`)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})
+	server := httptest.NewUnstartedServer(proxyHandler)
+	server.Listener = listener
+	server.StartTLS()
+	h.secureProxy = server
+	browserHost := os.Getenv("E2E_SERVER_HOST")
+	if browserHost == "" {
+		browserHost = "127.0.0.1"
+	}
+	h.secureURL = fmt.Sprintf("https://%s:%d", browserHost, h.port+1)
+	return nil
 }
 
 func addNetworkFixtureHosts() error {
@@ -633,6 +673,20 @@ func repoRoot() (string, error) {
 
 // freePort picks an unused port inside the PART 5 range 64000-64999.
 func freePort() (int, error) {
+	if raw := os.Getenv("E2E_PORT"); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < portRangeLow || port > portRangeHigh {
+			return 0, fmt.Errorf("E2E_PORT must be in %d-%d", portRangeLow, portRangeHigh)
+		}
+		listener, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(port)))
+		if err != nil {
+			return 0, fmt.Errorf("E2E_PORT %d is unavailable: %w", port, err)
+		}
+		if err := listener.Close(); err != nil {
+			return 0, err
+		}
+		return port, nil
+	}
 	for attempt := 0; attempt < 256; attempt++ {
 		port := portRangeLow + rand.Intn(portRangeHigh-portRangeLow+1)
 		ln, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(port)))
@@ -703,6 +757,9 @@ func (h *harness) startServer() error {
 			return fmt.Errorf("create %s: %w", dir, err)
 		}
 	}
+	if err := seedGeoIPFixtures(dataDir); err != nil {
+		return fmt.Errorf("seed isolated GeoIP fixtures: %w", err)
+	}
 	cfgPath := filepath.Join(configDir, "server.yml")
 	if err := os.WriteFile(cfgPath, []byte(fmt.Sprintf(fixtureConfig, h.port)), 0o600); err != nil {
 		return fmt.Errorf("write fixture config: %w", err)
@@ -759,6 +816,88 @@ func (h *harness) startServer() error {
 		return err
 	}
 	return nil
+}
+
+func seedGeoIPFixtures(dataDir string) error {
+	dir := filepath.Join(dataDir, "security", "geoip")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for _, dataset := range []struct {
+		id, filename, databaseType string
+		ipVersion                  uint8
+	}{
+		{"asn", "origin-asn.mmdb", "ASN (compat=GeoLite2-ASN)", 4},
+		{"country", "user-country.mmdb", "Country (compat=GeoLite2-Country)", 4},
+		{"city_ipv4", "dbip-city-ipv4.mmdb", "city ipv4", 4},
+		{"city_ipv6", "dbip-city-ipv6.mmdb", "city ipv6", 6},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, dataset.filename), e2eMMDB(dataset.ipVersion, dataset.databaseType), 0o600); err != nil {
+			return err
+		}
+		marker := []byte(time.Now().UTC().Format(time.RFC3339) + "\n")
+		if err := os.WriteFile(filepath.Join(dir, dataset.id+".last_updated"), marker, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func e2eMMDB(ipVersion uint8, databaseType string) []byte {
+	var metadata bytes.Buffer
+	e2eMMDBMap(&metadata, 9)
+	e2eMMDBString(&metadata, "node_count")
+	e2eMMDBUint32(&metadata, 1)
+	e2eMMDBString(&metadata, "record_size")
+	e2eMMDBUint32(&metadata, 24)
+	e2eMMDBString(&metadata, "ip_version")
+	e2eMMDBUint32(&metadata, uint32(ipVersion))
+	e2eMMDBString(&metadata, "database_type")
+	e2eMMDBString(&metadata, databaseType)
+	e2eMMDBString(&metadata, "languages")
+	metadata.Write([]byte{0, 4})
+	e2eMMDBString(&metadata, "binary_format_major_version")
+	e2eMMDBUint32(&metadata, 2)
+	e2eMMDBString(&metadata, "binary_format_minor_version")
+	e2eMMDBUint32(&metadata, 0)
+	e2eMMDBString(&metadata, "build_epoch")
+	e2eMMDBUint32(&metadata, uint32(time.Now().Unix()))
+	e2eMMDBString(&metadata, "description")
+	e2eMMDBMap(&metadata, 1)
+	e2eMMDBString(&metadata, "en")
+	e2eMMDBString(&metadata, "E2E fixture")
+
+	var database bytes.Buffer
+	database.Write([]byte{0, 0, 17, 0, 0, 17})
+	database.Write(make([]byte, 16))
+	e2eMMDBMap(&database, 0)
+	database.WriteString("\xAB\xCD\xEFMaxMind.com")
+	database.Write(metadata.Bytes())
+	return database.Bytes()
+}
+
+func e2eMMDBString(buffer *bytes.Buffer, value string) {
+	if len(value) < 29 {
+		buffer.WriteByte(byte(0x40 | len(value)))
+	} else {
+		buffer.WriteByte(0x5D)
+		buffer.WriteByte(byte(len(value) - 29))
+	}
+	buffer.WriteString(value)
+}
+
+func e2eMMDBMap(buffer *bytes.Buffer, size int) {
+	buffer.WriteByte(byte(0xE0 | size))
+}
+
+func e2eMMDBUint32(buffer *bytes.Buffer, value uint32) {
+	var data []byte
+	for value > 0 {
+		data = append([]byte{byte(value)}, data...)
+		value >>= 8
+	}
+	buffer.WriteByte(byte(0xC0 | len(data)))
+	buffer.Write(data)
 }
 
 func (h *harness) readOperatorToken() error {
@@ -820,6 +959,10 @@ func (h *harness) logTail() string {
 // stopServer signals the captured PID directly - SIGTERM first, SIGKILL only
 // if the process ignores the graceful shutdown budget.
 func (h *harness) stopServer() error {
+	if h.secureProxy != nil {
+		h.secureProxy.Close()
+		h.secureProxy = nil
+	}
 	if h.cmd == nil || h.cmd.Process == nil {
 		return nil
 	}

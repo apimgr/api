@@ -21,6 +21,8 @@ PROJECT_ORG="${PROJECT_ORG:-$(basename "$(dirname "$PROJECT_ROOT")")}"
 INTERNAL_NAME="$(sed -nE 's/^internal_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
 INTERNAL_NAME="${INTERNAL_NAME:-$PROJECT_NAME}"
 RUN_ID="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+E2E_PORT_OFFSET=$((16#${RUN_ID:0:4} % 999))
+E2E_PORT=$((64000 + E2E_PORT_OFFSET))
 
 NETWORK_NAME="${PROJECT_NAME}-e2e-${RUN_ID}"
 BROWSER_NAME="${PROJECT_NAME}-e2e-browser-${RUN_ID}"
@@ -105,9 +107,11 @@ timeout -k 30 "$DOCKER_TIMEOUT" docker run -d --rm --no-healthcheck \
   --shm-size=2g \
   -v "${UPLOAD_DIR}:/uploads:ro" \
   "$BROWSER_IMAGE" \
+  --user-data-dir=/tmp/chrome-profile \
   --no-sandbox \
   --disable-gpu \
   --disable-dev-shm-usage \
+  --ignore-certificate-errors \
   --remote-debugging-address=0.0.0.0 >/dev/null
 
 echo "Waiting for the browser to accept CDP connections..."
@@ -154,6 +158,7 @@ timeout -k 30 2400 docker run --rm \
   -e E2E_BINARY="/artifacts/${PROJECT_NAME}" \
   -e E2E_BROWSER_URL="http://${BROWSER_IP}:9222" \
   -e E2E_SERVER_HOST="$E2E_SERVER_HOST" \
+  -e E2E_PORT="$E2E_PORT" \
   -e E2E_FIXTURE_IP="$TESTS_IP" \
   -e E2E_ARTIFACT_ROOT="/artifacts" \
   -e E2E_UPLOAD_ROOT="/uploads" \

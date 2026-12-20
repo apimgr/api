@@ -851,15 +851,50 @@ document.addEventListener('DOMContentLoaded', function() {
 // never installs; the SW only enhances an already-working no-JS site.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async function() {
+    const required = document.querySelector('meta[name="service-worker"][content="required"]') !== null;
+    const installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed && !required) {
+      await removeServiceWorkers();
+      return;
+    }
     try {
-      const registration = await navigator.serviceWorker.register(appPath('/sw.js'), { scope: appPath('/') });
+      const registration = await navigator.serviceWorker.register(appPath('/sw.js'), {
+        scope: appPath('/'),
+        updateViaCache: 'none'
+      });
+
+      const variant = document.querySelector('meta[name="offline-variant"]')?.content;
+      if (variant && navigator.onLine) {
+        const worker = navigator.serviceWorker.controller || registration.active;
+        worker?.postMessage({ type: 'OFFLINE_VARIANT', variant });
+      }
+
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        if (required && !installed) {
+          updateAccepted = true;
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        else updateApp(registration);
+      }
+
+      const checkForUpdate = () => registration.update().catch(() => {});
+      checkForUpdate();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForUpdate();
+      });
+      window.addEventListener('online', checkForUpdate);
+      setInterval(checkForUpdate, 60 * 60 * 1000);
 
       registration.addEventListener('updatefound', function() {
         const newWorker = registration.installing;
         if (!newWorker) return;
         newWorker.addEventListener('statechange', function() {
           if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            showUpdateNotification();
+            if (required && !installed) {
+              updateAccepted = true;
+              newWorker.postMessage({ type: 'SKIP_WAITING' });
+            }
+            else showUpdateNotification(registration);
           }
         });
       });
@@ -874,8 +909,23 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+async function removeServiceWorkers() {
+  const appScope = new URL(appPath('/'), window.location.href).href;
+  const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations
+      .filter(registration => registration.scope === appScope)
+      .map(registration => registration.unregister()));
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith(`${appName}-cache-`) || name === `${appName}-offline-strings`).map(name => caches.delete(name)));
+  } catch (_) {
+    // Cleanup is best-effort; normal page behavior does not depend on storage.
+  }
+}
+
 // Show a dismissible banner prompting the user to activate a waiting SW
-async function showUpdateNotification() {
+async function showUpdateNotification(registration) {
   if (document.querySelector('.update-banner')) return;
   const banner = cloneTemplateElement('update-banner-template');
   if (!banner) return;
@@ -883,7 +933,7 @@ async function showUpdateNotification() {
   label.textContent = appText('javascript.update_available');
   const updateBtn = banner.querySelector('[data-update-now]');
   updateBtn.textContent = appText('javascript.update_now');
-  updateBtn.addEventListener('click', updateApp);
+  updateBtn.addEventListener('click', () => updateApp(registration));
   const laterBtn = banner.querySelector('[data-update-later]');
   laterBtn.textContent = appText('javascript.later');
   laterBtn.addEventListener('click', function() { banner.remove(); });
@@ -934,7 +984,7 @@ if ('serviceWorker' in navigator) {
 }
 
 // Tell the waiting service worker to activate, then guarantee a reload.
-function updateApp() {
+function updateApp(registration) {
   if (newBuildAvailable) {
     try {
       const recoveryKey = `${document.querySelector('meta[name="app-name"]')?.content || 'api'}_recovered`;
@@ -947,7 +997,7 @@ function updateApp() {
   if (hasUnsavedFormChanges()) return;
   updateAccepted = true;
   setTimeout(reloadAfterUpdate, 5000);
-  navigator.serviceWorker.ready.then(function(reg) {
+  Promise.resolve(registration ? registration : navigator.serviceWorker.ready).then(function(reg) {
     if (reg.waiting) {
       reg.waiting.postMessage({ type: 'SKIP_WAITING' });
     } else {

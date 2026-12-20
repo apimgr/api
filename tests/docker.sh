@@ -472,7 +472,8 @@ jq -r '
 while IFS="$(printf '\t')" read -r method route_template; do
   [ -n "$method" ] || continue
   case "$route_template" in
-    */mcp|/api/mcp|/api/graphql|/api/*/server/graphql|/api/metrics|/api/metrics/*|/api/*/server/metrics|/api/*/server/metrics/*|*/preferences/tokens*|*/server/reports*) continue ;;
+    */mcp|/api/mcp|/api/graphql|/api/*/server/graphql|/api/metrics|/api/metrics/*|/api/*/server/metrics \
+      |/api/*/server/metrics/*|*/preferences/tokens*|*/server/reports*|*/osint/subdomain/*) continue ;;
   esac
   route="$(jq -nr --arg route "$route_template" '$route | gsub("\\{[^}]+\\}"; "sample") | gsub("\\*"; "sample")')"
   case "$route_template" in

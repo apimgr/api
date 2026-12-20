@@ -85,6 +85,11 @@ func TestLegacyTimestampConversion(t *testing.T) {
 }
 
 func TestRemoteSchedulerRenameSQL(t *testing.T) {
+	for _, table := range []string{"scheduler_tasks", "srv_scheduler_tasks"} {
+		if got, ok := remoteSchedulerRenameSource(table, "id"); !ok || got != "task_id" {
+			t.Errorf("remoteSchedulerRenameSource(%q, id) = %q, %t", table, got, ok)
+		}
+	}
 	if got := remoteRenameColumnSQL("pgx", "srv_scheduler_tasks", "task_id", "id"); got != "ALTER TABLE srv_scheduler_tasks RENAME COLUMN task_id TO id" {
 		t.Fatalf("PostgreSQL rename SQL = %q", got)
 	}

@@ -9,6 +9,7 @@ const STATIC_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_STORED_AT_HEADER = 'X-Offline-Cached-At';
 const CACHE_SIZE_HEADER = 'X-Offline-Cache-Bytes';
 const APP_BASE_PATH = new URL(self.registration.scope).pathname.replace(/\/+$/, '');
+const VARIANT_KEY = new URL(appPath('/__offline/current-variant'), self.location.origin).href;
 const DEFAULT_STRINGS = {
   lang: 'en',
   dir: 'ltr',
@@ -19,6 +20,29 @@ const DEFAULT_STRINGS = {
 
 function appPath(path) {
   return `${APP_BASE_PATH}${path}`;
+}
+
+function validVariant(value) {
+  return /^[a-z0-9-]+\.[a-z0-9-]+\.e[01]p[01]a[01]$/.test(value);
+}
+
+function offlineKey(variant, url) {
+  return new URL(`${appPath('/__offline/')}${variant}${url.pathname}${url.search}`, self.location.origin).href;
+}
+
+async function currentVariant(cache) {
+  const stored = await cache.match(VARIANT_KEY);
+  return stored ? stored.text() : '';
+}
+
+async function deleteOfflineCopies(cache, url) {
+  for (const request of await cache.keys()) {
+    const key = new URL(request.url);
+    const prefix = appPath('/__offline/');
+    if (!key.pathname.startsWith(prefix)) continue;
+    const originalPath = key.pathname.slice(prefix.length).replace(/^[^.]+\.[^.]+\.e[01]p[01]a[01]/, '');
+    if (originalPath === url.pathname && key.search === url.search) await cache.delete(request);
+  }
 }
 
 // Versioned URLs match the asset helper used by rendered pages. HTML is never
@@ -37,14 +61,23 @@ const PRECACHE_ASSETS = [
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    let cache;
+    try {
+      cache = await caches.open(CACHE_NAME);
+    } catch (_) {
+      return;
+    }
     for (const asset of PRECACHE_ASSETS) {
-      const response = await fetch(asset);
-      if (!response.ok || response.redirected) throw new Error(`Unable to precache ${asset}`);
-      if (new URL(asset).pathname.startsWith(appPath('/static/'))) {
-        await cacheStaticAsset(cache, asset, response);
-      } else {
-        await cacheBoundedResponse(cache, asset, response);
+      try {
+        const response = await fetch(asset);
+        if (!response.ok || response.redirected) continue;
+        if (new URL(asset).pathname.startsWith(appPath('/static/'))) {
+          await cacheStaticAsset(cache, asset, response);
+        } else {
+          await cacheBoundedResponse(cache, asset, response);
+        }
+      } catch (_) {
+        continue;
       }
     }
   })());
@@ -70,6 +103,18 @@ function withTimeout(promise, ms) {
   });
 }
 
+async function fetchNavigation(request) {
+  const deadline = Date.now() + NAV_TIMEOUT_MS;
+  try {
+    return await withTimeout(fetch(request), NAV_TIMEOUT_MS);
+  } catch (error) {
+    if (error && error.message === 'navigation timeout') throw error;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw error;
+    return withTimeout(fetch(request), remaining);
+  }
+}
+
 function offlineResponse(status, message) {
   return new Response(message, {
     status,
@@ -87,7 +132,7 @@ function escapeHTML(value) {
   })[character]);
 }
 
-async function offlineFallbackResponse() {
+async function offlineFallbackResponse(pageURL) {
   const strings = { ...DEFAULT_STRINGS };
   try {
     const cache = await caches.open(`${APP_NAME}-offline-strings`);
@@ -100,11 +145,16 @@ async function offlineFallbackResponse() {
     }
   } catch (_) { /* The English first-use fallback remains available. */ }
 
+  const message = navigator.onLine
+    ? 'The site did not respond. This page will retry automatically.'
+    : 'You are offline. This page will retry automatically.';
   return new Response(
     '<!doctype html><html lang="' + escapeHTML(strings.lang) + '" dir="' + escapeHTML(strings.dir) + '"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<meta name="color-scheme" content="dark light"><meta http-equiv="refresh" content="10">' +
       '<title>' + escapeHTML(strings.title) + '</title></head><body><main>' +
-      '<h1>' + escapeHTML(strings.heading) + '</h1><p>' + escapeHTML(strings.message) + '</p>' +
+      '<h1>' + escapeHTML(navigator.onLine ? 'Site did not respond' : strings.heading) + '</h1><p>' + escapeHTML(message) + '</p>' +
+      '<p><a href="' + escapeHTML(pageURL) + '">' + escapeHTML(strings.title) + '</a></p>' +
       '</main></body></html>',
     { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
   );
@@ -226,30 +276,29 @@ self.addEventListener('fetch', event => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      withTimeout(fetch(request), NAV_TIMEOUT_MS)
+      fetchNavigation(request)
         .then(async response => {
-          if (response.redirected) {
-            try {
-              const cache = await caches.open(CACHE_NAME);
-              await cache.delete(request);
-            } catch (_) { /* Cache is optional. */ }
-            return response;
-          }
           const cache = await caches.open(CACHE_NAME);
-          if (response.ok && response.headers.get('X-Offline-Cache') === 'public') {
-            try { await cachePublicPage(cache, request, response); } catch (_) { /* Cache is optional. */ }
+          const variant = response.headers.get('X-Offline-Variant') || '';
+          if (response.ok && !response.redirected && response.headers.get('X-Offline-Cache') === 'public' && validVariant(variant)) {
+            try { await cachePublicPage(cache, offlineKey(variant, url), response); } catch (_) { /* Cache is optional. */ }
           } else {
-            try { await cache.delete(request); } catch (_) { /* Cache is optional. */ }
+            try { await deleteOfflineCopies(cache, url); } catch (_) { /* Cache is optional. */ }
           }
           return response;
         })
         .catch(async () => {
           try {
-            const cached = await caches.match(request);
+            const cache = await caches.open(CACHE_NAME);
+            const variant = await currentVariant(cache);
+            const cached = variant && validVariant(variant)
+              ? await cache.match(offlineKey(variant, url))
+              : null;
             if (cached) return withoutCacheMetadata(cached);
           } catch (_) { /* Use the synthesized response below. */ }
-          return offlineFallbackResponse();
+          return offlineFallbackResponse(request.url);
         })
+        .catch(() => offlineResponse(503, 'Page unavailable.'))
     );
     return;
   }
@@ -279,4 +328,7 @@ self.addEventListener('fetch', event => {
 
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data && event.data.type === 'OFFLINE_VARIANT' && validVariant(event.data.variant || '')) {
+    event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(VARIANT_KEY, new Response(event.data.variant))));
+  }
 });

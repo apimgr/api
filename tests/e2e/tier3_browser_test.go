@@ -13,6 +13,7 @@ import (
 
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
 
@@ -251,6 +252,131 @@ func TestTier3AutoThemeRenders(t *testing.T) {
 	assertClean(t, ctx, "/", rec)
 }
 
+func TestTier3OrdinaryTabRemovesPreviousServiceWorkerState(t *testing.T) {
+	ctx, rec := newTab(t, false)
+	if err := chromedp.Run(ctx, chromedp.Navigate(suite.secureURL+"/"), chromedp.WaitReady("main", chromedp.ByQuery)); err != nil {
+		t.Fatalf("load initial page: %v", err)
+	}
+	var originSecurity string
+	if err := chromedp.Run(ctx, chromedp.Evaluate("location.origin + '|' + window.isSecureContext + '|' + Boolean(navigator.serviceWorker)", &originSecurity)); err != nil {
+		t.Fatalf("inspect service-worker origin: %v", err)
+	}
+	var state string
+	install := `(async () => {
+  if (document.readyState !== 'complete') {
+    await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  }
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const registration = await navigator.serviceWorker.register('/previous-sw.js', { scope: '/' });
+  const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
+  await caches.open(appName + '-cache-old-build');
+  await caches.open(appName + '-other-app-state');
+  const active = await Promise.race([
+    navigator.serviceWorker.ready.then(async registration => {
+      const worker = registration.active;
+      if (worker && worker.state !== 'activated') {
+        await Promise.race([
+          new Promise(resolve => worker.addEventListener('statechange', resolve, { once: true })),
+          new Promise(resolve => setTimeout(resolve, 3000))
+        ]);
+      }
+      return worker && worker.state === 'activated';
+    }),
+    new Promise(resolve => setTimeout(() => resolve(false), 10000))
+  ]);
+  return [registration.scope, active, registration.installing && registration.installing.state,
+    registration.waiting && registration.waiting.state, registration.active && registration.active.state].join('|');
+})()`
+	if err := chromedp.Run(ctx, chromedp.Evaluate(install, &state, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("install previous worker state on %s: %v; failed requests=%v", originSecurity, err, rec.failedRequests())
+	}
+	if !strings.Contains(state, "|true|") {
+		t.Fatalf("worker did not activate on %s: %q; failed requests=%v; console=%v", originSecurity, state, rec.failedRequests(), rec.consoleErrors())
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(suite.secureURL+"/"),
+		chromedp.WaitReady("main", chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("reload ordinary tab: %v", err)
+	}
+	var cleaned bool
+	check := `(async () => {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
+    const names = await caches.keys();
+    const cachesLeft = names.filter(name => name.startsWith(appName + '-cache-') || name === appName + '-offline-strings');
+    if (registrations.length === 0 && cachesLeft.length === 0 && names.includes(appName + '-other-app-state')) return true;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  return false;
+})()`
+	if err := chromedp.Run(ctx, chromedp.Evaluate(check, &cleaned, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("check ordinary-tab cleanup: %v", err)
+	}
+	if !cleaned {
+		t.Fatal("ordinary tab retained a service worker registration or app cache")
+	}
+}
+
+func TestTier3ProductionServiceWorkerActivates(t *testing.T) {
+	ctx, rec := newTab(t, false)
+	if err := chromedp.Run(ctx, chromedp.Navigate(suite.secureURL+"/"), chromedp.WaitReady("main", chromedp.ByQuery)); err != nil {
+		t.Fatalf("load secure page: %v", err)
+	}
+	var state string
+	script := `(async () => {
+  if (document.readyState !== 'complete') {
+    await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  }
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  const active = await Promise.race([
+    navigator.serviceWorker.ready.then(async readyRegistration => {
+      const worker = readyRegistration.active;
+      if (worker && worker.state !== 'activated') {
+        await Promise.race([
+          new Promise(resolve => worker.addEventListener('statechange', resolve, { once: true })),
+          new Promise(resolve => setTimeout(resolve, 3000))
+        ]);
+      }
+      return worker && worker.state === 'activated';
+    }),
+    new Promise(resolve => setTimeout(() => resolve(false), 10000))
+  ]);
+  const variant = 'dark.en.e0p0a0';
+  registration.active.postMessage({ type: 'OFFLINE_VARIANT', variant });
+  const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
+  const variantURL = new URL('/__offline/current-variant', location.origin).href;
+  const readVariant = async () => {
+    const cacheName = (await caches.keys()).find(name => name.startsWith(appName + '-cache-'));
+    if (!cacheName) return '';
+    const stored = await (await caches.open(cacheName)).match(variantURL);
+    return stored ? stored.text() : '';
+  };
+  let storedVariant = '';
+  for (let attempt = 0; attempt < 40 && !storedVariant; attempt++) {
+    storedVariant = await readVariant();
+    if (!storedVariant) await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  await registration.unregister();
+  const variantAfterUnregister = await readVariant();
+  return [active, registration.active && registration.active.state, storedVariant, variantAfterUnregister].join('|');
+})()`
+	if err := chromedp.Run(ctx, chromedp.Evaluate(script, &state, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("register production worker: %v", err)
+	}
+	if !strings.HasPrefix(state, "true|activated|dark.en.e0p0a0|dark.en.e0p0a0") {
+		t.Fatalf("production worker did not activate or persist the offline variant: %q; console=%v", state, rec.consoleErrors())
+	}
+}
+
 // TestTier3MobileViewport asserts the 375x812 mobile viewport renders without
 // horizontal overflow and keeps the navigation reachable.
 func TestTier3MobileViewport(t *testing.T) {
@@ -339,8 +465,9 @@ func TestTier3UUIDToolInteraction(t *testing.T) {
 	if err := chromedp.Run(ctx, chromedp.Evaluate(`JSON.stringify({readyState: document.readyState, templateHandler: typeof executeToolTemplate, resultHidden: document.querySelector('#uuid-result')?.hidden, buttonDisabled: document.querySelector('#uuid-form button[type=submit]')?.disabled})`, &state)); err != nil {
 		t.Fatalf("/text/uuid: inspect browser state after submission: %v", err)
 	}
+	var resultReady bool
 	if err := chromedp.Run(ctx,
-		chromedp.WaitVisible("#uuid-result", chromedp.ByID),
+		chromedp.Poll(`document.querySelector('#uuid-result')?.textContent.trim().length > 0`, &resultReady),
 		chromedp.Text("#uuid-result", &result, chromedp.ByID),
 	); err != nil {
 		saveArtifacts(t, ctx, "tier3-uuid")
