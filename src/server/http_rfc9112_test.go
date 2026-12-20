@@ -45,6 +45,57 @@ func TestRFC9112Section31MalformedRequestLinesRejected(t *testing.T) {
 	}
 }
 
+func TestRFC9110Section1011ExpectHandling(t *testing.T) {
+	t.Run("100-continue is sent before the request body is read", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "invalid body", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write(body)
+		}))
+		t.Cleanup(server.Close)
+
+		connection, err := net.DialTimeout("tcp", server.Listener.Addr().String(), 5*time.Second)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, connection.Close()) })
+		require.NoError(t, connection.SetReadDeadline(time.Now().Add(5*time.Second)))
+		_, err = io.WriteString(connection, "POST / HTTP/1.1\r\nHost: example.test\r\nExpect: 100-continue\r\nContent-Length: 4\r\n\r\n")
+		require.NoError(t, err)
+
+		reader := bufio.NewReader(connection)
+		interim, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusContinue, interim.StatusCode)
+		require.NoError(t, interim.Body.Close())
+		_, err = io.WriteString(connection, "test")
+		require.NoError(t, err)
+
+		response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+		require.NoError(t, err)
+		defer func() { require.NoError(t, response.Body.Close()) }()
+		require.Equal(t, http.StatusOK, response.StatusCode)
+		body, err := io.ReadAll(response.Body)
+		require.NoError(t, err)
+		require.Equal(t, "test", string(body))
+	})
+
+	t.Run("unsupported expectation is rejected before the handler", func(t *testing.T) {
+		handlerCalled := false
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handlerCalled = true
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(server.Close)
+
+		response := sendRFC9112RawRequest(t, server, "GET / HTTP/1.1\r\nHost: example.test\r\nExpect: example-extension\r\n\r\n", false)
+		defer func() { require.NoError(t, response.Body.Close()) }()
+		require.Equal(t, http.StatusExpectationFailed, response.StatusCode)
+		require.False(t, handlerCalled)
+	})
+}
+
 func TestRFC9112Section324AsteriskFormIsAcceptedForServerOptions(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
