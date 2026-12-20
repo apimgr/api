@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
 	"github.com/apimgr/api/src/paths"
 	"github.com/go-chi/chi/v5"
@@ -585,7 +586,12 @@ func TestRFC9110Section1021CORSMethodMatrixMatchesRegisteredRoutes(t *testing.T)
 }
 
 func TestRFC9110Section661OriginResponsesIncludeValidDate(t *testing.T) {
-	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
+	setDebugModeForTest(t, true)
+	appHandler := newRFCProtocolTestHandlerWithConfig(t, func(cfg *config.ServerConfig) {
+		cfg.Server.Token = "operator-secret"
+		cfg.Debug.RuntimeEndpoints = true
+	})
+	httpServer := httptest.NewServer(appHandler)
 	t.Cleanup(httpServer.Close)
 	client := httpServer.Client()
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
@@ -595,15 +601,20 @@ func TestRFC9110Section661OriginResponsesIncludeValidDate(t *testing.T) {
 		method string
 		path   string
 		status int
+		token  string
 	}{
 		{name: "success", method: http.MethodGet, path: "/api/v1/server/healthz", status: http.StatusOK},
 		{name: "redirect", method: http.MethodGet, path: "/api/v1/server/healthz/", status: http.StatusMovedPermanently},
 		{name: "not found", method: http.MethodGet, path: "/missing", status: http.StatusNotFound},
 		{name: "method not allowed", method: http.MethodPost, path: "/api/v1/server/healthz", status: http.StatusMethodNotAllowed},
+		{name: "internal error", method: http.MethodGet, path: "/debug/error500", status: http.StatusInternalServerError, token: "operator-secret"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request, err := http.NewRequest(test.method, httpServer.URL+test.path, nil)
 			require.NoError(t, err)
+			if test.token != "" {
+				request.Header.Set("Authorization", "Bearer "+test.token)
+			}
 			response, err := client.Do(request)
 			require.NoError(t, err)
 			defer func() { require.NoError(t, response.Body.Close()) }()
@@ -618,10 +629,17 @@ func TestRFC9110Section661OriginResponsesIncludeValidDate(t *testing.T) {
 }
 
 func newRFCProtocolTestHandler(t *testing.T) http.Handler {
+	return newRFCProtocolTestHandlerWithConfig(t, nil)
+}
+
+func newRFCProtocolTestHandlerWithConfig(t *testing.T, configure func(*config.ServerConfig)) http.Handler {
 	t.Helper()
 	cfg := newTestConfig(t)
 	cfg.Server.RateLimit.Read.Requests = 10000
 	cfg.Server.RateLimit.GlobalBurst = 10000
+	if configure != nil {
+		configure(cfg)
+	}
 	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
 	t.Cleanup(func() { require.NoError(t, database.Close()) })
 	require.NoError(t, database.EnsureAppSecrets(t.Context()))
