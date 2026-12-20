@@ -217,6 +217,29 @@ func TestRFC9113Section652InitialWindowSizeOverflowCausesFlowControlError(t *tes
 	}
 }
 
+func TestRFC9113Section652SmallMaxFrameSizeCausesProtocolError(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteSettings(http2.Setting{
+		ID:  http2.SettingMaxFrameSize,
+		Val: 16383,
+	}))
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section67PingIsAcknowledgedWithMatchingPayload(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
