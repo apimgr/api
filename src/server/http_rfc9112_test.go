@@ -280,6 +280,12 @@ func TestRFC9112Sections61And71MalformedTransferAndChunkCodingRejected(t *testin
 			status:        http.StatusNotImplemented,
 			handlerCalled: false,
 		},
+		{
+			name:          "unsupported final transfer coding",
+			request:       "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: example\r\n\r\n",
+			status:        http.StatusNotImplemented,
+			handlerCalled: false,
+		},
 	}
 
 	for _, test := range tests {
@@ -304,6 +310,31 @@ func TestRFC9112Sections61And71MalformedTransferAndChunkCodingRejected(t *testin
 			require.Equal(t, test.bodyReadErrored, bodyReadErrored)
 		})
 	}
+}
+
+func TestRFC9112Section63UnsupportedFinalTransferCodingClosesConnection(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	connection, err := net.DialTimeout("tcp", server.Listener.Addr().String(), 5*time.Second)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.NoError(t, connection.SetReadDeadline(time.Now().Add(5*time.Second)))
+	_, err = io.WriteString(connection, "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: example\r\n\r\n")
+	require.NoError(t, err)
+
+	reader := bufio.NewReader(connection)
+	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotImplemented, response.StatusCode)
+	_, err = io.Copy(io.Discard, response.Body)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+
+	_, err = reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF, "Go's parser error response must close the connection")
 }
 
 func TestRFC9112Section71ChunkExtensionsAndTrailer(t *testing.T) {
