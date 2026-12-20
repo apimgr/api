@@ -588,6 +588,53 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("stream-level WINDOW_UPDATE overflow causes FLOW_CONTROL_ERROR", func(t *testing.T) {
+		handlerStarted := make(chan struct{}, 1)
+		releaseHandler := make(chan struct{})
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handlerStarted <- struct{}{}
+			<-releaseHandler
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		defer close(releaseHandler)
+		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+		var block bytes.Buffer
+		encoder := hpack.NewEncoder(&block)
+		for _, field := range []hpack.HeaderField{
+			{Name: ":method", Value: http.MethodGet},
+			{Name: ":scheme", Value: "https"},
+			{Name: ":authority", Value: "example.test"},
+			{Name: ":path", Value: "/"},
+		} {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+		}))
+		select {
+		case <-handlerStarted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("request did not reach the handler before WINDOW_UPDATE")
+		}
+
+		require.NoError(t, framer.WriteWindowUpdate(1, 1<<31-1))
+		for {
+			frame, err := framer.ReadFrame()
+			require.NoError(t, err)
+			if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+				t.Fatalf("stream-level WINDOW_UPDATE closed the connection with %v", goAway.ErrCode)
+			}
+			if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeFlowControl, reset.ErrCode)
+				return
+			}
+		}
+	})
 }
 
 func TestRFC9113Section61DataOnStreamZeroCausesConnectionError(t *testing.T) {
