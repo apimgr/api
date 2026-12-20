@@ -523,6 +523,24 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 		}
 	})
 
+	t.Run("connection-level WINDOW_UPDATE overflow causes FLOW_CONTROL_ERROR", func(t *testing.T) {
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+		require.NoError(t, framer.WriteWindowUpdate(0, 1<<31-1))
+
+		for {
+			frame, err := framer.ReadFrame()
+			require.NoError(t, err)
+			if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+				require.Equal(t, http2.ErrCodeFlowControl, goAway.ErrCode)
+				return
+			}
+		}
+	})
+
 	t.Run("stream-level WINDOW_UPDATE causes RST_STREAM", func(t *testing.T) {
 		handlerStarted := make(chan struct{}, 1)
 		releaseHandler := make(chan struct{})
