@@ -157,6 +157,43 @@ func TestRFC9113Section811MalformedRequestUsesStreamErrorAndConnectionSurvives(t
 	}
 }
 
+func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteSettings(http2.Setting{ID: http2.SettingID(0xf001), Val: 1}))
+	readRFC9113SettingsAck(t, framer)
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid request after unknown SETTINGS did not reach the handler")
+	}
+}
+
 func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
@@ -496,6 +533,17 @@ func readRFC9113Response(t *testing.T, framer *http2.Framer, streamID uint32) {
 				}
 			}
 			t.Fatal("HTTP/2 response has no :status field")
+		}
+	}
+}
+
+func readRFC9113SettingsAck(t *testing.T, framer *http2.Framer) {
+	t.Helper()
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if settings, ok := frame.(*http2.SettingsFrame); ok && settings.IsAck() {
+			return
 		}
 	}
 }
