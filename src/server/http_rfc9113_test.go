@@ -86,6 +86,77 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 	require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
 }
 
+func TestRFC9113Section811MalformedRequestUsesStreamErrorAndConnectionSurvives(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	writeHeaders := func(streamID uint32, fields []hpack.HeaderField) {
+		block.Reset()
+		for _, field := range fields {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+		}))
+	}
+	baseFields := []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	}
+	invalidFields := append(append([]hpack.HeaderField(nil), baseFields...), hpack.HeaderField{Name: "x-invalid", Value: "ok"})
+	invalidFields[len(invalidFields)-1].Name = "X-Uppercase"
+	writeHeaders(1, invalidFields)
+
+	streamReset := false
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("malformed request closed the HTTP/2 connection with %v", goAway.ErrCode)
+		}
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+			streamReset = true
+			break
+		}
+	}
+	require.True(t, streamReset, "malformed requests require a stream-level PROTOCOL_ERROR")
+
+	writeHeaders(3, baseFields)
+	responseReceived := false
+	for !responseReceived {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("connection closed after resetting the malformed stream with %v", goAway.ErrCode)
+		}
+		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 3 {
+			for _, field := range headers.Fields {
+				if field.Name == ":status" {
+					require.Equal(t, "204", field.Value)
+					responseReceived = true
+				}
+			}
+		}
+	}
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid request on stream 3 did not reach the handler")
+	}
+}
+
 func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
@@ -184,7 +255,7 @@ func TestRFC5280AndRFC6125ConfiguredTLSListenerVerifiesCertificateIdentity(t *te
 
 	client := &http.Client{Transport: &http.Transport{
 		ForceAttemptHTTP2: true,
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
 	}}
 	response, err := client.Get(address)
 	require.NoError(t, err)
@@ -194,7 +265,7 @@ func TestRFC5280AndRFC6125ConfiguredTLSListenerVerifiesCertificateIdentity(t *te
 
 	wrongNameClient := &http.Client{Transport: &http.Transport{
 		ForceAttemptHTTP2: true,
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "wrong.example.test"},
+		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "wrong.example.test"},
 	}}
 	_, err = wrongNameClient.Get(address)
 	require.Error(t, err)
