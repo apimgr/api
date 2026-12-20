@@ -1209,6 +1209,48 @@ func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
 	}
 }
 
+func TestRFC7541Section52InvalidHuffmanCodeCausesCompressionError(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	block := []byte{
+		0x82, 0x87,
+		0x01, 0x01, 'a',
+		0x84,
+		0x00, 0x01, 'x', 0x81, 0xff,
+	}
+	require.NoError(t, framer.WriteRawFrame(
+		http2.FrameHeaders,
+		http2.FlagHeadersEndHeaders|http2.FlagHeadersEndStream,
+		1,
+		block,
+	))
+
+	compressionError := false
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			compressionError = goAway.ErrCode == http2.ErrCodeCompression
+			break
+		}
+	}
+	require.True(t, compressionError, "an invalid HPACK Huffman code must terminate the connection with COMPRESSION_ERROR")
+	select {
+	case <-called:
+		t.Fatal("an invalid HPACK field block must not reach the handler")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
