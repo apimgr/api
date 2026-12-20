@@ -607,6 +607,42 @@ func TestRFC9113Section62HeadersOnStreamZeroCausesConnectionError(t *testing.T) 
 	}
 }
 
+func TestRFC9113Section62HeadersPaddingCannotExceedPayload(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	require.NoError(t, framer.WriteRawFrame(http2.FrameHeaders,
+		http2.FlagHeadersPadded|http2.FlagHeadersEndHeaders, 1, []byte{1}))
+
+	var reset *http2.RSTStreamFrame
+	for reset == nil {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		reset, _ = frame.(*http2.RSTStreamFrame)
+	}
+	require.Equal(t, uint32(1), reset.StreamID)
+	require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 3, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 3)
+}
+
 func TestRFC9113Section63PriorityOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
