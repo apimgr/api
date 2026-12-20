@@ -9,11 +9,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/apimgr/api/src/database"
 	"github.com/apimgr/api/src/paths"
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -446,6 +449,57 @@ func TestRFC9110Section1021AllowHeaderIncludesHEADAndSupportedMethods(t *testing
 
 			require.Equal(t, http.StatusMethodNotAllowed, response.StatusCode)
 			require.Equal(t, test.allow, response.Header.Get("Allow"))
+		})
+	}
+}
+
+func TestRFC9110Sections1021And1556EveryFixedMethodAPIRoute405IncludesAllow(t *testing.T) {
+	appHandler := newRFCProtocolTestHandler(t)
+	router, ok := appHandler.(headAwareRouter)
+	require.True(t, ok, "configured HTTP handler must expose the route mux for conformance checks")
+
+	paths := make(map[string]struct{})
+	anyMethodPaths := make(map[string]struct{})
+	err := chi.Walk(router.Mux, func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if !isAPIContractPath(path) && path != "/mcp" {
+			return nil
+		}
+		requestPath := routeParameterPattern.ReplaceAllString(path, "test-value")
+		if strings.HasPrefix(path, "/api/") && strings.Contains(path, "/server/reports/") {
+			requestPath = strings.ReplaceAll(requestPath, "test-value", "default")
+		}
+		requestPath = strings.ReplaceAll(requestPath, "*", "test-value")
+		if method == "*" {
+			anyMethodPaths[requestPath] = struct{}{}
+			return nil
+		}
+		paths[requestPath] = struct{}{}
+		return nil
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, paths, "the API router should expose registered routes")
+
+	requestPaths := make([]string, 0, len(paths))
+	for path := range paths {
+		if _, anyMethod := anyMethodPaths[path]; anyMethod {
+			continue
+		}
+		requestPaths = append(requestPaths, path)
+	}
+	sort.Strings(requestPaths)
+	for index, path := range requestPaths {
+		path := path
+		remoteAddr := fmt.Sprintf("[2001:db8:1::%x]:1234", index+1)
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodTrace, path, nil)
+			request.RemoteAddr = remoteAddr
+			wantAllow, matched := routeMethods(router.Mux, request, false)
+			require.True(t, matched, "registered API route must match its supported methods")
+
+			recorder := httptest.NewRecorder()
+			appHandler.ServeHTTP(recorder, request)
+			require.Equal(t, http.StatusMethodNotAllowed, recorder.Code)
+			require.Equal(t, wantAllow, recorder.Header().Get("Allow"))
 		})
 	}
 }
