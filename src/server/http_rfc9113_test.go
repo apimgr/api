@@ -3,10 +3,13 @@ package server
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -110,6 +113,45 @@ func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	require.Equal(t, 2, response.ProtoMajor)
 	require.NotNil(t, response.TLS)
 	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
+}
+
+func TestRFC5280AndRFC6125ConfiguredTLSListenerVerifiesCertificateIdentity(t *testing.T) {
+	root := t.TempDir()
+	certPath, _, err := ssl.GenerateSelfSigned(root, "localhost")
+	require.NoError(t, err)
+	certificatePEM, err := os.ReadFile(certPath)
+	require.NoError(t, err)
+	roots := x509.NewCertPool()
+	require.True(t, roots.AppendCertsFromPEM(certificatePEM))
+
+	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: root})
+	tlsConfig, err := manager.GetTLSConfig([]string{"localhost"})
+	require.NoError(t, err)
+	require.NotNil(t, tlsConfig)
+	server := &http.Server{Handler: newRFCProtocolTestHandler(t), TLSConfig: tlsConfig}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = server.ServeTLS(listener, "", "") }()
+	t.Cleanup(func() { require.NoError(t, server.Close()) })
+	port := listener.Addr().(*net.TCPAddr).Port
+	address := "https://localhost:" + strconv.Itoa(port) + "/api/v1/server/healthz"
+
+	client := &http.Client{Transport: &http.Transport{
+		ForceAttemptHTTP2: true,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+	}}
+	response, err := client.Get(address)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, 2, response.ProtoMajor)
+
+	wrongNameClient := &http.Client{Transport: &http.Transport{
+		ForceAttemptHTTP2: true,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "wrong.example.test"},
+	}}
+	_, err = wrongNameClient.Get(address)
+	require.Error(t, err)
 }
 
 func TestRFC9113Section822RequestConnectionFieldsAreRejected(t *testing.T) {
