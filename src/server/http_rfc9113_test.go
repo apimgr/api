@@ -537,6 +537,37 @@ func TestRFC9113Section61DataOnStreamZeroCausesConnectionError(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section61DataPaddingCannotExceedPayload(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true,
+	}))
+	require.NoError(t, framer.WriteRawFrame(http2.FrameData, http2.FlagDataPadded, 1, []byte{1}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section69WindowUpdateMustBeFourBytes(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
