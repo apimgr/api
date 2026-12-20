@@ -393,6 +393,50 @@ func TestLearnedProxySchemePersistsIndependentlyOfHostThreshold(t *testing.T) {
 	}
 }
 
+func TestLearnedOriginsHEADPreviewsWithoutPersistingOrLearning(t *testing.T) {
+	previousConfig := config.Get()
+	previousResolver := activeURLConfig.Load()
+	previousScheme := getLearnedProxyScheme()
+	if err := database.InitDatabase(config.DatabaseConfig{Driver: "sqlite"}, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close()
+		config.Set(previousConfig)
+		ConfigureURLResolver(previousResolver)
+		resetLearnedOrigins()
+		setLearnedProxyScheme(previousScheme)
+	})
+	t.Setenv("DOMAIN", "")
+	resetLearnedOrigins()
+	setLearnedProxyScheme("")
+	cfg := config.DefaultConfig()
+	cfg.URLDetection.MinSamples = 3
+	config.Set(cfg)
+	ConfigureURLResolver(cfg)
+	persistedBefore, err := database.GetServerState(t.Context(), learnedProxySchemeKey)
+	assert.NoError(t, err)
+	for index := range 2 {
+		learnedOriginStore.addAt("https://proxy.example.com", cfg.URLDetection.MinSamples, cfg.URLDetection.SampleWindowDuration(), false, time.Now().Add(time.Duration(index-2)*time.Second))
+	}
+
+	req := httptest.NewRequest(http.MethodHead, "http://internal.example/", nil)
+	req.RemoteAddr = "127.0.0.1:9999"
+	req.Header.Set("X-Forwarded-Host", "proxy.example.com")
+	req.Header.Set("X-Forwarded-Proto", "https")
+
+	assert.Equal(t, []string{"https://proxy.example.com"}, learnedOrigins(cfg, req))
+	assert.Empty(t, learnedOriginStore.snapshot())
+	learnedOriginStore.mu.RLock()
+	sampleCount := len(learnedOriginStore.samples["proxy.example.com"])
+	learnedOriginStore.mu.RUnlock()
+	assert.Equal(t, 2, sampleCount)
+	assert.Empty(t, getLearnedProxyScheme())
+	persisted, err := database.GetServerState(t.Context(), learnedProxySchemeKey)
+	assert.NoError(t, err)
+	assert.Equal(t, persistedBefore, persisted)
+}
+
 func TestBaseAndWildcardDomainInference(t *testing.T) {
 	t.Run("explicit domains share a registrable domain", func(t *testing.T) {
 		resetLearnedOrigins()

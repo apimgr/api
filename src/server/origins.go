@@ -621,16 +621,8 @@ func (s *originSet) add(origin string, minSamples int, sampleWindow time.Duratio
 }
 
 func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Duration, logChanges bool, now time.Time) bool {
-	if origin == "" {
-		return false
-	}
-	separator := strings.Index(origin, "://")
-	if separator < 0 || (origin[:separator] != "http" && origin[:separator] != "https") || !isPublicURLHost(origin[separator+3:]) {
-		return false
-	}
-	host, _ := splitURLHost(origin[separator+3:])
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "" || minSamples < 1 || sampleWindow <= 0 {
+	host, valid := learnedOriginHost(origin)
+	if !valid || minSamples < 1 || sampleWindow <= 0 {
 		return false
 	}
 	s.mu.Lock()
@@ -697,6 +689,53 @@ func (s *originSet) addAt(origin string, minSamples int, sampleWindow time.Durat
 		}
 	}
 	return true
+}
+
+func (s *originSet) previewAdd(origin string, minSamples int, sampleWindow time.Duration, now time.Time) []string {
+	host, valid := learnedOriginHost(origin)
+	if !valid || minSamples < 1 || sampleWindow <= 0 {
+		return s.snapshot()
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	recentSamples := 0
+	cutoff := now.Add(-sampleWindow)
+	for _, sample := range s.samples[host] {
+		if !sample.Before(cutoff) {
+			recentSamples++
+		}
+	}
+	previous, exists := s.seen[host]
+	willAccept := recentSamples+1 >= minSamples && (!exists || previous != origin)
+	out := make([]string, 0, len(s.order)+1)
+	listed := false
+	for _, currentHost := range s.order {
+		if currentHost == host && willAccept {
+			out = append(out, origin)
+			listed = true
+			continue
+		}
+		if acceptedOrigin := s.seen[currentHost]; acceptedOrigin != "" {
+			out = append(out, acceptedOrigin)
+			if currentHost == host {
+				listed = true
+			}
+		}
+	}
+	if willAccept && !listed {
+		out = append(out, origin)
+	}
+	return out
+}
+
+func learnedOriginHost(origin string) (string, bool) {
+	separator := strings.Index(origin, "://")
+	if separator < 0 || (origin[:separator] != "http" && origin[:separator] != "https") || !isPublicURLHost(origin[separator+3:]) {
+		return "", false
+	}
+	host, _ := splitURLHost(origin[separator+3:])
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return host, host != ""
 }
 
 // snapshot returns a copy of the currently recorded origins, in the order
@@ -793,8 +832,15 @@ func learnedOrigins(cfg *config.ServerConfig, r *http.Request) []string {
 		}
 		if settings.Learning && settings.LiveReload && isTrustedPeer(cfg, peer) {
 			scheme, _, _ := getURLVarsResolved(r, cfg)
-			persistLearnedProxyScheme(r.Context(), scheme)
-			if fwHost := firstForwardedValue(r.Header.Get("X-Forwarded-Host")); fwHost != "" {
+			fwHost := firstForwardedValue(r.Header.Get("X-Forwarded-Host"))
+			if r.Method == http.MethodHead {
+				if fwHost != "" && (scheme == "http" || scheme == "https") {
+					result = append(result, learnedOriginStore.previewAdd(scheme+"://"+fwHost, settings.MinSamples, settings.SampleWindowDuration(), time.Now())...)
+				}
+			} else {
+				persistLearnedProxyScheme(r.Context(), scheme)
+			}
+			if r.Method != http.MethodHead && fwHost != "" {
 				if scheme == "http" || scheme == "https" {
 					learnedOriginStore.add(scheme+"://"+fwHost, settings.MinSamples, settings.SampleWindowDuration(), settings.LogChanges)
 				}
