@@ -322,6 +322,75 @@ func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
 	}
 }
 
+func TestRFC7541Sections43And61And63HTTP2DynamicTableRoundTrip(t *testing.T) {
+	values := make(chan string, 2)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Get("x-dynamic-value")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	encoder.SetMaxDynamicTableSize(64)
+	sendRequest := func(streamID uint32) {
+		block.Reset()
+		for _, field := range []hpack.HeaderField{
+			{Name: ":method", Value: http.MethodGet},
+			{Name: ":scheme", Value: "https"},
+			{Name: ":authority", Value: "example.test"},
+			{Name: ":path", Value: "/"},
+			{Name: "x-dynamic-value", Value: "reused-value"},
+		} {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+		}))
+		readRFC9113Response(t, framer, streamID)
+	}
+	sendRequest(1)
+	sendRequest(3)
+	require.Equal(t, "reused-value", <-values)
+	require.Equal(t, "reused-value", <-values)
+}
+
+func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: []byte{0x80}, EndHeaders: true, EndStream: true,
+	}))
+
+	compressionError := false
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			compressionError = goAway.ErrCode == http2.ErrCodeCompression
+			break
+		}
+	}
+	require.True(t, compressionError, "HPACK index zero must terminate the connection with COMPRESSION_ERROR")
+	select {
+	case <-called:
+		t.Fatal("an invalid HPACK field block must not reach the handler")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Framer) {
 	t.Helper()
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address, &tls.Config{
@@ -341,6 +410,23 @@ func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Fram
 	_, err = framer.ReadFrame()
 	require.NoError(t, err)
 	return connection, framer
+}
+
+func readRFC9113Response(t *testing.T, framer *http2.Framer, streamID uint32) {
+	t.Helper()
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == streamID {
+			for _, field := range headers.Fields {
+				if field.Name == ":status" {
+					require.Equal(t, "204", field.Value)
+					return
+				}
+			}
+			t.Fatal("HTTP/2 response has no :status field")
+		}
+	}
 }
 
 func readRFC9113MalformedRequest(t *testing.T, framer *http2.Framer) bool {
