@@ -115,6 +115,52 @@ func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
 }
 
+func TestRFC9113Section823CookieFieldCrumbsAreReassembled(t *testing.T) {
+	type cookiePair struct {
+		first  string
+		second string
+	}
+	gotCookies := make(chan cookiePair, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		first, firstErr := r.Cookie("first")
+		second, secondErr := r.Cookie("second")
+		if firstErr != nil || secondErr != nil {
+			gotCookies <- cookiePair{}
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		gotCookies <- cookiePair{first: first.Value, second: second.Value}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+		{Name: "cookie", Value: "first=one"},
+		{Name: "cookie", Value: "second=two"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	select {
+	case got := <-gotCookies:
+		require.Equal(t, cookiePair{first: "one", second: "two"}, got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("HTTP/2 server did not deliver the request")
+	}
+}
+
 func TestRFC5280AndRFC6125ConfiguredTLSListenerVerifiesCertificateIdentity(t *testing.T) {
 	root := t.TempDir()
 	certPath, _, err := ssl.GenerateSelfSigned(root, "localhost")
