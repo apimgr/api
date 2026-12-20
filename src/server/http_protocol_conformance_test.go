@@ -134,6 +134,33 @@ func TestRFC9112Section63ConflictingContentLengthRejected(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, response.StatusCode)
 }
 
+func TestRFC9112Section63InvalidContentLengthRejected(t *testing.T) {
+	handlerCalled := make(chan struct{}, 1)
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handlerCalled <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(httpServer.Close)
+
+	connection, err := net.DialTimeout("tcp", httpServer.Listener.Addr().String(), 5*time.Second)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, connection.Close()) }()
+
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: invalid\r\n\r\n"
+	_, err = io.WriteString(connection, request)
+	require.NoError(t, err)
+	response, err := http.ReadResponse(bufio.NewReader(connection), &http.Request{Method: http.MethodPost})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+	select {
+	case <-handlerCalled:
+		t.Fatal("handler was called for an invalid Content-Length")
+	default:
+	}
+}
+
 func TestRFC9110Section72HTTP11RequestRequiresOneHost(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
