@@ -435,6 +435,50 @@ func TestRFC9113Section511ClientStreamIDsMustIncrease(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section511ClientStreamIDsMustBeOdd(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	framer.AllowIllegalWrites = true
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 2, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	gotGoAway := false
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			gotGoAway = true
+			break
+		}
+	}
+	require.True(t, gotGoAway, "an even client stream identifier must cause GOAWAY")
+	select {
+	case <-called:
+		t.Fatal("a request on a server-initiated stream ID must not reach the handler")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
