@@ -194,6 +194,31 @@ func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *test
 	}
 }
 
+func TestRFC9113Section67PingIsAcknowledgedWithMatchingPayload(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	payload := [8]byte{0x61, 0x70, 0x69, 0x2d, 0x70, 0x69, 0x6e, 0x67}
+	require.NoError(t, framer.WritePing(false, payload))
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("HTTP/2 connection closed after PING with %v", goAway.ErrCode)
+		}
+		ping, ok := frame.(*http2.PingFrame)
+		if !ok {
+			continue
+		}
+		require.True(t, ping.IsAck(), "PING response must set ACK")
+		require.Equal(t, payload, ping.Data)
+		return
+	}
+}
+
 func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
