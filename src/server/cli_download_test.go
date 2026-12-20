@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
@@ -247,6 +248,54 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 			if test.contentRange != "" {
 				require.Equal(t, test.contentRange, response.Header.Get("Content-Range"))
 			}
+			require.Equal(t, test.body, string(body))
+		})
+	}
+}
+
+func TestRFC9110Sections1322And142PreconditionsTakePrecedenceOverRange(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	httpServer := newCLIDownloadHTTPServer(t, dir, false)
+	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
+	client := httpServer.Client()
+
+	initialResponse, err := client.Get(url)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, initialResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, initialResponse.Body.Close())
+	etag := initialResponse.Header.Get("ETag")
+	require.NotEmpty(t, etag)
+
+	tests := []struct {
+		name         string
+		header       string
+		value        string
+		status       int
+		contentRange string
+		body         string
+	}{
+		{name: "matching If-None-Match returns not modified before range", header: "If-None-Match", value: etag, status: http.StatusNotModified},
+		{name: "failed If-Match returns precondition failed before range", header: "If-Match", value: `"stale"`, status: http.StatusPreconditionFailed},
+		{name: "failed If-Unmodified-Since returns precondition failed before range", header: "If-Unmodified-Since", value: time.Now().Add(-24 * time.Hour).Format(http.TimeFormat), status: http.StatusPreconditionFailed},
+		{name: "matching If-Modified-Since returns not modified before range", header: "If-Modified-Since", value: time.Now().Add(24 * time.Hour).Format(http.TimeFormat), status: http.StatusNotModified},
+		{name: "matching If-Match allows range", header: "If-Match", value: etag, status: http.StatusPartialContent, contentRange: "bytes 0-1/11", body: "cl"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+			request.Header.Set("Range", "bytes=0-1")
+			request.Header.Set(test.header, test.value)
+			response, err := client.Do(request)
+			require.NoError(t, err)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.NoError(t, response.Body.Close())
+
+			require.Equal(t, test.status, response.StatusCode)
+			require.Equal(t, test.contentRange, response.Header.Get("Content-Range"))
 			require.Equal(t, test.body, string(body))
 		})
 	}
