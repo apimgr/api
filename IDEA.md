@@ -54,6 +54,8 @@ owner_token: api_owner_token_suexgbvs
 
 **HTTP protocol role and exclusions:** The API is an origin server. It does not act as a forward/reverse proxy or shared cache, does not implement CONNECT tunneling, does not serve cleartext HTTP/2 (`h2c`), and does not accept TLS early data (0-RTT). HTTP/3 and QUIC are excluded below. RFC requirements that apply only to those roles or features are outside this product's protocol scope. Origin response caching metadata and validators remain in scope; this exclusion does not disable or weaken those behaviors.
 
+**TCP scope:** The application opens TCP listeners through Go's `net` package and serves HTTP through `net/http`; it does not implement TCP. TCP transport is delegated to the host OS TCP/IP stack through Go's `net` package, so RFC 793 is not an application-level conformance target. HTTP connection persistence and protocol behavior remain covered at the HTTP layer.
+
 **Named conformance evidence currently in the repository:**
 
 | RFC clauses | Conformance tests |
