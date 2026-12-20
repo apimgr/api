@@ -13,6 +13,64 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRFC9112Section31MalformedRequestLinesRejected(t *testing.T) {
+	tests := []struct {
+		name    string
+		request string
+	}{
+		{
+			name:    "invalid method token",
+			request: "GE@T / HTTP/1.1\r\nHost: example.test\r\n\r\n",
+		},
+		{
+			name:    "missing request-line separator",
+			request: "GET/ HTTP/1.1\r\nHost: example.test\r\n\r\n",
+		},
+		{
+			name:    "invalid HTTP version",
+			request: "GET / HTTP/1.x\r\nHost: example.test\r\n\r\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(server.Close)
+
+			response := sendRFC9112RawRequest(t, server, test.request, false)
+			require.Equal(t, http.StatusBadRequest, response.StatusCode)
+			require.NoError(t, response.Body.Close())
+		})
+	}
+}
+
+func TestRFC9112Section324AsteriskFormIsAcceptedForServerOptions(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(server.Close)
+
+	response := sendRFC9112RawRequest(t, server, "OPTIONS * HTTP/1.1\r\nHost: example.test\r\n\r\n", false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	require.Empty(t, body)
+}
+
+func TestRFC9112Section51InvalidFieldValueControlRejected(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	request := "GET / HTTP/1.1\r\nHost: example.test\r\nX-Control: safe\x01value\r\n\r\n"
+	response := sendRFC9112RawRequest(t, server, request, false)
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+	require.NoError(t, response.Body.Close())
+}
+
 func TestRFC9112Section51WhitespaceBeforeHeaderColonRejected(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -135,7 +193,7 @@ func TestRFC9112Sections61And71MalformedTransferAndChunkCodingRejected(t *testin
 	}
 }
 
-func TestRFC9112Section71ChunkedBodyAndTrailer(t *testing.T) {
+func TestRFC9112Section71ChunkExtensionsAndTrailer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -147,7 +205,7 @@ func TestRFC9112Section71ChunkedBodyAndTrailer(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nTrailer: X-Result\r\n\r\n4\r\ntest\r\n0\r\nX-Result: complete\r\n\r\n"
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nTrailer: X-Result\r\n\r\n4;unknown=opaque\r\ntest\r\n0\r\nX-Result: complete\r\n\r\n"
 	response := sendRFC9112RawRequest(t, server, request, false)
 	defer func() { require.NoError(t, response.Body.Close()) }()
 	require.Equal(t, http.StatusOK, response.StatusCode)
