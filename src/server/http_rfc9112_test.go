@@ -218,6 +218,12 @@ func TestRFC9112Sections61And71MalformedTransferAndChunkCodingRejected(t *testin
 			status:        http.StatusNotImplemented,
 			handlerCalled: false,
 		},
+		{
+			name:          "unsupported transfer coding",
+			request:       "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: example, chunked\r\n\r\n0\r\n\r\n",
+			status:        http.StatusNotImplemented,
+			handlerCalled: false,
+		},
 	}
 
 	for _, test := range tests {
