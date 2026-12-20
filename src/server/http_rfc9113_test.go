@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apimgr/api/src/ssl"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
@@ -80,6 +81,35 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 	}
 	require.True(t, protocolError, "uppercase HTTP/2 field names require a PROTOCOL_ERROR")
 	require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
+}
+
+func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
+	handler := newRFCProtocolTestHandler(t)
+	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
+	tlsConfig, err := manager.GetTLSConfig([]string{"localhost"})
+	require.NoError(t, err)
+	require.NotNil(t, tlsConfig)
+
+	server := &http.Server{Handler: handler, TLSConfig: tlsConfig}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = server.ServeTLS(listener, "", "") }()
+	t.Cleanup(func() { require.NoError(t, server.Close()) })
+
+	client := &http.Client{Transport: &http.Transport{
+		ForceAttemptHTTP2: true,
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: true,
+			MinVersion:         tls.VersionTLS12,
+		},
+	}}
+	response, err := client.Get("https://" + listener.Addr().String() + "/api/v1/server/healthz")
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, 2, response.ProtoMajor)
+	require.NotNil(t, response.TLS)
+	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
 }
 
 func TestRFC9113Section822RequestConnectionFieldsAreRejected(t *testing.T) {
