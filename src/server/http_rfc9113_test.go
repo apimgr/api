@@ -393,6 +393,27 @@ func TestRFC9113Section61DataOnStreamZeroCausesConnectionError(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section62HeadersOnStreamZeroCausesConnectionError(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	framer.AllowIllegalWrites = true
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 0, BlockFragment: []byte{0x82}, EndHeaders: true, EndStream: true,
+	}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section511ClientStreamIDsMustIncrease(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
