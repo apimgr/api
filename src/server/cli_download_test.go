@@ -317,6 +317,12 @@ func TestRFC9110Sections1322And142PreconditionsTakePrecedenceOverRange(t *testin
 			require.Equal(t, test.status, response.StatusCode)
 			require.Equal(t, test.contentRange, response.Header.Get("Content-Range"))
 			require.Equal(t, test.body, string(body))
+			if test.status == http.StatusNotModified {
+				date := response.Header.Get("Date")
+				require.NotEmpty(t, date, "304 origin responses with an available clock must include Date")
+				_, err = time.Parse(http.TimeFormat, date)
+				require.NoError(t, err, "Date must use the HTTP-date format")
+			}
 		})
 	}
 }
