@@ -103,6 +103,7 @@ These references identify protocol dependencies; the RFC-by-section MUST-clause 
 - No paid tiers or API keys for ordinary utility access; no rate-limited access tiers
 - No tools that require external paid or keyed APIs (e.g., SMS, payment processing, commercial translation requiring a key, commercial weather/geocoding requiring a key) — every outbound integration must be free, keyless, and commercial-use-friendly per that provider's terms; this applies to any tool category, not only OSINT/weather (system DNS resolver, public WHOIS protocol, direct TLS handshake, sapics/ip-location-db GeoIP data, keyless weather provider, and other free/keyless public APIs such as arXiv, Open Library, Datamuse, Free Dictionary API). Providers whose terms restrict use to personal/non-commercial/educational purposes (e.g. RainViewer) do NOT qualify and must not be used.
 - HTTP cache-recipient storage, freshness reuse, and proxy requirements — the API generates origin cache metadata and validators but stores no shared HTTP cache and does not forward requests.
+- HTTP `deflate` content and transfer codings (RFC 9110 §8.4.1.2 and RFC 9112 §7.2) — response compression supports gzip and Brotli, and request bodies do not have a `deflate` decoding contract; the standalone text compression tool is outside HTTP coding negotiation.
 - CONNECT tunneling — the API is not a forward proxy or network tunnel.
 - Cleartext HTTP/2 (`h2c`) — the cleartext listener serves HTTP/1.1; HTTP/2 is served over TLS.
 - TLS early data (0-RTT) — the API does not accept or process early data.

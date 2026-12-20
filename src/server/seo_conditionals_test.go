@@ -95,6 +95,20 @@ func TestRFC9110Section1322PreconditionEvaluationOrder(t *testing.T) {
 			},
 			status: http.StatusNotModified,
 		},
+		{
+			name: "stale If-Modified-Since returns the representation",
+			headers: http.Header{
+				"If-Modified-Since": {modified.Add(-time.Hour).Format(http.TimeFormat)},
+			},
+			status: http.StatusOK,
+		},
+		{
+			name: "invalid If-Modified-Since is ignored",
+			headers: http.Header{
+				"If-Modified-Since": {"not an HTTP date"},
+			},
+			status: http.StatusOK,
+		},
 	}
 
 	for _, test := range tests {
@@ -163,6 +177,7 @@ func TestRFC9110Section1314IfUnmodifiedSincePreconditionFailure(t *testing.T) {
 	}{
 		{name: "older date fails", value: modified.Add(-time.Second).Format(http.TimeFormat), status: http.StatusPreconditionFailed},
 		{name: "equal HTTP second succeeds", value: modified.Truncate(time.Second).Format(http.TimeFormat), status: http.StatusOK},
+		{name: "future date succeeds", value: modified.Add(time.Hour).Format(http.TimeFormat), status: http.StatusOK},
 		{name: "invalid date is ignored", value: "not an HTTP date", status: http.StatusOK},
 	}
 	for _, test := range tests {

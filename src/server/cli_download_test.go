@@ -148,6 +148,26 @@ func TestRFC9110Section141CLIBinaryRangeVariants(t *testing.T) {
 			body:       "cli release",
 		},
 		{
+			name:       "unknown range unit is ignored",
+			rangeValue: "widgets=0-1",
+			status:     http.StatusOK,
+			body:       "cli release",
+		},
+		{
+			name:         "satisfiable member is served when another member is unsatisfiable",
+			rangeValue:   "bytes=0-1,20-",
+			status:       http.StatusPartialContent,
+			contentRange: "bytes 0-1/11",
+			body:         "cl",
+		},
+		{
+			name:         "end position is clipped to representation length",
+			rangeValue:   "bytes=9-99",
+			status:       http.StatusPartialContent,
+			contentRange: "bytes 9-10/11",
+			body:         "se",
+		},
+		{
 			name:         "unsatisfiable range",
 			rangeValue:   "bytes=20-",
 			status:       http.StatusRequestedRangeNotSatisfiable,
