@@ -219,6 +219,75 @@ func TestRFC9113Section67PingIsAcknowledgedWithMatchingPayload(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
+	t.Run("connection-level WINDOW_UPDATE causes GOAWAY", func(t *testing.T) {
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+		framer.AllowIllegalWrites = true
+		require.NoError(t, framer.WriteWindowUpdate(0, 0))
+
+		for {
+			frame, err := framer.ReadFrame()
+			require.NoError(t, err)
+			if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+				require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+				return
+			}
+		}
+	})
+
+	t.Run("stream-level WINDOW_UPDATE causes RST_STREAM", func(t *testing.T) {
+		handlerStarted := make(chan struct{}, 1)
+		releaseHandler := make(chan struct{})
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handlerStarted <- struct{}{}
+			<-releaseHandler
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		defer close(releaseHandler)
+		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+		var block bytes.Buffer
+		encoder := hpack.NewEncoder(&block)
+		for _, field := range []hpack.HeaderField{
+			{Name: ":method", Value: http.MethodGet},
+			{Name: ":scheme", Value: "https"},
+			{Name: ":authority", Value: "example.test"},
+			{Name: ":path", Value: "/"},
+		} {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+		}))
+		select {
+		case <-handlerStarted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("request did not reach the handler before WINDOW_UPDATE")
+		}
+
+		framer.AllowIllegalWrites = true
+		require.NoError(t, framer.WriteWindowUpdate(1, 0))
+		for {
+			frame, err := framer.ReadFrame()
+			require.NoError(t, err)
+			if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+				t.Fatalf("stream-level WINDOW_UPDATE closed the connection with %v", goAway.ErrCode)
+			}
+			if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+				return
+			}
+		}
+	})
+}
+
 func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
