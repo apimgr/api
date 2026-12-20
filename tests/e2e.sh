@@ -14,12 +14,17 @@ PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 REMOTE_URL="$(git remote get-url origin 2>/dev/null || true)"
-PROJECT_NAME="$(sed -E 's#.*[:/]([^/]+)(\.git)?$#\1#' <<<"$REMOTE_URL")"
-PROJECT_ORG="$(sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' <<<"$REMOTE_URL")"
+PROJECT_NAME="$(sed -nE 's/^project_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
+PROJECT_ORG="$(sed -nE 's/^project_org:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
+PROJECT_NAME="${PROJECT_NAME:-$(sed -E 's#.*[:/]([^/]+)(\.git)?$#\1#' <<<"$REMOTE_URL")}"
+PROJECT_ORG="${PROJECT_ORG:-$(sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' <<<"$REMOTE_URL")}"
 PROJECT_NAME="${PROJECT_NAME:-$(basename "$PROJECT_ROOT")}"
 PROJECT_ORG="${PROJECT_ORG:-$(basename "$(dirname "$PROJECT_ROOT")")}"
 INTERNAL_NAME="$(sed -nE 's/^internal_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
 INTERNAL_NAME="${INTERNAL_NAME:-$PROJECT_NAME}"
+TMP_ROOT="${TMPDIR:-$HOME/.local/tmp}"
+PROJECT_TMP_DIR="${TMP_ROOT}/${PROJECT_ORG}/${INTERNAL_NAME}"
+RUNS_DIR="${PROJECT_TMP_DIR}/runs"
 RUN_ID="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 E2E_PORT_OFFSET=$((16#${RUN_ID:0:4} % 999))
 E2E_PORT=$((64000 + E2E_PORT_OFFSET))
@@ -36,11 +41,11 @@ fi
 
 GO_IMAGE="casjaysdev/go:latest"
 BROWSER_IMAGE="chromedp/headless-shell:latest"
-GO_CACHE="${GO_CACHE:-$HOME/go/pkg/mod}"
-GO_BUILD="${GO_BUILD:-$HOME/.cache/go-build/${PROJECT_NAME}}"
+GO_CACHE="${GO_CACHE:-${PROJECT_TMP_DIR}/go/mod}"
+GO_BUILD="${GO_BUILD:-${PROJECT_TMP_DIR}/go/build}"
 
-mkdir -p "${TMPDIR:-/tmp}/${PROJECT_ORG}"
-ARTIFACT_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
+mkdir -p "$RUNS_DIR"
+ARTIFACT_ROOT="$(mktemp -d "${RUNS_DIR}/${INTERNAL_NAME}-XXXXXX")"
 chmod 0700 "$ARTIFACT_ROOT"
 UPLOAD_DIR="${ARTIFACT_ROOT}/uploads"
 mkdir -m 0755 "$UPLOAD_DIR"
@@ -66,7 +71,7 @@ __cleanup() {
     timeout "$DOCKER_TIMEOUT" docker network rm "$NETWORK_NAME" >/dev/null 2>&1 || true
   fi
   if [ "$status" -eq 0 ]; then
-    rm -rf "$ARTIFACT_ROOT"
+    rm -r -- "$ARTIFACT_ROOT"
   else
     echo "Failure artifacts: ${ARTIFACT_ROOT}" >&2
   fi

@@ -55,7 +55,7 @@ func (w *apiCachePolicyWriter) WriteHeader(status int) {
 		return
 	}
 	w.status = status
-	if status >= http.StatusMultipleChoices {
+	if status >= http.StatusMultipleChoices && status != http.StatusNotModified {
 		w.Header().Set("Cache-Control", apiErrorCacheControl)
 	}
 	w.ResponseWriter.WriteHeader(status)

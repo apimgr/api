@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,10 @@ import (
 
 func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
+	initialInMemoryState := snapshotRFC9110InMemoryProductState()
+	t.Cleanup(func() { restoreRFC9110InMemoryProductState(initialInMemoryState) })
+	learnedOriginStore.addAt("https://"+rfc9110HEADProxyHost, 3, 5*time.Minute, false, time.Now().Add(-2*time.Second))
+	learnedOriginStore.addAt("https://"+rfc9110HEADProxyHost, 3, 5*time.Minute, false, time.Now().Add(-time.Second))
 	router, ok := handler.(chi.Router)
 	require.True(t, ok, "server handler should be a chi router")
 
@@ -37,17 +42,22 @@ func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 			require.NoError(t, err)
 			getRequest.Header.Set("Accept", "application/json")
 			getRequest.Header.Set("Accept-Encoding", "identity")
+			setRFC9110TrustedProxyHeaders(getRequest)
 			getResponse, err := client.Do(getRequest)
 			require.NoError(t, err)
 			getBodyLength, err := io.Copy(io.Discard, getResponse.Body)
 			require.NoError(t, err)
 			require.NoError(t, getResponse.Body.Close())
 			productStateBeforeHEAD := snapshotRFC9110ProductDatabaseState(t)
+			inMemoryStateBeforeHEAD := snapshotRFC9110InMemoryProductState()
+			require.GreaterOrEqual(t, len(inMemoryStateBeforeHEAD.Samples[rfc9110HEADProxyHost]), 3, "GET middleware must exercise trusted-proxy origin learning")
+			require.Equal(t, "https", inMemoryStateBeforeHEAD.ProxyScheme, "GET must persist the trusted-proxy scheme before HEAD")
 
 			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+requestPath, nil)
 			require.NoError(t, err)
 			headRequest.Header.Set("Accept", "application/json")
 			headRequest.Header.Set("Accept-Encoding", "identity")
+			setRFC9110TrustedProxyHeaders(headRequest)
 			headResponse, err := client.Do(headRequest)
 			require.NoError(t, err)
 			defer func() { require.NoError(t, headResponse.Body.Close()) }()
@@ -67,6 +77,7 @@ func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 			require.NoError(t, err)
 			require.Empty(t, body)
 			require.Equal(t, productStateBeforeHEAD, snapshotRFC9110ProductDatabaseState(t), "HEAD must not mutate persistent product state")
+			require.Equal(t, inMemoryStateBeforeHEAD, snapshotRFC9110InMemoryProductState(), "HEAD must not mutate in-memory product state")
 		})
 	}
 }

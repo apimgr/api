@@ -27,8 +27,10 @@ esac
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 REMOTE_URL="$(git remote get-url origin 2>/dev/null || true)"
-PROJECT_NAME="$(sed -E 's#.*[:/]([^/]+)(\.git)?$#\1#' <<<"$REMOTE_URL")"
-PROJECT_ORG="$(sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' <<<"$REMOTE_URL")"
+PROJECT_NAME="$(sed -nE 's/^project_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
+PROJECT_ORG="$(sed -nE 's/^project_org:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
+PROJECT_NAME="${PROJECT_NAME:-$(sed -E 's#.*[:/]([^/]+)(\.git)?$#\1#' <<<"$REMOTE_URL")}"
+PROJECT_ORG="${PROJECT_ORG:-$(sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' <<<"$REMOTE_URL")}"
 PROJECT_NAME="${PROJECT_NAME:-$(basename "$PROJECT_ROOT")}"
 PROJECT_ORG="${PROJECT_ORG:-$(basename "$(dirname "$PROJECT_ROOT")")}"
 INTERNAL_NAME="$(sed -nE 's/^internal_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
@@ -75,8 +77,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# The build output directory is the Makefile's BINDIR (default binaries); every build below passes it on
-BIN_DIR="${BINDIR:-binaries}"
+# The build output directory is the Makefile's canonical project temp path.
+BIN_DIR="${BINDIR:-${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/go/bin}"
 API_VERSION="${API_VERSION:-v1}"
 
 # Build the server and companion client for the host/guest pair with the Docker toolchain.
@@ -87,10 +89,11 @@ REMOTE_LIB=$(
 INTERNAL_NAME="${INTERNAL_NAME:-$PROJECT_NAME}"
 INTERNAL_ORG="${INTERNAL_ORG:-$PROJECT_ORG}"
 FAILURES=0
-mkdir -p "${TMPDIR:-/tmp}/${INTERNAL_ORG}"
-TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/${INTERNAL_ORG}/${INTERNAL_NAME}-XXXXXX")"
+RUNS_DIR="${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/runs"
+mkdir -p "$RUNS_DIR"
+TEST_ROOT="$(mktemp -d "$RUNS_DIR/${INTERNAL_NAME}-XXXXXX")"
 chmod 0700 "$TEST_ROOT"
-trap 'rm -rf "$TEST_ROOT"' EXIT INT TERM
+trap 'rm -r -- "$TEST_ROOT"' EXIT INT TERM
 fail() { echo "✗ FAILED: $*" >&2; FAILURES=$((FAILURES + 1)); }
 pass() { echo "✓ $*"; }
 check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }

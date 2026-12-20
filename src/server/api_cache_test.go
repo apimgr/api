@@ -63,3 +63,23 @@ func TestRFC9111Section52CacheControlUsesRouteMetadata(t *testing.T) {
 	rootHealthHTML := run(http.MethodGet, "/healthz", "", http.StatusOK, "text/html; charset=utf-8", "")
 	require.Empty(t, rootHealthHTML.Header().Get("Cache-Control"))
 }
+
+func TestRFC9110Section1545APINotModifiedKeepsCacheMetadata(t *testing.T) {
+	routes := []swagger.Route{{Method: http.MethodGet, Path: "/api/v1/items/{id}"}}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("ETag", `"items-v1"`)
+		w.WriteHeader(http.StatusNotModified)
+	})
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		t.Run(method, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(method, "/api/v1/items/123", nil)
+			apiCachePolicyMiddleware(func() []swagger.Route { return routes })(handler).ServeHTTP(recorder, request)
+
+			require.Equal(t, http.StatusNotModified, recorder.Code)
+			require.Equal(t, publicAPICacheControl, recorder.Header().Get("Cache-Control"))
+			require.Equal(t, `"items-v1"`, recorder.Header().Get("ETag"))
+			require.Empty(t, recorder.Body.String())
+		})
+	}
+}

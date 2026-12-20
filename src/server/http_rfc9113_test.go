@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -294,7 +295,7 @@ func TestRFC9113Section652InitialWindowSizeOverflowCausesFlowControlError(t *tes
 	require.NoError(t, framer.WriteSettingsAck())
 	readRFC9113SettingsAck(t, framer)
 	require.NoError(t, framer.WriteSettings(http2.Setting{
-		ID: http2.SettingInitialWindowSize,
+		ID:  http2.SettingInitialWindowSize,
 		Val: 1 << 31,
 	}))
 	for {
@@ -815,6 +816,63 @@ func TestRFC9113Section63PriorityMustBeFiveBytes(t *testing.T) {
 			require.Equal(t, http2.ErrCodeFrameSize, goAway.ErrCode)
 			return
 		}
+	}
+}
+
+func TestRFC9113Section63PriorityDoesNotChangeStreamState(t *testing.T) {
+	for _, streamState := range []string{"idle", "closed"} {
+		t.Run(streamState, func(t *testing.T) {
+			var handled atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				handled.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			server.EnableHTTP2 = true
+			server.StartTLS()
+			t.Cleanup(server.Close)
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+			var block bytes.Buffer
+			encoder := hpack.NewEncoder(&block)
+			writeRequest := func(streamID uint32) {
+				block.Reset()
+				for _, field := range []hpack.HeaderField{
+					{Name: ":method", Value: http.MethodGet},
+					{Name: ":scheme", Value: "https"},
+					{Name: ":authority", Value: "example.test"},
+					{Name: ":path", Value: "/"},
+				} {
+					require.NoError(t, encoder.WriteField(field))
+				}
+				require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+					StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+				}))
+			}
+
+			if streamState == "closed" {
+				writeRequest(1)
+				readRFC9113Response(t, framer, 1)
+			}
+			require.NoError(t, framer.WritePriority(1, http2.PriorityParam{Weight: 16}))
+			if streamState == "idle" {
+				writeRequest(1)
+				readRFC9113Response(t, framer, 1)
+			} else {
+				writeRequest(1)
+				protocolError := false
+				for !protocolError {
+					frame, err := framer.ReadFrame()
+					require.NoError(t, err)
+					if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+						require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+						protocolError = true
+					}
+				}
+				require.EqualValues(t, 1, handled.Load(), "reusing a closed client stream ID must not reach the handler")
+			}
+
+			require.EqualValues(t, 1, handled.Load(), "PRIORITY on an idle or closed stream must not change the handler-visible state")
+		})
 	}
 }
 

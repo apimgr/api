@@ -133,6 +133,47 @@ func TestRFC9112Section51WhitespaceBeforeHeaderColonRejected(t *testing.T) {
 	require.NoError(t, response.Body.Close())
 }
 
+func TestRFC9112Section51InvalidFieldNamesAreRejectedBeforeHandler(t *testing.T) {
+	tests := []struct {
+		name  string
+		field string
+	}{
+		{name: "space", field: "X-Bad Name"},
+		{name: "tab", field: "X-Bad\tName"},
+		{name: "parentheses", field: "X-(Bad)"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handlerCalled := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				handlerCalled = true
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(server.Close)
+
+			request := "GET / HTTP/1.1\r\nHost: example.test\r\n" + test.field + ": value\r\n\r\n"
+			response := sendRFC9112RawRequest(t, server, request, false)
+			require.Equal(t, http.StatusBadRequest, response.StatusCode)
+			require.NoError(t, response.Body.Close())
+			require.False(t, handlerCalled)
+		})
+	}
+}
+
+func TestRFC9112Section51FieldValueWhitespaceIsNormalized(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.Header.Get("X-Value"))
+	}))
+	t.Cleanup(server.Close)
+
+	response := sendRFC9112RawRequest(t, server, "GET / HTTP/1.1\r\nHost: example.test\r\nX-Value:\t value \t\r\n\r\n", false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	require.Equal(t, "value", string(body))
+}
+
 func TestRFC9112Section52ObsFoldIsRejectedOrNormalized(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, r.Header.Get("X-Fold"))
@@ -195,6 +236,21 @@ func TestRFC9112Section63IdenticalContentLengthValuesAreHandledSafely(t *testing
 	body, err := io.ReadAll(response.Body)
 	require.NoError(t, err)
 	require.Equal(t, "test", string(body))
+}
+
+func TestRFC9112Section63ConflictingContentLengthValuesAreRejected(t *testing.T) {
+	handlerCalled := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handlerCalled = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\ntest"
+	response := sendRFC9112RawRequest(t, server, request, false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+	require.False(t, handlerCalled)
 }
 
 func TestRFC9112Sections61And71MalformedTransferAndChunkCodingRejected(t *testing.T) {
@@ -271,6 +327,38 @@ func TestRFC9112Section71ChunkExtensionsAndTrailer(t *testing.T) {
 	require.Equal(t, "test|complete", string(body))
 }
 
+func TestRFC9112Section71ForbiddenTrailerFieldsAreNotMerged(t *testing.T) {
+	type observedFields struct {
+		header  string
+		trailer string
+	}
+	handlerResult := make(chan observedFields, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handlerResult <- observedFields{
+			header:  r.Header.Get("Content-Length"),
+			trailer: r.Trailer.Get("Content-Length"),
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nTrailer: Content-Length\r\n\r\n0\r\nContent-Length: 99\r\n\r\n"
+	response := sendRFC9112RawRequest(t, server, request, false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	if response.StatusCode == http.StatusBadRequest {
+		select {
+		case <-handlerResult:
+			t.Fatal("handler ran for a rejected forbidden trailer")
+		default:
+		}
+		return
+	}
+	require.Equal(t, http.StatusNoContent, response.StatusCode)
+	fields := <-handlerResult
+	require.Empty(t, fields.header)
+	require.Empty(t, fields.trailer)
+}
+
 func TestRFC9112Section63IncompleteRequestBodyIsRejected(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.ReadAll(r.Body); err != nil {
@@ -282,6 +370,22 @@ func TestRFC9112Section63IncompleteRequestBodyIsRejected(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	response := sendRFC9112RawRequest(t, server, "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 4\r\n\r\nxy", true)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+}
+
+func TestRFC9112Section63ChunkedBodyRequiresTerminalChunk(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadAll(r.Body); err != nil {
+			http.Error(w, "incomplete body", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\n\r\n4\r\ntest\r\n"
+	response := sendRFC9112RawRequest(t, server, request, true)
 	defer func() { require.NoError(t, response.Body.Close()) }()
 	require.Equal(t, http.StatusBadRequest, response.StatusCode)
 }

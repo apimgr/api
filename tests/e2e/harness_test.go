@@ -636,21 +636,72 @@ func prepareArtifactPermissions(artifactDir string) error {
 	return nil
 }
 
-// newArtifactDir creates the run directory under the mandated tempdir
-// structure ${TMPDIR:-/tmp}/apimgr/api-XXXXXX - never inside the project tree.
+// newArtifactDir creates the E2E run directory outside the project tree.
 func newArtifactDir() (string, error) {
 	root := os.Getenv("E2E_ARTIFACT_ROOT")
+	prefix := "api-"
 	if root == "" {
-		root = filepath.Join(os.TempDir(), "apimgr")
+		projectRoot, err := repoRoot()
+		if err != nil {
+			return "", fmt.Errorf("resolve project root for E2E artifacts: %w", err)
+		}
+		idea, err := os.ReadFile(filepath.Join(projectRoot, "IDEA.md"))
+		if err != nil {
+			return "", fmt.Errorf("read IDEA.md for E2E artifact identity: %w", err)
+		}
+		identity := make(map[string]string, 2)
+		for _, line := range strings.Split(string(idea), "\n") {
+			key, value, found := strings.Cut(line, ":")
+			if found && (strings.TrimSpace(key) == "project_org" || strings.TrimSpace(key) == "internal_name") {
+				identity[strings.TrimSpace(key)] = strings.TrimSpace(value)
+			}
+		}
+		if identity["project_org"] == "" || identity["internal_name"] == "" {
+			return "", errors.New("IDEA.md is missing project_org or internal_name for E2E artifacts")
+		}
+		tempRoot := os.Getenv("TMPDIR")
+		if tempRoot == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", fmt.Errorf("resolve home directory for E2E artifacts: %w", err)
+			}
+			tempRoot = filepath.Join(home, ".local", "tmp")
+		}
+		root = filepath.Join(tempRoot, identity["project_org"], identity["internal_name"], "runs")
+		prefix = identity["internal_name"] + "-"
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", fmt.Errorf("create artifact root: %w", err)
 	}
-	dir, err := os.MkdirTemp(root, "api-")
+	dir, err := os.MkdirTemp(root, prefix)
 	if err != nil {
 		return "", fmt.Errorf("create artifact dir: %w", err)
 	}
 	return dir, nil
+}
+
+func TestNewArtifactDirUsesProjectScopedRunsPathWithoutOverride(t *testing.T) {
+	tempRoot := filepath.Join(t.TempDir(), "temp")
+	if err := os.MkdirAll(tempRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tempRoot)
+	t.Setenv("E2E_ARTIFACT_ROOT", "")
+
+	dir, err := newArtifactDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Remove(dir); err != nil && !os.IsNotExist(err) {
+			t.Errorf("remove E2E artifact run directory: %v", err)
+		}
+	})
+
+	wantRoot := filepath.Join(tempRoot, "apimgr", "api", "runs")
+	if filepath.Dir(dir) != wantRoot || !strings.HasPrefix(filepath.Base(dir), "api-") {
+		t.Fatalf("newArtifactDir() = %q, want a run directory under %q", dir, wantRoot)
+	}
 }
 
 // repoRoot walks up from the working directory until it finds go.mod.

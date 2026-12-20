@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -298,4 +302,35 @@ func TestRetry_RetriesRateLimited(t *testing.T) {
 	_, err := c.Get("/api/v1/things", nil)
 	require.Error(t, err)
 	assert.Equal(t, 2, calls)
+}
+
+type rfc9112ClientConnectionIDKey struct{}
+
+func TestRFC9112Section96ClientDoesNotReuseConnectionAfterCloseResponse(t *testing.T) {
+	var nextConnectionID atomic.Uint64
+	var requests atomic.Uint64
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			w.Header().Set("Connection", "close")
+		}
+		_, _ = fmt.Fprint(w, r.Context().Value(rfc9112ClientConnectionIDKey{}))
+	}))
+	server.Config.ConnContext = func(ctx context.Context, _ net.Conn) context.Context {
+		return context.WithValue(ctx, rfc9112ClientConnectionIDKey{}, nextConnectionID.Add(1))
+	}
+	server.Start()
+	t.Cleanup(server.Close)
+
+	client := NewWithOptions(server.URL, "", DefaultTimeout, 1, 0)
+	t.Cleanup(client.HTTP.CloseIdleConnections)
+
+	first, err := client.Get("/api/v1/things", nil)
+	require.NoError(t, err)
+	second, err := client.Get("/api/v1/things", nil)
+	require.NoError(t, err)
+
+	assert.NotEmpty(t, first)
+	assert.NotEmpty(t, second)
+	assert.NotEqual(t, string(first), string(second), "the client must not reuse a connection after the server sends Connection: close")
+	assert.Equal(t, uint64(2), requests.Load())
 }

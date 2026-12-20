@@ -16,6 +16,12 @@ variables:
   PROJECT_NAME: api
   PROJECT_ORG: apimgr
   INTERNAL_NAME: api
+  TMPDIR: /tmp
+  PROJECT_TMP_DIR: /tmp/$PROJECT_ORG/$INTERNAL_NAME
+  GO_CACHE: /tmp/$PROJECT_ORG/$INTERNAL_NAME/go/mod
+  GO_BUILD: /tmp/$PROJECT_ORG/$INTERNAL_NAME/go/build
+  GOMODCACHE: /tmp/$PROJECT_ORG/$INTERNAL_NAME/go/mod
+  GOCACHE: /tmp/$PROJECT_ORG/$INTERNAL_NAME/go/build
 
 default:
   image: casjaysdev/go:latest
@@ -44,8 +50,9 @@ build:
       OFFICIAL_SITE="${OFFICIAL_SITE:-}"
       if [ -f site.txt ]; then OFFICIAL_SITE="$(cat site.txt)"; fi
       LDFLAGS="-s -w -X main.Version=${COMMIT_ID} -X main.CommitID=${COMMIT_ID} -X main.BuildEpoch=${BUILD_EPOCH} -X main.OfficialSite=${OFFICIAL_SITE}"
-      mkdir -p "/tmp/${PROJECT_ORG}"
-      BUILD_DIR="$(mktemp -d "/tmp/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
+      mkdir -p "$PROJECT_TMP_DIR/runs" "$GO_CACHE" "$GO_BUILD"
+      BUILD_DIR="$(mktemp -d "$PROJECT_TMP_DIR/runs/${INTERNAL_NAME}-XXXXXX")"
+      trap 'rm -r -- "$BUILD_DIR"' EXIT
       for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64; do
         goos="${target%/*}"
         goarch="${target#*/}"
@@ -64,8 +71,9 @@ test:
   stage: test
   script:
     - go generate ./src/swagger
-    - mkdir -p "/tmp/${PROJECT_ORG}"
-    - COVDIR="$(mktemp -d "/tmp/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
+    - mkdir -p "$PROJECT_TMP_DIR/runs" "$GO_CACHE" "$GO_BUILD"
+    - COVDIR="$(mktemp -d "$PROJECT_TMP_DIR/runs/${INTERNAL_NAME}-XXXXXX")"
+    - trap 'rm -r -- "$COVDIR"' EXIT
     - mkdir -p "$COVDIR/data"
     - TMPDIR="$COVDIR" go test -cover ./... -args -test.gocoverdir="$COVDIR/data"
     - go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"
@@ -240,8 +248,9 @@ image-scan:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
   script:
-    - mkdir -p "/tmp/${PROJECT_ORG}"
-    - SCAN_DIR="$(mktemp -d "/tmp/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
+    - mkdir -p "$PROJECT_TMP_DIR/runs"
+    - SCAN_DIR="$(mktemp -d "$PROJECT_TMP_DIR/runs/${INTERNAL_NAME}-XXXXXX")"
+    - trap 'rm -r -- "$SCAN_DIR"' EXIT
     - docker build -f docker/Dockerfile -t api:ci-scan .
     - ./tests/check_image.sh api:ci-scan
     - docker save api:ci-scan -o "$SCAN_DIR/image.tar"

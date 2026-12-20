@@ -23,6 +23,12 @@ permissions:
 env:
   PROJECT_NAME: api
   INTERNAL_NAME: api
+  TMPDIR: /tmp
+  PROJECT_TMP_DIR: /tmp/${{ github.repository_owner }}/api
+  GO_CACHE: /tmp/${{ github.repository_owner }}/api/go/mod
+  GO_BUILD: /tmp/${{ github.repository_owner }}/api/go/build
+  GOMODCACHE: /tmp/${{ github.repository_owner }}/api/go/mod
+  GOCACHE: /tmp/${{ github.repository_owner }}/api/go/build
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -80,10 +86,11 @@ jobs:
         run: go generate ./src/swagger
       - name: Run tests with coverage
         run: |
-          mkdir -p "/tmp/${{ github.repository_owner }}"
-          COVDIR=$(mktemp -d "/tmp/${{ github.repository_owner }}/${INTERNAL_NAME}-XXXXXX")
+          mkdir -p "$PROJECT_TMP_DIR/runs" "$GO_CACHE" "$GO_BUILD"
+          COVDIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/${INTERNAL_NAME}-XXXXXX")
           echo "COVDIR=$COVDIR" >> "$GITHUB_ENV"
           mkdir -p "$COVDIR/data"
+          export GOMODCACHE="$GO_CACHE" GOCACHE="$GO_BUILD"
           TMPDIR="$COVDIR" go test -cover ./... -args -test.gocoverdir="$COVDIR/data"
           go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"
       - name: Enforce coverage threshold

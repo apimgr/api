@@ -230,6 +230,10 @@ func TestRFC9110Section932HEADHealthResponseMatchesGET(t *testing.T) {
 func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
+	initialInMemoryState := snapshotRFC9110InMemoryProductState()
+	t.Cleanup(func() { restoreRFC9110InMemoryProductState(initialInMemoryState) })
+	learnedOriginStore.addAt("https://"+rfc9110HEADProxyHost, 3, 5*time.Minute, false, time.Now().Add(-2*time.Second))
+	learnedOriginStore.addAt("https://"+rfc9110HEADProxyHost, 3, 5*time.Minute, false, time.Now().Add(-time.Second))
 
 	paths := []string{"/", "/categories"}
 	for _, category := range allCategories() {
@@ -268,17 +272,22 @@ func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
 			require.NoError(t, err)
 			getRequest.Header.Set("Accept", "text/html")
 			getRequest.Header.Set("Accept-Encoding", "identity")
+			setRFC9110TrustedProxyHeaders(getRequest)
 			getResponse, err := httpServer.Client().Do(getRequest)
 			require.NoError(t, err)
 			_, err = io.Copy(io.Discard, getResponse.Body)
 			require.NoError(t, err)
 			require.NoError(t, getResponse.Body.Close())
 			productStateBeforeHEAD := snapshotRFC9110ProductDatabaseState(t)
+			inMemoryStateBeforeHEAD := snapshotRFC9110InMemoryProductState()
+			require.GreaterOrEqual(t, len(inMemoryStateBeforeHEAD.Samples[rfc9110HEADProxyHost]), 3, "GET middleware must exercise trusted-proxy origin learning")
+			require.Equal(t, "https", inMemoryStateBeforeHEAD.ProxyScheme, "GET must persist the trusted-proxy scheme before HEAD")
 
 			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+pagePath, nil)
 			require.NoError(t, err)
 			headRequest.Header.Set("Accept", "text/html")
 			headRequest.Header.Set("Accept-Encoding", "identity")
+			setRFC9110TrustedProxyHeaders(headRequest)
 			headResponse, err := httpServer.Client().Do(headRequest)
 			require.NoError(t, err)
 			defer func() { require.NoError(t, headResponse.Body.Close()) }()
@@ -299,6 +308,7 @@ func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
 			require.NoError(t, err)
 			require.Empty(t, headBody)
 			require.Equal(t, productStateBeforeHEAD, snapshotRFC9110ProductDatabaseState(t), "HEAD must not mutate persistent product state")
+			require.Equal(t, inMemoryStateBeforeHEAD, snapshotRFC9110InMemoryProductState(), "HEAD must not mutate in-memory product state")
 		})
 	}
 }

@@ -9,12 +9,15 @@ pipeline {
 
     environment {
         PROJECT_NAME = 'api'
+        TMPDIR = '/tmp'
         // Frozen forever, even across a project rename — never change after first-time setup
         INTERNAL_NAME = 'api'
         PROJECT_ORG = 'apimgr'
-        BINDIR = 'binaries'
-        RELDIR = 'releases'
-        // Go cache bind-mounted from host: GO_CACHE (mod) and GO_BUILD (build cache)
+        PROJECT_TMP_DIR = "/tmp/${PROJECT_ORG}/${INTERNAL_NAME}"
+        GO_CACHE = "${PROJECT_TMP_DIR}/go/mod"
+        GO_BUILD = "${PROJECT_TMP_DIR}/go/build"
+        BINDIR = "${PROJECT_TMP_DIR}/go/bin"
+        RELDIR = "${PROJECT_TMP_DIR}/go/release"
 
         // =========================================================================
         // GIT PROVIDER CONFIGURATION
@@ -50,6 +53,7 @@ pipeline {
             agent { label 'amd64' }
             steps {
                 script {
+                    env.BUILD_NODE = env.NODE_NAME
                     // Determine build type and version
                     if (env.TAG_NAME) {
                         // Release build (tag push) - matches release.yml
@@ -77,8 +81,11 @@ pipeline {
                     env.OFFICIAL_SITE = sh(script: '[ -f site.txt ] && cat site.txt || echo "${OFFICIAL_SITE:-}"', returnStdout: true).trim()
                     env.LDFLAGS = "-s -w -X 'main.Version=${env.VERSION}' -X 'main.CommitID=${env.COMMIT_ID}' -X 'main.BuildEpoch=${env.BUILD_EPOCH}' -X 'main.OfficialSite=${env.OFFICIAL_SITE}'"
                     env.HAS_CLI = sh(script: '[ -d src/client ] && echo true || echo false', returnStdout: true).trim()
+                    env.PROJECT_RUN_DIR = sh(script: 'mkdir -p "${PROJECT_TMP_DIR}/runs" && mktemp -d "${PROJECT_TMP_DIR}/runs/${INTERNAL_NAME}-XXXXXX"', returnStdout: true).trim()
+                    env.BINDIR = "${env.PROJECT_RUN_DIR}/go/bin"
+                    env.RELDIR = "${env.PROJECT_RUN_DIR}/go/release"
                 }
-                sh 'mkdir -p ${BINDIR} ${RELDIR}'
+                sh 'mkdir -p "${BINDIR}" "${RELDIR}" "${GO_CACHE}" "${GO_BUILD}"'
                 echo "Build type: ${BUILD_TYPE}, Version: ${VERSION}"
             }
         }
@@ -87,14 +94,18 @@ pipeline {
             parallel {
                 // Linux
                 stage('Linux AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=linux \
@@ -105,14 +116,18 @@ pipeline {
                     }
                 }
                 stage('Linux ARM64') {
-                    agent { label 'arm64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=linux \
@@ -124,14 +139,18 @@ pipeline {
                 }
                 // Darwin (macOS)
                 stage('Darwin AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=darwin \
@@ -142,14 +161,18 @@ pipeline {
                     }
                 }
                 stage('Darwin ARM64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=darwin \
@@ -161,14 +184,18 @@ pipeline {
                 }
                 // Windows
                 stage('Windows AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=windows \
@@ -179,14 +206,18 @@ pipeline {
                     }
                 }
                 stage('Windows ARM64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=windows \
@@ -198,14 +229,18 @@ pipeline {
                 }
                 // FreeBSD
                 stage('FreeBSD AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=freebsd \
@@ -216,14 +251,18 @@ pipeline {
                     }
                 }
                 stage('FreeBSD ARM64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=freebsd \
@@ -243,14 +282,18 @@ pipeline {
             }
             parallel {
                 stage('CLI Linux AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=linux \
@@ -261,14 +304,18 @@ pipeline {
                     }
                 }
                 stage('CLI Linux ARM64') {
-                    agent { label 'arm64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=linux \
@@ -279,14 +326,18 @@ pipeline {
                     }
                 }
                 stage('CLI Darwin AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=darwin \
@@ -297,14 +348,18 @@ pipeline {
                     }
                 }
                 stage('CLI Darwin ARM64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=darwin \
@@ -315,14 +370,18 @@ pipeline {
                     }
                 }
                 stage('CLI Windows AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=windows \
@@ -333,14 +392,18 @@ pipeline {
                     }
                 }
                 stage('CLI Windows ARM64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=windows \
@@ -351,14 +414,18 @@ pipeline {
                     }
                 }
                 stage('CLI FreeBSD AMD64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=freebsd \
@@ -369,14 +436,18 @@ pipeline {
                     }
                 }
                 stage('CLI FreeBSD ARM64') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                                 -v ${WORKSPACE}:/app \
+                                -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
                                 -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
                                 -v ${GO_BUILD}:/usr/local/share/go/cache \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 -e GOOS=freebsd \
@@ -390,18 +461,22 @@ pipeline {
         }
 
         stage('Test') {
-            agent { label 'amd64' }
+            agent { label "${env.BUILD_NODE}" }
             steps {
                 sh '''
-                    mkdir -p "/tmp/${PROJECT_ORG}"
-                    COVDIR="$(mktemp -d "/tmp/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
-                    trap 'rm -rf "$COVDIR"' EXIT
+                    mkdir -p "$PROJECT_TMP_DIR/runs" "$GO_CACHE" "$GO_BUILD"
+                    COVDIR="$(mktemp -d "$PROJECT_TMP_DIR/runs/${INTERNAL_NAME}-XXXXXX")"
+                    trap 'rm -r -- "$COVDIR"' EXIT
+                    mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                     docker run --rm \
                         --name "${PROJECT_NAME}-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')" \
                         -v "$WORKSPACE:/app" \
+                        -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
                         -v "$COVDIR:/cov" \
                         -v "$GO_CACHE:/usr/local/share/go/pkg/mod" \
                         -v "$GO_BUILD:/usr/local/share/go/cache" \
+                        -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                        -e GOCACHE=/usr/local/share/go/cache \
                         -w /app \
                         -e CGO_ENABLED=0 \
                         -e XDG_CACHE_HOME=/usr/local/share/go/cache \
@@ -414,7 +489,7 @@ pipeline {
         stage('Security') {
             parallel {
                 stage('Secret scan') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
                             if [ -n "${GIT_PREVIOUS_COMMIT:-}" ] && git cat-file -e "${GIT_PREVIOUS_COMMIT}^{commit}" 2>/dev/null; then
@@ -431,7 +506,7 @@ pipeline {
                     }
                 }
                 stage('Workflow policy') {
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
                             bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
@@ -441,13 +516,17 @@ pipeline {
                 }
                 stage('Vulnerability scan') {
                     when { expression { fileExists('go.sum') } }
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
+                            mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                             docker run --rm \
                                 -v "$WORKSPACE:/app" \
+                                -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
                                 -v "${GO_CACHE}:/usr/local/share/go/pkg/mod" \
                                 -v "${GO_BUILD}:/usr/local/share/go/cache" \
+                                -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                                -e GOCACHE=/usr/local/share/go/cache \
                                 -w /app \
                                 -e CGO_ENABLED=0 \
                                 casjaysdev/go:latest sh -c "go generate ./src/swagger && govulncheck ./..."
@@ -456,7 +535,7 @@ pipeline {
                 }
                 stage('Image scan') {
                     when { expression { fileExists('docker/Dockerfile') } }
-                    agent { label 'amd64' }
+                    agent { label "${env.BUILD_NODE}" }
                     steps {
                         sh '''
                             docker build -t local/scan-target:ci -f docker/Dockerfile .
@@ -476,7 +555,7 @@ pipeline {
 
         // Stable Release - matches release.yml (tag push only)
         stage('Release: Stable') {
-            agent { label 'amd64' }
+            agent { label "${env.BUILD_NODE}" }
             when {
                 expression { env.BUILD_TYPE == 'release' }
             }
@@ -496,10 +575,16 @@ pipeline {
                 '''
                 // SBOM tooling lives in the build image - never install it on the agent
                 sh '''
+                    mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                     docker run --rm \
                         --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                         -v ${WORKSPACE}:/app \
+                        -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
+                        -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
+                        -v ${GO_BUILD}:/usr/local/share/go/cache \
                         -w /app \
+                        -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                        -e GOCACHE=/usr/local/share/go/cache \
                         -e GOFLAGS=-buildvcs=false \
                         casjaysdev/go:latest \
                         cyclonedx-gomod mod -json -output "${RELDIR}/${PROJECT_NAME}-${VERSION}-sbom.cdx.json"
@@ -510,13 +595,14 @@ pipeline {
                     sha256sum $FILES > sha256.txt
                     sha512sum $FILES > sha512.txt
                 '''
-                archiveArtifacts artifacts: 'releases/*', fingerprint: true
+                sh 'mkdir -p "${WORKSPACE}/binaries" && cp -a "${RELDIR}/." "${WORKSPACE}/binaries/"'
+                archiveArtifacts artifacts: 'binaries/*', fingerprint: true
             }
         }
 
         // Beta Release - matches beta.yml (beta branch only)
         stage('Release: Beta') {
-            agent { label 'amd64' }
+            agent { label "${env.BUILD_NODE}" }
             when {
                 expression { env.BUILD_TYPE == 'beta' }
             }
@@ -533,10 +619,16 @@ pipeline {
                 '''
                 // SBOM tooling lives in the build image - never install it on the agent
                 sh '''
+                    mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                     docker run --rm \
                         --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                         -v ${WORKSPACE}:/app \
+                        -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
+                        -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
+                        -v ${GO_BUILD}:/usr/local/share/go/cache \
                         -w /app \
+                        -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                        -e GOCACHE=/usr/local/share/go/cache \
                         -e GOFLAGS=-buildvcs=false \
                         casjaysdev/go:latest \
                         cyclonedx-gomod mod -json -output "${RELDIR}/${PROJECT_NAME}-${VERSION}-sbom.cdx.json"
@@ -547,13 +639,14 @@ pipeline {
                     sha256sum $FILES > sha256.txt
                     sha512sum $FILES > sha512.txt
                 '''
-                archiveArtifacts artifacts: 'releases/*', fingerprint: true
+                sh 'mkdir -p "${WORKSPACE}/binaries" && cp -a "${RELDIR}/." "${WORKSPACE}/binaries/"'
+                archiveArtifacts artifacts: 'binaries/*', fingerprint: true
             }
         }
 
         // Devel Release - matches devel.yml (main/master + scheduled)
         stage('Release: Devel') {
-            agent { label 'amd64' }
+            agent { label "${env.BUILD_NODE}" }
             when {
                 expression { env.BUILD_TYPE == 'devel' }
             }
@@ -573,10 +666,16 @@ pipeline {
                 '''
                 // SBOM tooling lives in the build image - never install it on the agent
                 sh '''
+                    mkdir -p "$BINDIR" "$RELDIR" "$GO_CACHE" "$GO_BUILD"
                     docker run --rm \
                         --name "${PROJECT_NAME}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
                         -v ${WORKSPACE}:/app \
+                        -v ${PROJECT_TMP_DIR}:${PROJECT_TMP_DIR} \
+                        -v ${GO_CACHE}:/usr/local/share/go/pkg/mod \
+                        -v ${GO_BUILD}:/usr/local/share/go/cache \
                         -w /app \
+                        -e GOMODCACHE=/usr/local/share/go/pkg/mod \
+                        -e GOCACHE=/usr/local/share/go/cache \
                         -e GOFLAGS=-buildvcs=false \
                         casjaysdev/go:latest \
                         cyclonedx-gomod mod -json -output "${RELDIR}/${PROJECT_NAME}-${VERSION}-sbom.cdx.json"
@@ -587,13 +686,14 @@ pipeline {
                     sha256sum $FILES > sha256.txt
                     sha512sum $FILES > sha512.txt
                 '''
-                archiveArtifacts artifacts: 'releases/*', fingerprint: true
+                sh 'mkdir -p "${WORKSPACE}/binaries" && cp -a "${RELDIR}/." "${WORKSPACE}/binaries/"'
+                archiveArtifacts artifacts: 'binaries/*', fingerprint: true
             }
         }
 
         // Docker - matches docker.yml (main branch and version/beta tags)
         stage('Docker') {
-            agent { label 'amd64' }
+            agent { label "${env.BUILD_NODE}" }
             when {
                 anyOf {
                     branch 'main'
@@ -679,7 +779,7 @@ pipeline {
 
         // Docker Devel - matches docker.yml build-devel job (main pushes and daily cron)
         stage('Docker: Devel') {
-            agent { label 'amd64' }
+            agent { label "${env.BUILD_NODE}" }
             when {
                 branch 'main'
             }
@@ -746,6 +846,13 @@ pipeline {
 
     post {
         always {
+            script {
+                if (env.PROJECT_RUN_DIR && env.BUILD_NODE) {
+                    node(env.BUILD_NODE) {
+                        sh 'rm -r -- "$PROJECT_RUN_DIR"'
+                    }
+                }
+            }
             cleanWs()
         }
     }

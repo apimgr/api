@@ -12,23 +12,20 @@ fi
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 REMOTE_URL="$(git remote get-url origin 2>/dev/null || true)"
-PROJECT_ORG="$(sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' <<<"$REMOTE_URL")"
-PROJECT_NAME="$(basename "$PROJECT_ROOT")"
+PROJECT_NAME="$(sed -nE 's/^project_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
+PROJECT_ORG="$(sed -nE 's/^project_org:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
+PROJECT_NAME="${PROJECT_NAME:-$(sed -E 's#.*[:/]([^/]+)(\.git)?$#\1#' <<<"$REMOTE_URL")}"
+PROJECT_ORG="${PROJECT_ORG:-$(sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' <<<"$REMOTE_URL")}"
+PROJECT_NAME="${PROJECT_NAME:-$(basename "$PROJECT_ROOT")}"
 INTERNAL_NAME="$(sed -nE 's/^internal_name:[[:space:]]*([^[:space:]]+).*$/\1/p' IDEA.md | head -n1)"
 PROJECT_ORG="${PROJECT_ORG:-$(basename "$(dirname "$PROJECT_ROOT")")}"
 INTERNAL_NAME="${INTERNAL_NAME:-$PROJECT_NAME}"
 CLI_NAME="${PROJECT_NAME}-cli"
-BIN_DIR="${BINDIR:-}"
-BUILD_BIN_DIR_CREATED=0
-if [ -z "$BIN_DIR" ]; then
-  BUILD_TEMP_ROOT="/tmp/${PROJECT_ORG}"
-  mkdir -p "$BUILD_TEMP_ROOT"
-  BIN_DIR="$(mktemp -d "$BUILD_TEMP_ROOT/${INTERNAL_NAME}-build-XXXXXX")"
-  BUILD_BIN_DIR_CREATED=1
-elif [[ "$BIN_DIR" != /* ]]; then
+BIN_DIR="${BINDIR:-${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/go/bin}"
+if [[ "$BIN_DIR" != /* ]]; then
   BIN_DIR="$PROJECT_ROOT/$BIN_DIR"
 fi
-BUILD_RELEASE_DIR="${BIN_DIR}-release"
+BUILD_RELEASE_DIR="${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/go/release"
 TEST_PORT="64580"
 RUN_ID="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 DOCKER_MEM="${DOCKER_MEM:-4g}"
@@ -53,9 +50,6 @@ __cleanup() {
   fi
   if [ "$NETWORK_CREATED" -eq 1 ]; then
     timeout "$DOCKER_TIMEOUT" docker network rm "$NETWORK_NAME" >/dev/null || status=1
-  fi
-  if [ "$BUILD_BIN_DIR_CREATED" -eq 1 ]; then
-    make clean BINDIR="$BIN_DIR" RELDIR="$BUILD_RELEASE_DIR" >/dev/null || status=1
   fi
   exit "$status"
 }
@@ -99,10 +93,11 @@ pass() { echo "PASS: $*"; }
 apk add --no-cache curl bash file jq tor i2pd tzdata ca-certificates >/dev/null
 SERVER="/app/${PROJECT_NAME}"
 CLIENT="/app/${CLI_NAME}"
-mkdir -p "${TMPDIR:-/tmp}/${PROJECT_ORG}"
+RUNS_DIR="${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/runs"
+mkdir -p "$RUNS_DIR"
 # Permit traversal to private test roots without exposing directory listings.
-chmod 0711 "${TMPDIR:-/tmp}/${PROJECT_ORG}"
-TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
+chmod 0711 "${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}" "${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}" "$RUNS_DIR"
+TEST_ROOT="$(mktemp -d "$RUNS_DIR/${INTERNAL_NAME}-XXXXXX")"
 mkdir -p "$TEST_ROOT/config" "$TEST_ROOT/data" "$TEST_ROOT/cache" "$TEST_ROOT/log"
 # The server drops to its service account and must traverse its private test root.
 chmod 0711 "$TEST_ROOT"
@@ -158,7 +153,7 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -rf "$TEST_ROOT"
+  rm -r -- "$TEST_ROOT"
 }
 trap cleanup EXIT
 trap 'exit 130' INT

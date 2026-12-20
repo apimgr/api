@@ -41,8 +41,9 @@ fi
 echo "✓ All licenses are compatible"
 
 echo "Generating license report..."
-mkdir -p "${TMPDIR:-/tmp}/${PROJECT_ORG}"
-LICDIR="$(mktemp -d "${TMPDIR:-/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")"
+RUNS_DIR="${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/runs"
+mkdir -p "$RUNS_DIR"
+LICDIR="$(mktemp -d "$RUNS_DIR/${INTERNAL_NAME}-XXXXXX")"
 chmod 700 "$LICDIR"
 trap 'find "$LICDIR" -depth -delete' EXIT
 go-licenses csv ./src/... "${IGNORE_ARGS[@]}" > "$LICDIR/licenses.csv"
