@@ -42,6 +42,7 @@ func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 			getBodyLength, err := io.Copy(io.Discard, getResponse.Body)
 			require.NoError(t, err)
 			require.NoError(t, getResponse.Body.Close())
+			productStateBeforeHEAD := snapshotRFC9110ProductDatabaseState(t)
 
 			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+requestPath, nil)
 			require.NoError(t, err)
@@ -65,6 +66,7 @@ func TestRFC9110Section932HEADMatchesEveryEnabledAPIGetRoute(t *testing.T) {
 			body, err := io.ReadAll(headResponse.Body)
 			require.NoError(t, err)
 			require.Empty(t, body)
+			require.Equal(t, productStateBeforeHEAD, snapshotRFC9110ProductDatabaseState(t), "HEAD must not mutate persistent product state")
 		})
 	}
 }

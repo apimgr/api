@@ -246,6 +246,7 @@ func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
 			_, err = io.Copy(io.Discard, getResponse.Body)
 			require.NoError(t, err)
 			require.NoError(t, getResponse.Body.Close())
+			productStateBeforeHEAD := snapshotRFC9110ProductDatabaseState(t)
 
 			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+pagePath, nil)
 			require.NoError(t, err)
@@ -270,6 +271,7 @@ func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
 			headBody, err := io.ReadAll(headResponse.Body)
 			require.NoError(t, err)
 			require.Empty(t, headBody)
+			require.Equal(t, productStateBeforeHEAD, snapshotRFC9110ProductDatabaseState(t), "HEAD must not mutate persistent product state")
 		})
 	}
 }
