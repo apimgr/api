@@ -174,7 +174,10 @@ func TestRFC9110Section932HEADHealthResponseMatchesGET(t *testing.T) {
 	client := httpServer.Client()
 	url := httpServer.URL + "/api/v1/server/healthz"
 
-	getResponse, err := client.Get(url)
+	getRequest, err := http.NewRequest(http.MethodGet, url, nil)
+	require.NoError(t, err)
+	getRequest.Header.Set("Accept-Encoding", "identity")
+	getResponse, err := client.Do(getRequest)
 	require.NoError(t, err)
 	getBody, err := io.ReadAll(getResponse.Body)
 	require.NoError(t, err)
@@ -183,6 +186,7 @@ func TestRFC9110Section932HEADHealthResponseMatchesGET(t *testing.T) {
 
 	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
 	require.NoError(t, err)
+	headRequest.Header.Set("Accept-Encoding", "identity")
 	headResponse, err := client.Do(headRequest)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, headResponse.Body.Close()) }()
@@ -349,6 +353,7 @@ func TestRFC9110Section932HEADDoesNotTriggerBuildStampPurge(t *testing.T) {
 
 	getRequest, err := http.NewRequest(http.MethodGet, url, nil)
 	require.NoError(t, err)
+	getRequest.Header.Set("Accept-Encoding", "identity")
 	getRequest.AddCookie(&http.Cookie{Name: buildCookieName, Value: "stale-build"})
 	getResponse, err := client.Do(getRequest)
 	require.NoError(t, err)
@@ -361,6 +366,7 @@ func TestRFC9110Section932HEADDoesNotTriggerBuildStampPurge(t *testing.T) {
 
 	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
 	require.NoError(t, err)
+	headRequest.Header.Set("Accept-Encoding", "identity")
 	headRequest.AddCookie(&http.Cookie{Name: buildCookieName, Value: "stale-build"})
 	headResponse, err := client.Do(headRequest)
 	require.NoError(t, err)

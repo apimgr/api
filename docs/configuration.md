@@ -19,7 +19,7 @@ The server never splits or reshuffles ordinary settings between files. When it c
 | `server.mode`, `branding` | Runtime mode and application identity |
 | `config.dir`, `data.dir`, `cache.dir`, `log.dir`, `backup.dir` | Application directories; flags and environment variables take priority |
 | `limit` | HTTP request body and connection timeouts |
-| `compression` | Gzip response compression, level, and MIME types |
+| `compression` | Gzip and Brotli response compression, level, and MIME types |
 | `db`, `cache` | Database and optional cache connections |
 | `debug` | Explicitly enabled diagnostics, profiling, and verbose request/query/cache logging |
 | `ssl` | TLS and certificate automation |
@@ -54,7 +54,7 @@ The operator mailbox `contact.admin.email` has no generated default. Set it to t
 
 ## Response compression
 
-Gzip compression is enabled by default at level 5 for HTML, CSS, JavaScript, JSON, and XML responses. `level` must be between 1 and 9; invalid levels or MIME lists use the built-in defaults with a warning.
+Gzip and Brotli compression are enabled by default at level 5 for HTML, CSS, JavaScript, JSON, and XML responses. The server selects a coding accepted by the request, honors `Accept-Encoding` quality weights, and adds `Vary: Accept-Encoding` to identity responses. `level` must be between 1 and 9; invalid levels or MIME lists use the built-in defaults with a warning.
 
 ```yaml
 compression:

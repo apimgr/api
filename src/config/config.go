@@ -123,7 +123,7 @@ type ServerLimitsConfig struct {
 	IdleTimeout  string `yaml:"idle_timeout"`
 }
 
-// CompressionConfig controls gzip response compression per AI.md PART 12.
+// CompressionConfig controls gzip and Brotli response compression per AI.md PART 12.
 type CompressionConfig struct {
 	Enabled bool     `yaml:"enabled"`
 	Level   int      `yaml:"level"`

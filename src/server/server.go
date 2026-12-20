@@ -94,7 +94,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	}))
 	r.Use(middleware.Recoverer)
 	if cfg.Server.Compression.Enabled {
-		r.Use(middleware.Compress(cfg.Server.Compression.Level, cfg.Server.Compression.Types...))
+		r.Use(responseCompressionMiddleware(cfg.Server.Compression.Level, cfg.Server.Compression.Types...))
 	}
 	r.Use(outputSanitizationMiddleware(cfg))
 	r.Use(apiCachePolicyMiddleware(func() []swagger.Route { return apiCacheRoutes }))

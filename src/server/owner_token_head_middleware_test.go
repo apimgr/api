@@ -14,6 +14,8 @@ import (
 
 func TestRFC9110Section932HEADFullMiddlewareDoesNotQueueOwnerUsage(t *testing.T) {
 	cfg := newTestConfig(t)
+	cfg.Server.RateLimit.Read.Requests = 10000
+	cfg.Server.RateLimit.GlobalBurst = 10000
 	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
 	t.Cleanup(func() { require.NoError(t, database.Close()) })
 	require.NoError(t, database.EnsureAppSecrets(t.Context()))

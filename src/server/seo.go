@@ -346,7 +346,7 @@ func writeXMLDocument(w http.ResponseWriter, r *http.Request, document any, modi
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Last-Modified", lastModified.Format(http.TimeFormat))
-	w.Header().Set("Vary", "Host, X-Forwarded-Host, X-Forwarded-Proto, X-Forwarded-Port, X-Forwarded-Prefix")
+	w.Header().Add("Vary", "Host, X-Forwarded-Host, X-Forwarded-Proto, X-Forwarded-Port, X-Forwarded-Prefix")
 	if status := httpConditionalStatus(r, etag, lastModified); status != 0 {
 		w.WriteHeader(status)
 		return
