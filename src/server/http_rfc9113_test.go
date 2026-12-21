@@ -255,6 +255,29 @@ func TestRFC9113Section652ServerNeverEnablesPush(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section652InvalidEnablePushValueCausesProtocolError(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteSettings(http2.Setting{
+		ID:  http2.SettingEnablePush,
+		Val: 2,
+	}))
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section65SettingsAckWithPayloadCausesFrameSizeError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
