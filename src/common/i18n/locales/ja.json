@@ -1145,6 +1145,7 @@
     "status_not_healthy": "エラー: ヘルスエンドポイントの状態は {status} です。\n",
     "status_running": "サービスは実行中です\n",
     "status_unexpected_http": "エラー: ヘルスエンドポイントが HTTP {status} を返しました。\n",
+    "status_output_failed": "エラー: ステータス出力を書き込めません: {error}\n",
     "unknown_service_command": "エラー: 不明なサービスコマンド {command}。--service --help を参照してください。\n",
     "service_action_failed": "エラー: サービス操作に失敗しました: {error}\n",
     "unknown_maintenance_command": "エラー: 不明なメンテナンスコマンド {command}。--maintenance --help を参照してください。\n",

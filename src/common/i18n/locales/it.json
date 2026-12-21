@@ -1163,6 +1163,7 @@
     "status_not_healthy": "Errore: il controllo dello stato segnala {status}.\n",
     "status_running": "Il servizio è in esecuzione\n",
     "status_unexpected_http": "Errore: il controllo dello stato ha restituito HTTP {status}.\n",
+    "status_output_failed": "Errore: impossibile scrivere l’output dello stato: {error}\n",
     "unknown_service_command": "Errore: comando di servizio sconosciuto {command}. Esegui --service --help.\n",
     "service_action_failed": "Errore: operazione del servizio non riuscita: {error}\n",
     "unknown_maintenance_command": "Errore: comando di manutenzione sconosciuto {command}. Esegui --maintenance --help.\n",

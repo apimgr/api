@@ -1156,6 +1156,7 @@
     "status_not_healthy": "Error: el endpoint de salud informa {status}.\n",
     "status_running": "El servicio está en ejecución\n",
     "status_unexpected_http": "Error: el endpoint de salud devolvió HTTP {status}.\n",
+    "status_output_failed": "Error: no se pudo escribir la salida del estado: {error}\n",
     "unknown_service_command": "Error: comando de servicio desconocido {command}. Ejecuta --service --help.\n",
     "service_action_failed": "Error: falló la operación del servicio: {error}\n",
     "unknown_maintenance_command": "Error: comando de mantenimiento desconocido {command}. Ejecuta --maintenance --help.\n",

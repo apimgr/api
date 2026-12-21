@@ -44,11 +44,11 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   system trust defaults, configured CA verification, endpoint isolation,
   HTTP-to-HTTPS activation, and the `sslmode=disable` conflict.
 - [x] Browser E2E covers replacement of a previous-build service worker across
-  two loads, and page online-state recovery after a 10-second offline window.
+  two loads, and service-worker navigation recovery after a 10-second server
+  outage. It verifies the synthesized retry page's content, return link,
+  10-second refresh and automatic successful reload without manual action.
 
 ## Unresolved
-- [ ] AI.md PART 16 browser coverage still needs to prove the synthesized
-  offline fallback's timed retry loads the online page without manual reload.
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the
   required normative-reference inventory and per-MUST conformance test or
   explicit non-goal mapping from AI.md PART 14.

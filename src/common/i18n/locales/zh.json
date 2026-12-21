@@ -1145,6 +1145,7 @@
     "status_not_healthy": "错误：健康检查端点报告状态 {status}。\n",
     "status_running": "服务正在运行\n",
     "status_unexpected_http": "错误：健康检查端点返回 HTTP {status}。\n",
+    "status_output_failed": "错误：无法写入状态输出：{error}\n",
     "unknown_service_command": "错误：未知服务命令 {command}。请运行 --service --help。\n",
     "service_action_failed": "错误：服务操作失败：{error}\n",
     "unknown_maintenance_command": "错误：未知维护命令 {command}。请运行 --maintenance --help。\n",

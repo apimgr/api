@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -489,36 +490,83 @@ func TestTier3ServiceWorkerRecoversAfterOfflineWindow(t *testing.T) {
 		t.Fatalf("wait for installed service worker: ready=%t error=%v", workerReady, err)
 	}
 
-	if err := setBrowserOffline(ctx, true); err != nil {
-		t.Fatalf("take browser and service-worker requests offline: %v", err)
+	offlinePath := "/categories?offline-recovery-e2e=" + time.Now().Format("20060102150405.000000000")
+	if suite.cmd == nil || suite.cmd.Process == nil {
+		t.Fatal("test server process is unavailable")
 	}
-	const offlinePath = "/offline-recovery-e2e-unique-page"
-	if err := chromedp.Run(ctx,
-		chromedp.Navigate(suite.secureURL+offlinePath),
-		chromedp.WaitReady("body", chromedp.ByQuery),
-	); err != nil {
-		t.Fatalf("load offline fallback: %v", err)
+	if err := suite.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatalf("stop the server to create an unreachable navigation: %v", err)
 	}
-	var offlinePageUsable bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('main') !== null`, &offlinePageUsable)); err != nil || !offlinePageUsable {
-		t.Fatalf("offline navigation did not render a usable page: usable=%t error=%v", offlinePageUsable, err)
+	blockedAt := time.Now()
+	defer func() { _ = suite.cmd.Process.Signal(syscall.SIGCONT) }()
+	if err := chromedp.Run(ctx, chromedp.Navigate(suite.secureURL+offlinePath)); err != nil {
+		t.Fatalf("load synthesized service-worker fallback: %v", err)
 	}
-	var offlineStateVisible bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`!navigator.onLine && !document.getElementById('offline-indicator').hidden`, &offlineStateVisible)); err != nil || !offlineStateVisible {
-		t.Fatalf("offline page did not reflect the disconnected state: visible=%t error=%v", offlineStateVisible, err)
+	var fallbackHTML string
+	if err := chromedp.Run(ctx, chromedp.OuterHTML("html", &fallbackHTML)); err != nil {
+		t.Fatalf("capture synthesized retry page: %v", err)
 	}
-	if err := chromedp.Run(ctx, chromedp.Sleep(10*time.Second)); err != nil {
-		t.Fatalf("keep browser offline for the required window: %v", err)
+	if !strings.Contains(fallbackHTML, "The site did not respond") ||
+		!strings.Contains(fallbackHTML, `<meta name="color-scheme" content="dark light">`) ||
+		!strings.Contains(fallbackHTML, `<meta http-equiv="refresh" content="10">`) ||
+		!strings.Contains(fallbackHTML, offlinePath) {
+		t.Fatalf("navigation did not show the synthesized retry page: %s", fallbackHTML)
 	}
-	if err := setBrowserOffline(ctx, false); err != nil {
-		t.Fatalf("restore browser and service-worker network: %v", err)
+	if remaining := 10*time.Second - time.Since(blockedAt); remaining > 0 {
+		if err := chromedp.Run(ctx, chromedp.Sleep(remaining)); err != nil {
+			t.Fatalf("hold the navigation offline for ten seconds: %v", err)
+		}
+	}
+	previousLoad := rec.loadCount()
+	if err := suite.cmd.Process.Signal(syscall.SIGCONT); err != nil {
+		t.Fatalf("resume the server after the offline window: %v", err)
+	}
+	if err := rec.waitForLoadAfter(ctx, previousLoad); err != nil {
+		t.Fatalf("wait for the automatic retry navigation: %v", err)
 	}
 	var recovered bool
-	if err := chromedp.Run(ctx, chromedp.Poll(`navigator.onLine && document.querySelector('main') !== null && document.getElementById('offline-indicator').hidden`, &recovered)); err != nil || !recovered {
-		t.Fatalf("page did not recover its online state after connectivity returned: recovered=%t error=%v", recovered, err)
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`location.pathname === '/categories' && document.querySelector('main h1') !== null && !document.querySelector('meta[http-equiv="refresh"]')`, &recovered)); err != nil || !recovered {
+		t.Fatalf("service worker retry did not load the online page without a manual reload: recovered=%t error=%v", recovered, err)
+	}
+
+	offlineCtx, offlineRec := newTab(t, false)
+	if err := emulateInstalledApp(offlineCtx); err != nil {
+		t.Fatalf("emulate a second installed app: %v", err)
+	}
+	if err := chromedp.Run(offlineCtx,
+		chromedp.Navigate(suite.secureURL+"/"),
+		chromedp.WaitReady("main", chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("load the page before the offline window: %v", err)
+	}
+	var offlineWorkerReady bool
+	if err := chromedp.Run(offlineCtx, chromedp.Evaluate(ready, &offlineWorkerReady, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil || !offlineWorkerReady {
+		t.Fatalf("wait for the offline-window service worker: ready=%t error=%v", offlineWorkerReady, err)
+	}
+	if err := setBrowserOffline(offlineCtx, true); err != nil {
+		t.Fatalf("take browser and service-worker requests offline: %v", err)
+	}
+	var offlineStateVisible bool
+	if err := chromedp.Run(offlineCtx, chromedp.Poll(`!navigator.onLine && !document.getElementById('offline-indicator').hidden`, &offlineStateVisible)); err != nil || !offlineStateVisible {
+		t.Fatalf("page did not show its offline state: visible=%t error=%v", offlineStateVisible, err)
+	}
+	if err := chromedp.Run(offlineCtx, chromedp.Sleep(10*time.Second)); err != nil {
+		t.Fatalf("keep browser offline for the required window: %v", err)
+	}
+	if err := setBrowserOffline(offlineCtx, false); err != nil {
+		t.Fatalf("restore browser and service-worker network: %v", err)
+	}
+	var offlinePageRecovered bool
+	if err := chromedp.Run(offlineCtx, chromedp.Poll(`navigator.onLine && document.querySelector('main') !== null && document.getElementById('offline-indicator').hidden`, &offlinePageRecovered)); err != nil || !offlinePageRecovered {
+		t.Fatalf("page did not recover its online state after the offline window: recovered=%t error=%v", offlinePageRecovered, err)
 	}
 	if errors := rec.consoleErrors(); len(errors) > 0 {
 		t.Fatalf("page logged browser console errors after recovery: %v", errors)
+	}
+	if errors := offlineRec.consoleErrors(); len(errors) > 0 {
+		t.Fatalf("page logged browser console errors after the offline window: %v", errors)
 	}
 }
 

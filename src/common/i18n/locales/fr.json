@@ -1152,6 +1152,7 @@
     "status_not_healthy": "Erreur : le point de santé signale {status}.\n",
     "status_running": "Le service est en cours d’exécution\n",
     "status_unexpected_http": "Erreur : le point de santé a renvoyé HTTP {status}.\n",
+    "status_output_failed": "Erreur : impossible d’écrire la sortie d’état : {error}\n",
     "unknown_service_command": "Erreur : commande de service inconnue {command}. Consultez --service --help.\n",
     "service_action_failed": "Erreur : l’opération du service a échoué : {error}\n",
     "unknown_maintenance_command": "Erreur : commande de maintenance inconnue {command}. Consultez --maintenance --help.\n",

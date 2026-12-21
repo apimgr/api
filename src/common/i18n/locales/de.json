@@ -1152,6 +1152,7 @@
     "status_not_healthy": "Fehler: Gesundheitsendpunkt meldet {status}.\n",
     "status_running": "Dienst läuft\n",
     "status_unexpected_http": "Fehler: Gesundheitsendpunkt antwortete mit HTTP {status}.\n",
+    "status_output_failed": "Fehler: Statusausgabe konnte nicht geschrieben werden: {error}\n",
     "unknown_service_command": "Fehler: unbekannter Dienstbefehl {command}. Hilfe: --service --help.\n",
     "service_action_failed": "Fehler: Dienstvorgang fehlgeschlagen: {error}\n",
     "unknown_maintenance_command": "Fehler: unbekannter Wartungsbefehl {command}. Hilfe: --maintenance --help.\n",

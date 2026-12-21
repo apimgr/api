@@ -1378,8 +1378,13 @@ func portNumber(value string) int {
 func checkStatus() {
 	cfg, err := config.Load(nil)
 	if err != nil {
-		fmt.Fprintln(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"))
-		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_config_error", map[string]string{"error": err.Error()}))
+		if writeErr := writeStatusOutput(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"), true); writeErr != nil {
+			reportStatusWriteFailure(os.Stderr, writeErr)
+			os.Exit(1)
+		}
+		if writeStatusOutput(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_config_error", map[string]string{"error": err.Error()}), false) != nil {
+			os.Exit(1)
+		}
 		os.Exit(1)
 	}
 	addr := fmt.Sprintf("http://localhost:%s/healthz", cfg.Server.Port)
@@ -1387,19 +1392,49 @@ func checkStatus() {
 	client := &http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(addr)
 	if err != nil {
-		fmt.Fprintln(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.status_not_running"))
-		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_query_failed", map[string]string{"error": err.Error()}))
+		if writeErr := writeStatusOutput(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.status_not_running"), true); writeErr != nil {
+			reportStatusWriteFailure(os.Stderr, writeErr)
+			os.Exit(1)
+		}
+		if writeStatusOutput(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_query_failed", map[string]string{"error": err.Error()}), false) != nil {
+			os.Exit(1)
+		}
 		os.Exit(1)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if statusResponseExitCode(resp, cfg.Server.Port, config.GetConfigPath(), os.Stdout, os.Stderr) != 0 {
 		os.Exit(1)
 	}
-	printStatusProcess(cfg, os.Stdout, os.Stderr)
+	if err := printStatusProcess(cfg, os.Stdout, os.Stderr); err != nil {
+		reportStatusWriteFailure(os.Stderr, err)
+		os.Exit(1)
+	}
 	os.Exit(0)
 }
 
-func printStatusProcess(cfg *config.ServerConfig, stdout, stderr io.Writer) {
+func writeStatusOutput(writer io.Writer, message string, newline bool) error {
+	if newline {
+		if _, err := fmt.Fprintln(writer, message); err != nil {
+			return fmt.Errorf("write status output: %w", err)
+		}
+		return nil
+	}
+	if _, err := fmt.Fprint(writer, message); err != nil {
+		return fmt.Errorf("write status output: %w", err)
+	}
+	return nil
+}
+
+func reportStatusWriteFailure(stderr io.Writer, err error) {
+	message := i18n.TranslateFormat(appmode.GetLang(), "cli.status_output_failed", map[string]string{
+		"error": strings.TrimPrefix(err.Error(), "write status output: "),
+	})
+	if writeErr := writeStatusOutput(stderr, message, false); writeErr != nil {
+		return
+	}
+}
+
+func printStatusProcess(cfg *config.ServerConfig, stdout, stderr io.Writer) error {
 	if runtime.GOOS == "windows" {
 		status := sysservice.GetStatus()
 		state := i18n.Translate(appmode.GetLang(), "cli.service_state_unknown")
@@ -1409,11 +1444,10 @@ func printStatusProcess(cfg *config.ServerConfig, stdout, stderr io.Writer) {
 				state = i18n.Translate(appmode.GetLang(), "cli.service_state_running")
 			}
 		}
-		fmt.Fprint(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_service_state", map[string]string{"state": state}))
-		return
+		return writeStatusOutput(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_service_state", map[string]string{"state": state}), false)
 	}
 	if paths.IsRunningInContainer() || !cfg.Server.PIDFile {
-		return
+		return nil
 	}
 	pidPath := cfg.Runtime.PIDFile
 	if pidPath == "" {
@@ -1421,15 +1455,15 @@ func printStatusProcess(cfg *config.ServerConfig, stdout, stderr io.Writer) {
 	}
 	running, pid, err := pidfile.CheckPIDFile(pidPath)
 	if err != nil {
-		fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_process_unknown"))
-		fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_file_error", map[string]string{"error": err.Error()}))
-		return
+		if err := writeStatusOutput(stdout, i18n.Translate(appmode.GetLang(), "cli.status_process_unknown"), true); err != nil {
+			return err
+		}
+		return writeStatusOutput(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_file_error", map[string]string{"error": err.Error()}), false)
 	}
 	if running {
-		fmt.Fprint(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_running", map[string]string{"binary_name": filepath.Base(os.Args[0]), "pid": strconv.Itoa(pid)}))
-		return
+		return writeStatusOutput(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_running", map[string]string{"binary_name": filepath.Base(os.Args[0]), "pid": strconv.Itoa(pid)}), false)
 	}
-	fmt.Fprintln(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_not_running", map[string]string{"binary_name": filepath.Base(os.Args[0])}))
+	return writeStatusOutput(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_not_running", map[string]string{"binary_name": filepath.Base(os.Args[0])}), true)
 }
 
 func statusResponseExitCode(resp *http.Response, port, configPath string, stdout, stderr io.Writer) int {
@@ -1441,8 +1475,13 @@ func statusResponseExitCode(resp *http.Response, port, configPath string, stdout
 		if health.Status == "" {
 			health.Status = "unhealthy"
 		}
-		fmt.Fprintln(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_degraded", map[string]string{"status": health.Status}))
-		fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_not_healthy", map[string]string{"status": health.Status}))
+		if err := writeStatusOutput(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_degraded", map[string]string{"status": health.Status}), true); err != nil {
+			reportStatusWriteFailure(stderr, err)
+			return 1
+		}
+		if err := writeStatusOutput(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_not_healthy", map[string]string{"status": health.Status}), false); err != nil {
+			return 1
+		}
 		return 1
 	}
 	if resp.StatusCode == http.StatusOK {
@@ -1450,23 +1489,47 @@ func statusResponseExitCode(resp *http.Response, port, configPath string, stdout
 			Status string `json:"status"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&health); err != nil {
-			fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"))
-			fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_invalid_response", map[string]string{"error": err.Error()}))
+			if writeErr := writeStatusOutput(stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"), true); writeErr != nil {
+				reportStatusWriteFailure(stderr, writeErr)
+				return 1
+			}
+			if writeErr := writeStatusOutput(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_invalid_response", map[string]string{"error": err.Error()}), false); writeErr != nil {
+				return 1
+			}
 			return 1
 		}
 		if health.Status != "healthy" {
-			fmt.Fprintln(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_degraded", map[string]string{"status": health.Status}))
-			fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_not_healthy", map[string]string{"status": health.Status}))
+			if err := writeStatusOutput(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_degraded", map[string]string{"status": health.Status}), true); err != nil {
+				reportStatusWriteFailure(stderr, err)
+				return 1
+			}
+			if err := writeStatusOutput(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_not_healthy", map[string]string{"status": health.Status}), false); err != nil {
+				return 1
+			}
 			return 1
 		}
-		fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_running"))
-		fmt.Fprintf(stdout, "   Port: %s\n", port)
-		fmt.Fprintf(stdout, "   Config: %s\n", configPath)
+		if err := writeStatusOutput(stdout, i18n.Translate(appmode.GetLang(), "cli.status_running"), true); err != nil {
+			reportStatusWriteFailure(stderr, err)
+			return 1
+		}
+		if err := writeStatusOutput(stdout, fmt.Sprintf("   Port: %s", port), true); err != nil {
+			reportStatusWriteFailure(stderr, err)
+			return 1
+		}
+		if err := writeStatusOutput(stdout, fmt.Sprintf("   Config: %s", configPath), true); err != nil {
+			reportStatusWriteFailure(stderr, err)
+			return 1
+		}
 		return 0
 	}
 
-	fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"))
-	fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_unexpected_http", map[string]string{"status": strconv.Itoa(resp.StatusCode)}))
+	if err := writeStatusOutput(stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"), true); err != nil {
+		reportStatusWriteFailure(stderr, err)
+		return 1
+	}
+	if err := writeStatusOutput(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_unexpected_http", map[string]string{"status": strconv.Itoa(resp.StatusCode)}), false); err != nil {
+		return 1
+	}
 	return 1
 }
 

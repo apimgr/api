@@ -1180,6 +1180,7 @@
     "status_not_healthy": "خطأ: يشير مسار الصحة إلى {status}.\n",
     "status_running": "الخدمة قيد التشغيل\n",
     "status_unexpected_http": "خطأ: أعاد مسار الصحة HTTP {status}.\n",
+    "status_output_failed": "خطأ: تعذرت كتابة مخرجات الحالة: {error}\n",
     "unknown_service_command": "خطأ: أمر خدمة غير معروف {command}. شغّل --service --help.\n",
     "service_action_failed": "خطأ: فشلت عملية الخدمة: {error}\n",
     "unknown_maintenance_command": "خطأ: أمر صيانة غير معروف {command}. شغّل --maintenance --help.\n",

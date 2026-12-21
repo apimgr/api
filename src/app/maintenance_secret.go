@@ -188,7 +188,10 @@ func authorizeSensitiveOperationWithWriter(cfg *config.ServerConfig, writer io.W
 // confirmSecretRotation requires the operator to type the secret name back,
 // since rotation is irreversible for anything already past its grace window.
 func confirmSecretRotation(name string) bool {
-	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.secret_confirmation_prompt", map[string]string{"name": name}))
+	if err := writeCLIOutput(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.secret_confirmation_prompt", map[string]string{"name": name})); err != nil {
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "write secret confirmation prompt", "error": err.Error()})
+		os.Exit(ioFailureExitCode(err))
+	}
 	var typed string
 	if _, err := fmt.Scanln(&typed); err != nil {
 		return false
@@ -198,6 +201,12 @@ func confirmSecretRotation(name string) bool {
 
 // printSecretHelp documents the secret subcommand surface.
 func printSecretHelp(binaryName string) {
-	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.secret_help", map[string]string{"binary_name": binaryName}))
-	fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
+	if err := writeCLIOutput(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.secret_help", map[string]string{"binary_name": binaryName})); err != nil {
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "write secret help", "error": err.Error()})
+		os.Exit(ioFailureExitCode(err))
+	}
+	if err := writeCLIOutput(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes")); err != nil {
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "write secret exit codes", "error": err.Error()})
+		os.Exit(ioFailureExitCode(err))
+	}
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -109,6 +110,11 @@ func cprintln(args ...interface{}) {
 		out = "\033[" + code + "m" + trimmed + "\033[0m\n"
 	}
 	fmt.Print(out)
+}
+
+func writeCLIOutput(writer io.Writer, message string) error {
+	_, err := fmt.Fprint(writer, message)
+	return err
 }
 
 // applyColorMode resolves --color against a config-file override, NO_COLOR,

@@ -125,6 +125,36 @@ func TestStatusResponseKeepsErrorsOnStderr(t *testing.T) {
 	})
 }
 
+func TestStatusResponseWriteFailureReturnsFailure(t *testing.T) {
+	previousLang := mode.GetLang()
+	mode.SetLang("en")
+	t.Cleanup(func() { mode.SetLang(previousLang) })
+
+	t.Run("stdout failure", func(t *testing.T) {
+		response := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"status":"healthy"}`))}
+		var stderr bytes.Buffer
+		require.Equal(t, 1, statusResponseExitCode(response, "64580", "/etc/api/server.yml", failingOutputWriter{}, &stderr))
+		require.Contains(t, stderr.String(), "could not write status output: io: read/write on closed pipe")
+	})
+
+	t.Run("stderr failure", func(t *testing.T) {
+		response := &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(""))}
+		var stdout bytes.Buffer
+		require.Equal(t, 1, statusResponseExitCode(response, "64580", "/etc/api/server.yml", &stdout, failingOutputWriter{}))
+	})
+}
+
+type failingOutputWriter struct{}
+
+func (failingOutputWriter) Write([]byte) (int, error) {
+	return 0, io.ErrClosedPipe
+}
+
+func TestCLIOutputWriteFailureReturnsError(t *testing.T) {
+	err := writeCLIOutput(failingOutputWriter{}, "prompt")
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+}
+
 func TestRestoredBackupPasswordUsesRequiredEnvironmentVariable(t *testing.T) {
 	key := strings.ToUpper(paths.ProjectName) + "_BACKUP_PASSWORD_NEW"
 	t.Setenv(key, "new-scheduled-backup-secret")

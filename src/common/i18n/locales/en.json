@@ -1156,6 +1156,7 @@
     "status_not_healthy": "Error: health endpoint reports {status}.\n",
     "status_running": "Service is running\n",
     "status_unexpected_http": "Error: health endpoint returned HTTP {status}.\n",
+    "status_output_failed": "Error: could not write status output: {error}\n",
     "unknown_service_command": "Error: unknown service command {command}. Run --service --help for usage.\n",
     "service_action_failed": "Error: service operation failed: {error}\n",
     "unknown_maintenance_command": "Error: unknown maintenance command {command}. Run --maintenance --help for usage.\n",

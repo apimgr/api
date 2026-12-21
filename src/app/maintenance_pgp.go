@@ -276,7 +276,9 @@ func readPGPReason() (string, error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return "", fmt.Errorf("private-key export requires an interactive terminal for the required reason")
 	}
-	fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.pgp_export_reason_prompt"))
+	if err := writeCLIOutput(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.pgp_export_reason_prompt")); err != nil {
+		return "", err
+	}
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return "", err
@@ -312,7 +314,9 @@ func writePGPExport(path string, data []byte, mode os.FileMode) error {
 }
 
 func confirmPGPAction(action string) bool {
-	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.pgp_confirmation_prompt", map[string]string{"action": action}))
+	if err := writeCLIOutput(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.pgp_confirmation_prompt", map[string]string{"action": action})); err != nil {
+		pgpFail("write confirmation prompt", err)
+	}
 	var typed string
 	if _, err := fmt.Scanln(&typed); err != nil {
 		return false
@@ -342,6 +346,10 @@ func pgpUsageError(usage string) {
 }
 
 func printPGPHelp(binaryName string) {
-	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.pgp_help", map[string]string{"binary_name": binaryName}))
-	fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
+	if err := writeCLIOutput(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.pgp_help", map[string]string{"binary_name": binaryName})); err != nil {
+		pgpFail("write PGP help", err)
+	}
+	if err := writeCLIOutput(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes")); err != nil {
+		pgpFail("write PGP exit codes", err)
+	}
 }
