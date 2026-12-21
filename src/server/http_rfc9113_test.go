@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -85,6 +86,50 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 	}
 	require.True(t, protocolError, "uppercase HTTP/2 field names require a PROTOCOL_ERROR")
 	require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
+}
+
+func TestRFC9113Section34InvalidConnectionPrefaceIsRejected(t *testing.T) {
+	called := false
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS12,
+		NextProtos:         []string{"h2"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.Equal(t, "h2", connection.ConnectionState().NegotiatedProtocol)
+	require.NoError(t, connection.SetDeadline(time.Now().Add(5*time.Second)))
+
+	_, err = io.WriteString(connection, "INVALID HTTP/2 PREFACE\r\n")
+	require.NoError(t, err)
+
+	framer := http2.NewFramer(connection, connection)
+	connectionError := false
+	for {
+		frame, readErr := framer.ReadFrame()
+		if readErr != nil {
+			if networkErr, ok := readErr.(net.Error); ok {
+				require.False(t, networkErr.Timeout(), "invalid connection preface must be rejected before the deadline")
+			}
+			require.True(t, errors.Is(readErr, io.EOF) || errors.Is(readErr, net.ErrClosed), "invalid connection preface must close the connection cleanly")
+			connectionError = true
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			connectionError = true
+			break
+		}
+	}
+	require.True(t, connectionError, "invalid connection preface must terminate the HTTP/2 connection")
+	require.False(t, called, "invalid connection preface must not reach the handler")
 }
 
 func TestRFC9113Section42FrameExceedingMaximumCausesFrameSizeError(t *testing.T) {
