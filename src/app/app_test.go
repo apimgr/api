@@ -32,6 +32,8 @@ func TestHelpOutputDocumentsExitCodes(t *testing.T) {
 	t.Cleanup(func() { mode.SetLang(previousLang) })
 
 	serverHelp := captureHelpOutput(t, func() { printHelp("api") })
+	require.Contains(t, serverHelp, "65 invalid input")
+	require.Contains(t, serverHelp, "66 not found")
 	require.Contains(t, serverHelp, "69 service unavailable")
 	require.Contains(t, serverHelp, "74 I/O error")
 	require.Contains(t, serverHelp, "75 temporary failure, retry")
@@ -40,10 +42,33 @@ func TestHelpOutputDocumentsExitCodes(t *testing.T) {
 	require.True(t, strings.HasSuffix(strings.TrimSpace(serverHelp), "78 configuration cannot be used"))
 
 	maintenanceHelp := captureHelpOutput(t, func() { printMaintenanceHelp("api") })
+	require.Contains(t, maintenanceHelp, "65 invalid input")
+	require.Contains(t, maintenanceHelp, "66 not found")
 	require.Contains(t, maintenanceHelp, "69 required service unavailable")
 	require.Contains(t, maintenanceHelp, "74 I/O error")
 	require.Contains(t, maintenanceHelp, "77 permission denied")
 	require.True(t, strings.HasSuffix(strings.TrimSpace(maintenanceHelp), "78 configuration cannot be used"))
+
+	complianceHelp := captureHelpOutput(t, func() { printDataComplianceHelp("api") })
+	require.Contains(t, complianceHelp, "65 invalid input")
+	require.Contains(t, complianceHelp, "66 not found")
+	require.True(t, strings.HasSuffix(strings.TrimSpace(complianceHelp), "78 configuration cannot be used"))
+
+	updateHelp := captureHelpOutput(t, func() { printUpdateHelp("api") })
+	require.Contains(t, updateHelp, "65 invalid input")
+	require.Contains(t, updateHelp, "69 update service unavailable")
+	require.Contains(t, updateHelp, "74 I/O error")
+	require.Contains(t, updateHelp, "77 permission denied")
+	require.Contains(t, updateHelp, "78 invalid configuration")
+
+	for name, help := range map[string]string{
+		"tor":       captureHelpOutput(t, func() { printTorHelp("api") }),
+		"scheduler": captureHelpOutput(t, func() { require.Zero(t, printSchedulerHelp("api")) }),
+		"security":  captureHelpOutput(t, func() { printSecurityMaintenanceHelp("api") }),
+	} {
+		require.Containsf(t, help, "65 invalid input", "%s help is missing input code", name)
+		require.Containsf(t, help, "66", "%s help is missing not-found code", name)
+	}
 
 	serviceHelp := captureHelpOutput(t, func() { printServiceHelp("api") })
 	require.Contains(t, serviceHelp, "69 required service or resource unavailable")
@@ -62,6 +87,12 @@ func TestIOFailureExitCodeDistinguishesPermission(t *testing.T) {
 	require.Equal(t, 1, startupPIDFailureExitCode(fmt.Errorf("already running: %w", pidfile.ErrAlreadyRunning)))
 	require.Equal(t, exNoPerm, startupPIDFailureExitCode(os.ErrPermission))
 	require.Equal(t, exIOErr, startupPIDFailureExitCode(errors.New("disk full")))
+}
+
+func TestUpdateFailureExitCodeDistinguishesAvailabilityAndIO(t *testing.T) {
+	require.Equal(t, exUnavailable, updateFailureExitCode(errors.New("release service unavailable")))
+	require.Equal(t, exNoPerm, updateFailureExitCode(os.ErrPermission))
+	require.Equal(t, exIOErr, updateFailureExitCode(&os.PathError{Op: "write", Path: "update", Err: errors.New("disk failure")}))
 }
 
 func TestStatusResponseKeepsErrorsOnStderr(t *testing.T) {

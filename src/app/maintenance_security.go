@@ -240,6 +240,6 @@ func parseSecurityUpdateArgs(args []string) (database.SecurityReportUpdate, erro
 }
 
 func printSecurityMaintenanceHelp(binaryName string) {
-	cprintf("Security report maintenance\n\n  %s --maintenance security list [--status STATUS]\n  %s --maintenance security show TRACKING_ID\n  %s --maintenance security export TRACKING_ID [--output FILE]\n  %s --maintenance security update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]\n",
-		binaryName, binaryName, binaryName, binaryName)
+	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.security_maintenance_help", map[string]string{"binary_name": binaryName}))
+	cprintf("%s", i18n.Translate(appmode.GetLang(), "cli.security_exit_codes"))
 }

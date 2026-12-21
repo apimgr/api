@@ -347,5 +347,6 @@ func formatRetentionDays(days int) string {
 }
 
 func printDataComplianceHelp(binaryName string) {
-	cprintf("Data and compliance maintenance\n\n  %s --maintenance data export --owner <prefix> [--output FILE]\n  %s --maintenance data delete --owner <prefix> [--yes]\n  %s --maintenance compliance report\n\nRequires root or the operator token (server.token).\n", binaryName, binaryName, binaryName)
+	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.compliance_help", map[string]string{"binary_name": binaryName}))
+	cprintf("%s", i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
 }

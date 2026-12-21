@@ -673,8 +673,8 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	// Fail fast if any embedded translation catalog drifted from the
 	// canonical en.json key set (AI.md PART 30 build-time key validation).
 	if err := i18n.Validate(); err != nil {
-		cprintf("❌ Translation validation failed: %v\n", err)
-		return err
+		diagnostic := i18n.TranslateFormat(appmode.GetLang(), "cli.translation_validation_failed", map[string]string{"error": err.Error()})
+		return &ExitError{Code: 1, Err: errors.New(strings.TrimSuffix(diagnostic, "\n"))}
 	}
 
 	// Initialize the metrics registry from resolved config before any
@@ -1614,8 +1614,8 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 			case "--include-data":
 				includeData = true
 			default:
-				if filename != "" {
-					cprintf("❌ Unexpected backup argument: %s\n", argument)
+				if filename != "" || strings.HasPrefix(argument, "-") {
+					fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance backup [file] [--include-ssl] [--include-data]"}))
 					os.Exit(exUsage)
 				}
 				filename = argument
@@ -1703,19 +1703,19 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 func handleSetupCommand(binaryName string) {
 	hadConfigFiles := config.HasSourceFiles()
 	if !hadConfigFiles && !databaseIsEmpty(config.DefaultConfig()) && !paths.IsElevated() {
-		fmt.Fprintf(os.Stderr, "Error: setup already completed. To reconfigure, edit server.yml and restart the server, or run as root: sudo %s --maintenance setup\n", binaryName)
-		os.Exit(77)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.setup_already_complete", map[string]string{"binary_name": binaryName}))
+		os.Exit(exNoPerm)
 	}
 	cfg, err := config.Load(nil)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: failed to load configuration for setup: %v\n", err)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "load setup configuration", "error": err.Error()}))
 		os.Exit(exConfig)
 	}
 	firstRun := databaseIsEmpty(cfg)
 	elevated := paths.IsElevated()
 	if !firstRun && !elevated {
-		fmt.Fprintf(os.Stderr, "Error: setup already completed. To reconfigure, edit server.yml and restart the server, or run as root: sudo %s --maintenance setup\n", binaryName)
-		os.Exit(77)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.setup_already_complete", map[string]string{"binary_name": binaryName}))
+		os.Exit(exNoPerm)
 	}
 	if elevated {
 		if !confirmSetup() {
@@ -1724,18 +1724,18 @@ func handleSetupCommand(binaryName string) {
 		}
 	}
 	if hadConfigFiles {
-		fmt.Fprintf(os.Stderr, "Error: existing server.yml/server.d reset scope is awaiting a documented decision; no configuration files were changed.\n")
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "reset setup configuration", "error": "existing server.yml/server.d reset scope is awaiting a documented decision; no configuration files were changed"}))
 		os.Exit(1)
 	}
 	if !firstRun {
-		fmt.Fprintf(os.Stderr, "Error: setup reset requires the approved reset scope; no configuration files were changed.\n")
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "reset setup configuration", "error": "setup reset requires the approved reset scope; no configuration files were changed"}))
 		os.Exit(1)
 	}
 	cprintln("✅ First-run server configuration is initialized with defaults")
 }
 
 func confirmSetup() bool {
-	cprintf("Reset server configuration to defaults? Continue? [y/N] ")
+	cprintf("%s", i18n.Translate(appmode.GetLang(), "cli.setup_confirmation_prompt"))
 	var answer string
 	if _, err := fmt.Scanln(&answer); err != nil {
 		return false
@@ -1747,7 +1747,6 @@ func confirmSetup() bool {
 func printMaintenanceHelp(binaryName string) {
 	fmt.Print(i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_help", map[string]string{"binary_name": binaryName}))
 	printDataComplianceHelp(binaryName)
-	fmt.Print(i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
 }
 
 // checkForUpdate queries GitHub Releases for the newest release on the
@@ -1768,8 +1767,8 @@ func checkForUpdate() *update.Release {
 	defer cancel()
 	release, err := update.CheckForUpdate(ctx, Version, branch, buildEpoch())
 	if err != nil {
-		cprintf("❌ Update check failed: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "check for updates", "error": err.Error()}))
+		os.Exit(exUnavailable)
 	}
 	return release
 }
@@ -1797,15 +1796,15 @@ func handleUpdateCommand(cmd string, optionalArg string, binaryName string) {
 			return
 		}
 		if !paths.IsElevated() {
-			cprintf("❌ Updating the installed binary requires an elevated process. Retry with: sudo %s --update yes\n", binaryName)
-			return
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.update_privilege_required", map[string]string{"binary_name": binaryName}))
+			os.Exit(exNoPerm)
 		}
 		cprintf("⬇️ Installing %s...\n", release.TagName)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		if err := update.Install(ctx, release); err != nil {
-			cprintf("❌ Update failed: %v\n", err)
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "install update", "error": err.Error()}))
+			os.Exit(updateFailureExitCode(err))
 		}
 		cprintf("✅ Updated to %s\n", release.TagName)
 		// AI.md PART 17 requires an update_installed operator event for every
@@ -1821,8 +1820,8 @@ func handleUpdateCommand(cmd string, optionalArg string, binaryName string) {
 		// No managed service to restart: re-exec the freshly written binary
 		// in place so the running process picks up the new version.
 		if err := update.Restart(); err != nil {
-			cprintf("⚠️ Update installed but restart failed: %v\n", err)
-			cprintln("   Restart the process manually to run the new version")
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "restart after update; restart the process manually to run the new version", "error": err.Error()}))
+			os.Exit(1)
 		}
 
 	case "branch":
@@ -1832,21 +1831,21 @@ func handleUpdateCommand(cmd string, optionalArg string, binaryName string) {
 		}
 		if !update.ValidBranch(optionalArg) {
 			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.unknown_update_channel", map[string]string{"channel": optionalArg}))
-			os.Exit(exUsage)
+			os.Exit(exDataErr)
 		}
 		{
 			cfg, err := config.Load(nil)
 			if err != nil {
-				cprintf("❌ Failed to load config: %v\n", err)
-				os.Exit(1)
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "load update configuration", "error": err.Error()}))
+				os.Exit(exConfig)
 			}
 			if err := update.SetBranch(&cfg.Server.Update, optionalArg); err != nil {
-				cprintf("❌ %v\n", err)
-				os.Exit(1)
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "validate update channel", "error": err.Error()}))
+				os.Exit(exDataErr)
 			}
 			if err := config.Save(cfg); err != nil {
-				cprintf("❌ Failed to save config: %v\n", err)
-				os.Exit(1)
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "save update configuration", "error": err.Error()}))
+				os.Exit(ioFailureExitCode(err))
 			}
 			cprintf("✅ Update channel set to: %s\n", optionalArg)
 			cprintln("   This setting will be used for future update checks")
@@ -1860,6 +1859,19 @@ func handleUpdateCommand(cmd string, optionalArg string, binaryName string) {
 
 func printUpdateHelp(binaryName string) {
 	fmt.Print(i18n.TranslateFormat(appmode.GetLang(), "cli.update_help", map[string]string{"binary_name": binaryName, "version": Version}))
+	fmt.Print(i18n.Translate(appmode.GetLang(), "cli.update_exit_codes"))
+}
+
+func updateFailureExitCode(err error) int {
+	var pathErr *os.PathError
+	switch {
+	case errors.Is(err, os.ErrPermission), errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
+		return exNoPerm
+	case errors.As(err, &pathErr):
+		return exIOErr
+	default:
+		return exUnavailable
+	}
 }
 
 // Tor management commands. Per AI.md PART 31.1, the server binary already
@@ -2123,6 +2135,7 @@ func torImportKeys(path string, binaryName string) {
 
 func printTorHelp(binaryName string) {
 	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.tor_help", map[string]string{"binary_name": binaryName}))
+	cprintf("%s", i18n.Translate(appmode.GetLang(), "cli.tor_exit_codes"))
 }
 
 // Mode change handling

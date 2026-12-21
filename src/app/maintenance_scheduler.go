@@ -249,5 +249,8 @@ func printSchedulerHelp(binaryName string) int {
 	if _, err := fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.scheduler_help", map[string]string{"binary_name": binaryName})); err != nil {
 		return schedulerOutputFailure(err)
 	}
+	if _, err := fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.scheduler_exit_codes")); err != nil {
+		return schedulerOutputFailure(err)
+	}
 	return 0
 }

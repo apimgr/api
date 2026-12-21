@@ -73,7 +73,7 @@ api-cli --help
 
 `raw request` supports GET, POST, PUT, PATCH, and DELETE so API operations without a dedicated CLI command remain available. The CLI configuration supports an API version setting; its default is `v1`. The client also provides command groups, output formatting, shell completions, and an interactive terminal interface.
 
-Use `--help` on the server and client to see the exit codes each command can return. Usage errors return `2`; other documented codes identify invalid input, missing resources, unavailable services, permissions, and configuration failures.
+Use `--help` on the server and client, and on service, maintenance, update, and nested maintenance commands, to see the exit codes each command can return. Usage errors return `2`; other documented codes identify invalid input, missing resources, unavailable services, permissions, and configuration failures.
 
 ## Configuration
 

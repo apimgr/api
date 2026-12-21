@@ -320,8 +320,7 @@ func restoreCaller(cfg *config.ServerConfig, restorePath string, firstRun bool) 
 
 // confirmRestore requires an explicit yes before a destructive restore.
 func confirmRestore(restorePath string) bool {
-	cprintf("Restoring %s overwrites the current configuration and database. Continue? [y/N]: ",
-		filepath.Base(restorePath))
+	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.restore_confirmation_prompt", map[string]string{"filename": filepath.Base(restorePath)}))
 	var answer string
 	if _, err := fmt.Scanln(&answer); err != nil {
 		return false
