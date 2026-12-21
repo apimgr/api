@@ -30,8 +30,6 @@ func apiCachePolicyMiddleware(routes func() []swagger.Route) func(http.Handler) 
 				!apiCachePathIsVisitorIndependent(r.URL.Path)
 			if private {
 				w.Header().Set("Cache-Control", privateAPICacheControl)
-			} else if w.Header().Get("Cache-Control") == "" {
-				w.Header().Set("Cache-Control", publicAPICacheControl)
 			}
 
 			capture := &apiCachePolicyWriter{ResponseWriter: w, private: private}
@@ -83,12 +81,24 @@ func (w *apiCachePolicyWriter) WriteHeader(status int) {
 	} else if status == http.StatusOK && (len(w.Header().Values("Set-Cookie")) > 0 || !isJSONContentType(w.Header().Get("Content-Type"))) {
 		w.Header().Set("Cache-Control", privateAPICacheControl)
 	} else {
-		cacheControl := strings.ToLower(w.Header().Get("Cache-Control"))
-		if !strings.Contains(cacheControl, "private") && !strings.Contains(cacheControl, "no-store") && !strings.Contains(cacheControl, "no-cache") {
+		cacheControl := w.Header().Values("Cache-Control")
+		if !cacheControlHasDirective(cacheControl, "private") && !cacheControlHasDirective(cacheControl, "no-store") && !cacheControlHasDirective(cacheControl, "no-cache") {
 			w.Header().Set("Cache-Control", publicAPICacheControl)
 		}
 	}
 	w.ResponseWriter.WriteHeader(status)
+}
+
+func cacheControlHasDirective(values []string, wanted string) bool {
+	for _, value := range values {
+		for _, member := range strings.Split(value, ",") {
+			name, _, _ := strings.Cut(strings.TrimSpace(member), "=")
+			if strings.EqualFold(strings.TrimSpace(name), wanted) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isJSONContentType(contentType string) bool {

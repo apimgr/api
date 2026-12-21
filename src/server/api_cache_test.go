@@ -138,6 +138,38 @@ func TestRFC9111Section52CacheControlUsesRouteMetadata(t *testing.T) {
 	}
 }
 
+func TestRFC9111Sections5225And5227And5229RecognizeExactCacheControlDirectives(t *testing.T) {
+	routes := []swagger.Route{{Method: http.MethodGet, Path: "/api/v1/items/{id}"}}
+	cacheControls := []struct {
+		name       string
+		values     []string
+		wantValues []string
+	}{
+		{name: "no cache", values: []string{"no-cache"}, wantValues: []string{"no-cache"}},
+		{name: "no store", values: []string{"no-store"}, wantValues: []string{"no-store"}},
+		{name: "private", values: []string{"private, max-age=60"}, wantValues: []string{"private, max-age=60"}},
+		{name: "private in later field", values: []string{"max-age=60", "private"}, wantValues: []string{"max-age=60", "private"}},
+		{name: "private substring is not a directive", values: []string{"x-private"}, wantValues: []string{publicAPICacheControl}},
+		{name: "no store substring is not a directive", values: []string{"x-no-store"}, wantValues: []string{publicAPICacheControl}},
+		{name: "no cache substring is not a directive", values: []string{"x-no-cache"}, wantValues: []string{publicAPICacheControl}},
+	}
+	for _, test := range cacheControls {
+		t.Run(test.name, func(t *testing.T) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				for _, value := range test.values {
+					w.Header().Add("Cache-Control", value)
+				}
+				w.WriteHeader(http.StatusOK)
+			})
+			recorder := httptest.NewRecorder()
+			apiCachePolicyMiddleware(func() []swagger.Route { return routes })(handler).ServeHTTP(
+				recorder, httptest.NewRequest(http.MethodGet, "/api/v1/items/123", nil))
+			require.Equal(t, test.wantValues, recorder.Header().Values("Cache-Control"))
+		})
+	}
+}
+
 func TestRFC9110Section1545APINotModifiedKeepsCacheMetadata(t *testing.T) {
 	routes := []swagger.Route{{Method: http.MethodGet, Path: "/api/v1/items/{id}"}}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
