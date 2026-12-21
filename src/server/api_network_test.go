@@ -299,6 +299,17 @@ func TestRFC3986Section21APINetworkURIPercentEncoding(t *testing.T) {
 		assert.Equal(t, "x=%26%3D", data["raw_query"])
 		assert.Equal(t, []interface{}{"&="}, data["query"].(map[string]interface{})["x"])
 	})
+
+	t.Run("percent escapes are not decoded more than once", func(t *testing.T) {
+		input := "https://example.com/a%252Fb"
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/network/url?url="+url.QueryEscape(input), nil)
+		w := httptest.NewRecorder()
+		apiNetworkURLHandler(w, req)
+		assert.Equal(t, http.StatusOK, w.Code)
+		data := decodeEnvelope(t, w.Body.Bytes())["data"].(map[string]interface{})
+		assert.Equal(t, "/a%2Fb", data["path"])
+		assert.Equal(t, "/a%252Fb", data["escaped_path"])
+	})
 }
 
 func TestRFC3986Section3APINetworkURIHostPortAndQueryCases(t *testing.T) {
