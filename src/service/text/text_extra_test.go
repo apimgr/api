@@ -125,6 +125,21 @@ func TestBase64(t *testing.T) {
 	}
 }
 
+func TestRFC4648Section33Base64DecodersRejectCRLF(t *testing.T) {
+	for name, decode := range map[string]func(string) (string, error){
+		"standard": Base64Decode,
+		"URL-safe": Base64URLDecode,
+	} {
+		for _, input := range []string{"aGVs\nbG8=", "aGVs\rbG8="} {
+			t.Run(name+"/"+input, func(t *testing.T) {
+				if _, err := decode(input); err == nil {
+					t.Fatalf("decoder accepted CR or LF in %q", input)
+				}
+			})
+		}
+	}
+}
+
 func TestBase32(t *testing.T) {
 	enc := Base32Encode("hello")
 	dec, err := Base32Decode(enc)

@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"html"
@@ -125,6 +126,9 @@ func Base64Encode(input string) string {
 
 // Base64Decode decodes base64 input
 func Base64Decode(input string) (string, error) {
+	if strings.ContainsAny(input, "\r\n") {
+		return "", errors.New("base64 input contains a non-alphabet character")
+	}
 	decoded, err := base64.StdEncoding.DecodeString(input)
 	if err != nil {
 		return "", err
@@ -139,6 +143,9 @@ func Base64URLEncode(input string) string {
 
 // Base64URLDecode decodes URL-safe base64 input
 func Base64URLDecode(input string) (string, error) {
+	if strings.ContainsAny(input, "\r\n") {
+		return "", errors.New("base64url input contains a non-alphabet character")
+	}
 	decoded, err := base64.URLEncoding.DecodeString(input)
 	if err != nil {
 		return "", err
