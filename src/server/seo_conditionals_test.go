@@ -122,6 +122,29 @@ func TestRFC9110Section1322PreconditionEvaluationOrder(t *testing.T) {
 	}
 }
 
+func TestRFC9110Section1312IfNoneMatchUsesPreconditionFailedForUnsafeMethods(t *testing.T) {
+	modified := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
+	entityTag := `"current"`
+	tests := []struct {
+		name   string
+		method string
+		value  string
+		status int
+	}{
+		{name: "GET returns not modified", method: http.MethodGet, value: entityTag, status: http.StatusNotModified},
+		{name: "HEAD returns not modified", method: http.MethodHead, value: `W/"current"`, status: http.StatusNotModified},
+		{name: "POST returns precondition failed", method: http.MethodPost, value: entityTag, status: http.StatusPreconditionFailed},
+		{name: "PUT weakly matches and returns precondition failed", method: http.MethodPut, value: `W/"current"`, status: http.StatusPreconditionFailed},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/resource", nil)
+			request.Header.Set("If-None-Match", test.value)
+			require.Equal(t, test.status, httpConditionalStatus(request, entityTag, modified))
+		})
+	}
+}
+
 func TestRFC9110Section1311IfMatchUsesStrongComparisonAndTagLists(t *testing.T) {
 	modified := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
 	document := atomDocument{
