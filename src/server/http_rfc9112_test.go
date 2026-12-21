@@ -238,6 +238,21 @@ func TestRFC9112Section63IdenticalContentLengthValuesAreHandledSafely(t *testing
 	require.Equal(t, "test", string(body))
 }
 
+func TestRFC9112Section63CommaSeparatedIdenticalContentLengthValuesAreRejectedByGoParser(t *testing.T) {
+	handlerCalled := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handlerCalled = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 4, 4\r\n\r\ntest"
+	response := sendRFC9112RawRequest(t, server, request, false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+	require.False(t, handlerCalled)
+}
+
 func TestRFC9112Section63ConflictingContentLengthValuesAreRejected(t *testing.T) {
 	handlerCalled := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
