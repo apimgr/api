@@ -1,9 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,7 +111,7 @@ func TestRFC9110Sections932And141And142And1537CLIBinaryRangeRequests(t *testing.
 	require.Equal(t, 2, updateEventsAfterRange, "only GET requests may record binary download events")
 }
 
-func TestRFC9110Section141CLIBinaryRangeVariants(t *testing.T) {
+func TestRFC9110Section141RFC2046Section51CLIBinaryRangeVariants(t *testing.T) {
 	dir, filename := writeCLIDownloadFixture(t)
 	httpServer := newCLIDownloadHTTPServer(t, dir, false)
 	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
@@ -119,7 +122,10 @@ func TestRFC9110Section141CLIBinaryRangeVariants(t *testing.T) {
 		status         int
 		contentRange   string
 		body           string
-		multipartParts []string
+		multipartParts []struct {
+			contentRange string
+			body         string
+		}
 	}{
 		{
 			name:         "suffix range",
@@ -136,10 +142,16 @@ func TestRFC9110Section141CLIBinaryRangeVariants(t *testing.T) {
 			body:         "ase",
 		},
 		{
-			name:           "multiple ranges",
-			rangeValue:     "bytes=0-1,8-9",
-			status:         http.StatusPartialContent,
-			multipartParts: []string{"Content-Range: bytes 0-1/11", "Content-Range: bytes 8-9/11", "cl", "as"},
+			name:       "multiple ranges",
+			rangeValue: "bytes=0-1,8-9",
+			status:     http.StatusPartialContent,
+			multipartParts: []struct {
+				contentRange string
+				body         string
+			}{
+				{contentRange: "bytes 0-1/11", body: "cl"},
+				{contentRange: "bytes 8-9/11", body: "as"},
+			},
 		},
 		{
 			name:       "malformed range is ignored",
@@ -193,8 +205,23 @@ func TestRFC9110Section141CLIBinaryRangeVariants(t *testing.T) {
 			if test.body != "" {
 				require.Equal(t, test.body, string(body))
 			}
-			for _, part := range test.multipartParts {
-				require.Contains(t, string(body), part)
+			if len(test.multipartParts) > 0 {
+				mediaType, parameters, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+				require.NoError(t, err)
+				require.Equal(t, "multipart/byteranges", mediaType)
+				require.NotEmpty(t, parameters["boundary"])
+				reader := multipart.NewReader(bytes.NewReader(body), parameters["boundary"])
+				for _, expected := range test.multipartParts {
+					part, err := reader.NextPart()
+					require.NoError(t, err)
+					require.Equal(t, expected.contentRange, part.Header.Get("Content-Range"))
+					partBody, err := io.ReadAll(part)
+					require.NoError(t, err)
+					require.NoError(t, part.Close())
+					require.Equal(t, expected.body, string(partBody))
+				}
+				_, err = reader.NextPart()
+				require.ErrorIs(t, err, io.EOF, "multipart response must have a valid closing boundary")
 			}
 		})
 	}
