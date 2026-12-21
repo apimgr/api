@@ -358,6 +358,39 @@ func TestRFC9112Section71ChunkExtensionsAndTrailer(t *testing.T) {
 	require.Equal(t, "test|complete", string(body))
 }
 
+func TestRFC9112Section711ChunkExtensionValuesAreIgnored(t *testing.T) {
+	tests := []struct {
+		name       string
+		extensions string
+	}{
+		{name: "bare extension", extensions: ";marker"},
+		{name: "token value", extensions: ";marker=opaque"},
+		{name: "quoted value", extensions: `;marker="opaque value;with delimiter"`},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					http.Error(w, "invalid body", http.StatusBadRequest)
+					return
+				}
+				_, _ = w.Write(body)
+			}))
+			t.Cleanup(server.Close)
+
+			request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\n\r\n4" + test.extensions + "\r\ntest\r\n0\r\n\r\n"
+			response := sendRFC9112RawRequest(t, server, request, false)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			require.Equal(t, http.StatusOK, response.StatusCode)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.Equal(t, "test", string(body))
+		})
+	}
+}
+
 func TestRFC9112Section71ForbiddenTrailerFieldsAreNotMerged(t *testing.T) {
 	type observedFields struct {
 		header  string
