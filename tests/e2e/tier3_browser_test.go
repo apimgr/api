@@ -4,15 +4,19 @@ package e2e
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/emulation"
+	cdpFetch "github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
@@ -321,6 +325,227 @@ func TestTier3OrdinaryTabRemovesPreviousServiceWorkerState(t *testing.T) {
 	if !cleaned {
 		t.Fatal("ordinary tab retained a service worker registration or app cache")
 	}
+}
+
+func TestTier3StaleServiceWorkerReplacesPreviousBuildAcrossTwoLoads(t *testing.T) {
+	ctx, rec := newTab(t, false)
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(suite.secureURL+"/"),
+		chromedp.WaitReady("main", chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("load initial page: %v", err)
+	}
+	previousLoad := rec.loadCount()
+	oldWorker := `self.addEventListener('install', event => event.waitUntil((async () => {
+  const cache = await caches.open('api-cache-old-build');
+  await cache.put('/old-build-marker', new Response('previous build'));
+})()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', event => event.respondWith(fetch(event.request)));`
+	chromedp.ListenTarget(ctx, func(event any) {
+		paused, ok := event.(*cdpFetch.EventRequestPaused)
+		if !ok || paused.Request == nil || !strings.HasSuffix(paused.Request.URL, "/previous-sw.js") {
+			return
+		}
+		go func() {
+			_ = chromedp.Run(ctx, cdpFetch.FulfillRequest(paused.RequestID, http.StatusOK).
+				WithResponseHeaders([]*cdpFetch.HeaderEntry{{Name: "Content-Type", Value: "application/javascript; charset=utf-8"}}).
+				WithBody(base64.StdEncoding.EncodeToString([]byte(oldWorker))))
+		}()
+	})
+	if err := chromedp.Run(ctx, cdpFetch.Enable().WithPatterns([]*cdpFetch.RequestPattern{{
+		URLPattern: "*://*/previous-sw.js",
+	}})); err != nil {
+		t.Fatalf("intercept the previous-build worker script: %v", err)
+	}
+	installPrevious := `(async () => {
+  const registration = await navigator.serviceWorker.register('/previous-sw.js', { scope: '/' });
+  const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
+  await caches.open(appName + '-cache-old-build');
+  const active = await Promise.race([
+    (async () => {
+      const ready = await navigator.serviceWorker.ready;
+      for (let attempt = 0; attempt < 200; attempt++) {
+        if (ready.active?.state === 'activated') return true;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return false;
+    })(),
+    new Promise(resolve => setTimeout(() => resolve(false), 10000))
+  ]);
+  return [active, registration.active?.scriptURL || ''].join('|');
+})()`
+	var previousState string
+	if err := chromedp.Run(ctx, chromedp.Evaluate(installPrevious, &previousState, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil || !strings.HasPrefix(previousState, "true|") {
+		t.Fatalf("install previous-build worker: state=%q error=%v failed requests=%v", previousState, err, rec.failedRequests())
+	}
+	if err := chromedp.Run(ctx, cdpFetch.Disable()); err != nil {
+		t.Fatalf("resume normal service-worker script requests: %v", err)
+	}
+	if err := emulateInstalledApp(ctx); err != nil {
+		t.Fatalf("keep the test browser in installed-app mode: %v", err)
+	}
+
+	var installedMode bool
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`(() => {
+  Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+  window.dispatchEvent(new Event('load'));
+  return navigator.standalone === true;
+		})()`, &installedMode),
+	); err != nil || !installedMode {
+		t.Fatalf("register the new build as an installed app: installed=%t error=%v", installedMode, err)
+	}
+	firstNewLoad := rec.loadCount()
+	deadline := time.Now().Add(45 * time.Second)
+	updateState := ""
+	for time.Now().Before(deadline) {
+		updateState = ""
+		err := chromedp.Run(ctx, chromedp.Evaluate(`(async () => {
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  if (registration?.active?.scriptURL.endsWith('/sw.js') && !registration.waiting) return 'activated';
+  if (document.querySelector('.update-banner [data-update-now]')) return 'prompt';
+  return '';
+})()`, &updateState, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}))
+		if err == nil && (updateState == "prompt" || updateState == "activated") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if updateState == "prompt" {
+		previousLoad = rec.loadCount()
+		if err := chromedp.Run(ctx, chromedp.Click(".update-banner [data-update-now]", chromedp.ByQuery)); err != nil {
+			t.Fatalf("accept service-worker update: %v", err)
+		}
+		if err := rec.waitForLoadAfter(ctx, previousLoad); err != nil {
+			t.Fatalf("wait for service-worker update reload: %v", err)
+		}
+	} else if updateState != "activated" {
+		t.Fatalf("new service worker never installed or activated; state=%q console=%v failed requests=%v", updateState, rec.consoleErrors(), rec.failedRequests())
+	}
+
+	previousLoad = rec.loadCount()
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(suite.secureURL+"/"),
+		chromedp.WaitReady("main", chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("load the new build a second time: %v", err)
+	}
+	if err := rec.waitForLoadAfter(ctx, previousLoad); err != nil {
+		t.Fatalf("wait for the second new-build load: %v", err)
+	}
+
+	var state string
+	inspect := `(async () => {
+  const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
+  const appScript = Array.from(document.scripts).map(script => script.src).find(src => src.includes('/static/js/app.js')) || '';
+  const stamp = new URL(appScript).searchParams.get('v') || '';
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  const cachesInUse = (await caches.keys()).filter(name => name.startsWith(appName + '-cache-'));
+  return [stamp, registration?.active?.scriptURL || '', cachesInUse.join(',')].join('|');
+})()`
+	if err := chromedp.Run(ctx, chromedp.Evaluate(inspect, &state, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("inspect current-build worker state: %v", err)
+	}
+	fields := strings.SplitN(state, "|", 3)
+	if len(fields) != 3 || fields[0] == "" || !strings.HasSuffix(fields[1], "/sw.js") || fields[2] != "api-cache-"+fields[0] {
+		t.Fatalf("new build did not replace stale worker/cache across two loads: %q", state)
+	}
+	if rec.loadCount() < firstNewLoad+1 {
+		t.Fatalf("new build was not loaded twice: first load=%d final load=%d", firstNewLoad, rec.loadCount())
+	}
+	assertClean(t, ctx, "/", rec)
+}
+
+func TestTier3ServiceWorkerRecoversAfterOfflineWindow(t *testing.T) {
+	ctx, rec := newTab(t, false)
+	if err := emulateInstalledApp(ctx); err != nil {
+		t.Fatalf("emulate an installed app: %v", err)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(suite.secureURL+"/"),
+		chromedp.WaitReady("main", chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("load installed app: %v", err)
+	}
+	var workerReady bool
+	ready := `(async () => {
+  const registration = await navigator.serviceWorker.ready;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (registration.active && navigator.serviceWorker.controller) return true;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  return false;
+})()`
+	if err := chromedp.Run(ctx, chromedp.Evaluate(ready, &workerReady, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil || !workerReady {
+		t.Fatalf("wait for installed service worker: ready=%t error=%v", workerReady, err)
+	}
+
+	if err := setBrowserOffline(ctx, true); err != nil {
+		t.Fatalf("take browser and service-worker requests offline: %v", err)
+	}
+	const offlinePath = "/offline-recovery-e2e-unique-page"
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(suite.secureURL+offlinePath),
+		chromedp.WaitReady("body", chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("load offline fallback: %v", err)
+	}
+	var offlinePageUsable bool
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('main') !== null`, &offlinePageUsable)); err != nil || !offlinePageUsable {
+		t.Fatalf("offline navigation did not render a usable page: usable=%t error=%v", offlinePageUsable, err)
+	}
+	var offlineStateVisible bool
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`!navigator.onLine && !document.getElementById('offline-indicator').hidden`, &offlineStateVisible)); err != nil || !offlineStateVisible {
+		t.Fatalf("offline page did not reflect the disconnected state: visible=%t error=%v", offlineStateVisible, err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Sleep(10*time.Second)); err != nil {
+		t.Fatalf("keep browser offline for the required window: %v", err)
+	}
+	if err := setBrowserOffline(ctx, false); err != nil {
+		t.Fatalf("restore browser and service-worker network: %v", err)
+	}
+	var recovered bool
+	if err := chromedp.Run(ctx, chromedp.Poll(`navigator.onLine && document.querySelector('main') !== null && document.getElementById('offline-indicator').hidden`, &recovered)); err != nil || !recovered {
+		t.Fatalf("page did not recover its online state after connectivity returned: recovered=%t error=%v", recovered, err)
+	}
+	if errors := rec.consoleErrors(); len(errors) > 0 {
+		t.Fatalf("page logged browser console errors after recovery: %v", errors)
+	}
+}
+
+func emulateInstalledApp(ctx context.Context) error {
+	return chromedp.Run(ctx,
+		emulation.SetEmulatedMedia().WithFeatures([]*emulation.MediaFeature{{Name: "display-mode", Value: "standalone"}}),
+		chromedp.ActionFunc(func(ctx context.Context) error {
+			_, err := page.AddScriptToEvaluateOnNewDocument(`Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });`).Do(ctx)
+			return err
+		}),
+	)
+}
+
+func setBrowserOffline(ctx context.Context, offline bool) error {
+	conditions := []*network.Conditions{{
+		Offline:            offline,
+		DownloadThroughput: -1,
+		UploadThroughput:   -1,
+	}}
+	return chromedp.Run(ctx,
+		network.OverrideNetworkState(offline, 0, 0, 0),
+		chromedp.ActionFunc(func(ctx context.Context) error {
+			_, err := network.EmulateNetworkConditionsByRule(conditions).
+				WithEmulateOfflineServiceWorker(offline).Do(ctx)
+			return err
+		}),
+	)
 }
 
 func TestTier3ProductionServiceWorkerActivates(t *testing.T) {

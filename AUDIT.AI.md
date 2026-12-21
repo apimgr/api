@@ -43,8 +43,12 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   and routed only to that database host's HTTPS pipeline endpoint. Tests cover
   system trust defaults, configured CA verification, endpoint isolation,
   HTTP-to-HTTPS activation, and the `sslmode=disable` conflict.
+- [x] Browser E2E covers replacement of a previous-build service worker across
+  two loads, and page online-state recovery after a 10-second offline window.
 
 ## Unresolved
+- [ ] AI.md PART 16 browser coverage still needs to prove the synthesized
+  offline fallback's timed retry loads the online page without manual reload.
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the
   required normative-reference inventory and per-MUST conformance test or
   explicit non-goal mapping from AI.md PART 14.
@@ -56,6 +60,3 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   and ignored, while the later shared TLS rules explicitly apply `ssl_ca` to
   libSQL. The implementation follows the later shared rule and adds configured
   roots to system trust; AI.md remains read-only without user confirmation.
-- [ ] AI.md PART 16 requires stale-worker browser coverage for replacement of a
-  previous build across two loads and recovery after a 10-second offline window;
-  the current tests cover first activation and ordinary-tab cleanup only.
