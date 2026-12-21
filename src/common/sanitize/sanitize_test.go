@@ -168,6 +168,18 @@ func TestSanitizeResponseJSON(t *testing.T) {
 	assert.NotContains(t, got, "_debug")
 }
 
+func TestSanitizeResponseJSONRedactsEmbeddedURLQueryWithoutRewritingOpaqueText(t *testing.T) {
+	const opaque = "f73z:kk-R:_RrJIqc=?%7DJIRa="
+	input := `{"message":"request failed: https://example.test/path?token=secret&page=2","opaque":"` + opaque + `"}`
+	cleaned, err := SanitizeResponseJSON([]byte(input), true)
+	assert.NoError(t, err)
+	var got map[string]interface{}
+	assert.NoError(t, json.Unmarshal(cleaned, &got))
+	assert.NotContains(t, got["message"], "token=secret")
+	assert.Contains(t, got["message"], "page=2")
+	assert.Equal(t, opaque, got["opaque"])
+}
+
 func TestSanitizeResponseJSONPreservesStructFieldOrder(t *testing.T) {
 	type response struct {
 		First  string `json:"first"`

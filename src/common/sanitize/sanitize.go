@@ -59,6 +59,7 @@ var bearerToken = regexp.MustCompile(`(?i)\b(bearer|basic)\s+([A-Za-z0-9\-._~+/=
 // urlCredentials matches the `user:password@` userinfo section of a URL so
 // database and cache connection strings never leak their password.
 var urlCredentials = regexp.MustCompile(`(?i)([a-z][a-z0-9+.\-]*://)([^/\s:@]+):([^/\s@]+)@`)
+var responseURLPattern = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.\-]*://[^\s"'<>]+`)
 
 var internalAddress = regexp.MustCompile(`(?i)(?:\b10\.(?:\d{1,3}\.){2}\d{1,3}\b|\b172\.(?:1[6-9]|2\d|3[01])\.(?:\d{1,3}\.)\d{1,3}\b|\b192\.168\.(?:\d{1,3}\.)\d{1,3}\b|\b127\.(?:\d{1,3}\.){2}\d{1,3}\b|\b169\.254\.(?:\d{1,3}\.)\d{1,3}\b)`)
 var filesystemPath = regexp.MustCompile(`((?:^|[\s"'=(]))(?:/(?:root|home|tmp|var|etc|opt|srv|mnt|workspace|app|usr|proc|run|data|private|Library|Users)/[^\s"'<>]*)|(?:\b[A-Za-z]:\\[^\s"'<>]*)|((?:^|[\s"'=(]))(?:\.{1,2}/)[^\s"'<>]*`)
@@ -472,16 +473,10 @@ func sanitizeResponseValue(value interface{}, key string, production bool) inter
 func sanitizeResponseString(value, key string) string {
 	lower := strings.ToLower(key)
 	isURLField := strings.Contains(lower, "url") || lower == "uri" || lower == "href" || lower == "src" || lower == "action"
-	if parsed, err := url.Parse(value); err == nil && parsed.RawQuery != "" && (isURLField || parsed.IsAbs()) {
-		query := parsed.Query()
-		for name := range query {
-			if _, sensitive := sensitiveQueryNames[strings.ToLower(name)]; sensitive {
-				query.Del(name)
-			}
-		}
-		parsed.RawQuery = query.Encode()
-		parsed.ForceQuery = false
-		value = parsed.String()
+	if isURLField {
+		value = sanitizeResponseURLQuery(value)
+	} else {
+		value = responseURLPattern.ReplaceAllStringFunc(value, sanitizeResponseURLQuery)
 	}
 	value = internalAddress.ReplaceAllString(value, "[redacted]")
 	value = filesystemPath.ReplaceAllString(value, "${1}[redacted]${2}")
@@ -500,6 +495,22 @@ func sanitizeResponseString(value, key string) string {
 		}
 	}
 	return value
+}
+
+func sanitizeResponseURLQuery(value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.RawQuery == "" {
+		return value
+	}
+	query := parsed.Query()
+	for name := range query {
+		if _, sensitive := sensitiveQueryNames[strings.ToLower(name)]; sensitive {
+			query.Del(name)
+		}
+	}
+	parsed.RawQuery = query.Encode()
+	parsed.ForceQuery = false
+	return parsed.String()
 }
 
 // SanitizeResponseText applies query, address, path, and category-specific
