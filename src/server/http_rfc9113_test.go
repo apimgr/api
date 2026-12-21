@@ -1457,6 +1457,67 @@ func TestRFC7541Section52InvalidHuffmanCodeCausesCompressionError(t *testing.T) 
 	}
 }
 
+func TestRFC7541Section42HeaderTableSizeChangeIsSignaledAfterSettingsAck(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	framer.ReadMetaHeaders = nil
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteSettings(http2.Setting{
+		ID:  http2.SettingHeaderTableSize,
+		Val: 0,
+	}))
+	readRFC9113SettingsAck(t, framer)
+
+	var requestBlock bytes.Buffer
+	encoder := hpack.NewEncoder(&requestBlock)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: requestBlock.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	var responseBlock []byte
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.HeadersFrame:
+			if frame.StreamID != 1 {
+				continue
+			}
+			responseBlock = append(responseBlock, frame.HeaderBlockFragment()...)
+			if frame.HeadersEnded() {
+				require.NotEmpty(t, responseBlock)
+				require.Equal(t, byte(0x20), responseBlock[0], "the first response header block must begin with a dynamic table size update to zero")
+				return
+			}
+		case *http2.ContinuationFrame:
+			if frame.StreamID != 1 {
+				continue
+			}
+			responseBlock = append(responseBlock, frame.HeaderBlockFragment()...)
+			if frame.HeadersEnded() {
+				require.NotEmpty(t, responseBlock)
+				require.Equal(t, byte(0x20), responseBlock[0], "the first response header block must begin with a dynamic table size update to zero")
+				return
+			}
+		}
+	}
+}
+
 func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
