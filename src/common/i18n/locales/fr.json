@@ -909,6 +909,7 @@
       "run_tui": "Exécutez sans argument pour lancer le mode TUI interactif.",
       "display_mode": "Configuration display.mode : auto, tui ou gui (GUI indisponible dans la compilation statique).",
       "run_command": "Exécutez '{command}' pour lancer une commande directement.",
+      "exit_codes": "Codes de sortie (0 succès, 1 erreur, 2 usage ; codes supérieurs que ce binaire peut renvoyer) :\n65 données d’entrée invalides\n66 ressource introuvable\n69 serveur inaccessible  77 permission refusée ou jeton invalide\n78 configuration inutilisable\n",
       "shell_failure": "Impossible de générer l’intégration du shell.",
       "config_dir_failure": "Impossible de créer les répertoires de configuration de la CLI.",
       "config_load_failure": "Impossible de charger la configuration de la CLI.",
@@ -1135,7 +1136,16 @@
     "maintenance_help": "{binary_name} commandes de maintenance\n\nUtilisation :\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nCodes de sortie setup : 77 permission refusée/déjà terminé ; 78 configuration invalide ou indisponible.\n\nRotation des secrets : --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} gestion des mises à jour\n\nUtilisation :\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (alias)\n  {binary_name} --update --help\n\nCommande par défaut : yes\nVersion : {version}\nBranche : stable (par défaut ; --update check lit la branche configurée)\nDernière : non vérifiée\n",
     "tor_help": "Gestion de Tor\n\n  {binary_name} --maintenance tor status                 Afficher l’état du service caché\n  {binary_name} --maintenance tor validate               Valider la configuration Tor\n  {binary_name} --maintenance tor restart                Redémarrer Tor\n  {binary_name} --maintenance tor regenerate             Régénérer l’adresse .onion\n  {binary_name} --maintenance tor vanity start <prefix>  Rechercher une adresse personnalisée\n  {binary_name} --maintenance tor vanity apply           Appliquer la dernière adresse trouvée\n  {binary_name} --maintenance tor import-keys <path>     Importer une clé de service caché\n  {binary_name} --maintenance tor --help                 Afficher cette aide\n\nLes commandes de modification nécessitent un serveur actif.\n",
-    "shell_help": "{binary_name} intégration shell\n\nUtilisation :\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells : bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSi omis, SHELL est détecté depuis $SHELL.\n"
+    "shell_help": "{binary_name} intégration shell\n\nUtilisation :\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells : bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSi omis, SHELL est détecté depuis $SHELL.\n",
+    "unknown_service_command": "Erreur : commande de service inconnue {command}. Consultez --service --help.\n",
+    "service_action_failed": "Erreur : l’opération du service a échoué : {error}\n",
+    "unknown_maintenance_command": "Erreur : commande de maintenance inconnue {command}. Consultez --maintenance --help.\n",
+    "update_channel_required": "Erreur : --update branch nécessite un canal. Usage : {usage}\n",
+    "unknown_update_channel": "Erreur : canal de mise à jour inconnu {channel}. Canaux valides : stable, beta ou devel.\n",
+    "unknown_update_command": "Erreur : commande de mise à jour inconnue {command}. Usage : {usage}\n",
+    "server_exit_codes": "Codes de sortie (0 succès, 1 erreur, 2 usage ; codes supérieurs que ce binaire peut renvoyer) :\n69 service indisponible  74 erreur d’E/S\n75 échec temporaire, réessayer  77 permission refusée\n78 configuration inutilisable\n",
+    "service_exit_codes": "Codes de sortie (0 succès, 1 erreur, 2 usage ; codes supérieurs que cette commande peut renvoyer) :\n69 service ou ressource requis indisponible\n77 permission refusée ou authentification échouée\n",
+    "maintenance_exit_codes": "Codes de sortie (0 succès, 1 erreur, 2 usage ; codes supérieurs que cette commande peut renvoyer) :\n69 service requis indisponible  74 erreur d’E/S\n77 permission refusée\n78 configuration inutilisable\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

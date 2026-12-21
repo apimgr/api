@@ -913,6 +913,7 @@
       "run_tui": "Ejecute sin argumentos para iniciar el modo TUI interactivo.",
       "display_mode": "Configuración display.mode: auto, tui o gui (GUI no está disponible en la compilación estática).",
       "run_command": "Ejecute '{command}' para ejecutar un comando directamente.",
+      "exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este binario):\n65 datos de entrada no válidos\n66 recurso no encontrado\n69 servidor inaccesible  77 permiso denegado o token no válido\n78 configuración no válida o inaccesible\n",
       "shell_failure": "No se pudo generar la integración del shell.",
       "config_dir_failure": "No se pudieron crear los directorios de configuración de la CLI.",
       "config_load_failure": "No se pudo cargar la configuración de la CLI.",
@@ -1139,7 +1140,16 @@
     "maintenance_help": "{binary_name} comandos de mantenimiento\n\nUso:\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nCódigos de salida de setup: 77 permiso denegado/ya completado; 78 configuración no válida o no disponible.\n\nRotación de secretos: --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} administración de actualizaciones\n\nUso:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (alias)\n  {binary_name} --update --help\n\nComando predeterminado: yes\nVersión: {version}\nRama: stable (predeterminada; --update check lee la configurada)\nÚltima: no consultada\n",
     "tor_help": "Administración de Tor\n\n  {binary_name} --maintenance tor status                 Mostrar estado del servicio oculto\n  {binary_name} --maintenance tor validate               Validar configuración de Tor\n  {binary_name} --maintenance tor restart                Reiniciar Tor\n  {binary_name} --maintenance tor regenerate             Regenerar dirección .onion\n  {binary_name} --maintenance tor vanity start <prefix>  Buscar una dirección personalizada\n  {binary_name} --maintenance tor vanity apply           Aplicar la última dirección encontrada\n  {binary_name} --maintenance tor import-keys <path>     Importar una clave de servicio oculto\n  {binary_name} --maintenance tor --help                 Mostrar esta ayuda\n\nLos comandos que modifican Tor requieren que el servidor esté en ejecución.\n",
-    "shell_help": "{binary_name} integración de shell\n\nUso:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSi se omite, SHELL se detecta desde $SHELL.\n"
+    "shell_help": "{binary_name} integración de shell\n\nUso:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSi se omite, SHELL se detecta desde $SHELL.\n",
+    "unknown_service_command": "Error: comando de servicio desconocido {command}. Ejecuta --service --help.\n",
+    "service_action_failed": "Error: falló la operación del servicio: {error}\n",
+    "unknown_maintenance_command": "Error: comando de mantenimiento desconocido {command}. Ejecuta --maintenance --help.\n",
+    "update_channel_required": "Error: --update branch requiere un canal. Uso: {usage}\n",
+    "unknown_update_channel": "Error: canal de actualización desconocido {channel}. Canales válidos: stable, beta o devel.\n",
+    "unknown_update_command": "Error: comando de actualización desconocido {command}. Uso: {usage}\n",
+    "server_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este binario):\n69 servicio no disponible  74 error de E/S\n75 fallo temporal, reintentar  77 permiso denegado\n78 no se puede usar la configuración\n",
+    "service_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este comando):\n69 servicio o recurso necesario no disponible\n77 permiso denegado o autenticación fallida\n",
+    "maintenance_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este comando):\n69 servicio necesario no disponible  74 error de E/S\n77 permiso denegado\n78 no se puede usar la configuración\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

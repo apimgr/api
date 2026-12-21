@@ -4,21 +4,84 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
+	"github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
+	"github.com/apimgr/api/src/pidfile"
 	"github.com/apimgr/api/src/sysservice"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
+
+func TestHelpOutputDocumentsExitCodes(t *testing.T) {
+	previousLang := mode.GetLang()
+	mode.SetLang("en")
+	t.Cleanup(func() { mode.SetLang(previousLang) })
+
+	serverHelp := captureHelpOutput(t, func() { printHelp("api") })
+	require.Contains(t, serverHelp, "69 service unavailable")
+	require.Contains(t, serverHelp, "74 I/O error")
+	require.Contains(t, serverHelp, "75 temporary failure, retry")
+	require.Contains(t, serverHelp, "77 permission denied")
+	require.Contains(t, serverHelp, "78 configuration cannot be used")
+	require.True(t, strings.HasSuffix(strings.TrimSpace(serverHelp), "78 configuration cannot be used"))
+
+	maintenanceHelp := captureHelpOutput(t, func() { printMaintenanceHelp("api") })
+	require.Contains(t, maintenanceHelp, "69 required service unavailable")
+	require.Contains(t, maintenanceHelp, "74 I/O error")
+	require.Contains(t, maintenanceHelp, "77 permission denied")
+	require.True(t, strings.HasSuffix(strings.TrimSpace(maintenanceHelp), "78 configuration cannot be used"))
+
+	serviceHelp := captureHelpOutput(t, func() { printServiceHelp("api") })
+	require.Contains(t, serviceHelp, "69 required service or resource unavailable")
+	require.True(t, strings.HasSuffix(strings.TrimSpace(serviceHelp), "77 permission denied or authentication failed"))
+}
+
+func TestServiceFailureExitCodeUsesSpecificCode(t *testing.T) {
+	require.Equal(t, exNoPerm, serviceFailureExitCode(sysservice.ErrInsufficientPrivileges))
+	require.Equal(t, exUnavailable, serviceFailureExitCode(sysservice.ErrAccountToolsUnavailable))
+	require.Equal(t, 1, serviceFailureExitCode(errors.New("service failed")))
+}
+
+func TestIOFailureExitCodeDistinguishesPermission(t *testing.T) {
+	require.Equal(t, exNoPerm, ioFailureExitCode(os.ErrPermission))
+	require.Equal(t, exIOErr, ioFailureExitCode(errors.New("disk full")))
+	require.Equal(t, 1, startupPIDFailureExitCode(fmt.Errorf("already running: %w", pidfile.ErrAlreadyRunning)))
+	require.Equal(t, exNoPerm, startupPIDFailureExitCode(os.ErrPermission))
+	require.Equal(t, exIOErr, startupPIDFailureExitCode(errors.New("disk full")))
+}
+
+func captureHelpOutput(t *testing.T, write func()) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	previousStdout := os.Stdout
+	os.Stdout = writer
+	defer func() {
+		os.Stdout = previousStdout
+		_ = reader.Close()
+		_ = writer.Close()
+	}()
+
+	write()
+	require.NoError(t, writer.Close())
+	os.Stdout = previousStdout
+	output, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	return string(output)
+}
 
 func TestExitCodeUsesTwoForUsageErrors(t *testing.T) {
 	err := &ExitError{Code: exUsage, Err: errors.New("invalid argument")}

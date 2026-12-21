@@ -73,6 +73,8 @@ api-cli --help
 
 `raw request` supports GET, POST, PUT, PATCH, and DELETE so API operations without a dedicated CLI command remain available. The CLI configuration supports an API version setting; its default is `v1`. The client also provides command groups, output formatting, shell completions, and an interactive terminal interface.
 
+Use `--help` on the server and client to see the exit codes each command can return. Usage errors return `2`; other documented codes identify invalid input, missing resources, unavailable services, permissions, and configuration failures.
+
 ## Configuration
 
 The server reads `server.yml` from its platform-specific configuration directory. Use `api --help` to see supported flags and `api --config DIR` to select a configuration directory. Run `api --maintenance config show` to inspect effective merged settings and their source layers; credential values are masked. `server.mode` selects production, development, or explicit debug mode; debug settings use the top-level `debug.*` section, and `--debug` enables diagnostics for one run. SQLite is the default database. Remote libSQL/Turso, PostgreSQL, MySQL/MariaDB, and SQL Server databases use an always-on local SQLite mirror. If the remote is unreachable, the server serves reads and accepts writes through the mirror, then replays journaled writes and synchronizes the mirror when the remote returns. Other server settings include the listen address and port, API version, security controls, logging, integrations, and scheduled services.

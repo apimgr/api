@@ -160,7 +160,7 @@ func handleDataExport(ctx context.Context, args []string, binaryName string) int
 	if output == "-" {
 		if _, err := os.Stdout.Write(append(encoded, '\n')); err != nil {
 			fmt.Fprintln(os.Stderr, "Could not write export data")
-			return exUnavailable
+			return ioFailureExitCode(err)
 		}
 	} else {
 		if output == "" {
@@ -169,7 +169,7 @@ func handleDataExport(ctx context.Context, args []string, binaryName string) int
 		file, err := os.OpenFile(filepath.Clean(output), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Could not create export file")
-			return exCantCreat
+			return ioFailureExitCode(err)
 		}
 		if _, err = file.Write(append(encoded, '\n')); err == nil {
 			err = file.Sync()
@@ -181,12 +181,12 @@ func handleDataExport(ctx context.Context, args []string, binaryName string) int
 		if err != nil {
 			_ = os.Remove(output)
 			fmt.Fprintln(os.Stderr, "Could not write export file")
-			return exUnavailable
+			return ioFailureExitCode(err)
 		}
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "compliance.data_export_completed", "operator", "", "cli", map[string]any{"owner_id": data.Owner.ID, "request_id": requestID, "file_size": len(encoded) + 1}); err != nil {
 		fmt.Fprintln(os.Stderr, "Export completed, but the completion event could not be recorded")
-		return exUnavailable
+		return ioFailureExitCode(err)
 	}
 	if output != "-" {
 		cprintf("Export written: %s\n", output)

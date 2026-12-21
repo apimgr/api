@@ -26,6 +26,7 @@ import (
 const (
 	ExitSuccess  = 0
 	ExitGeneral  = 1
+	ExitData     = 65
 	ExitConfig   = 78
 	ExitConn     = 69
 	ExitAuth     = 77
@@ -330,6 +331,8 @@ func exitCodeForError(err error) int {
 
 	if apiErr, ok := err.(*api.Error); ok {
 		switch apiErr.StatusCode {
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			return ExitData
 		case 401, 403:
 			return ExitAuth
 		case 404:
@@ -473,6 +476,7 @@ func printHelp(binName string, build BuildInfo) {
 	fmt.Printf("%s\n", cliText("cli.client.run_tui", "Run without arguments for interactive TUI mode."))
 	fmt.Printf("%s\n", cliText("cli.client.display_mode", "Config display.mode: auto, tui, or gui (GUI is unavailable in the static build)."))
 	fmt.Printf("%s\n", i18n.TranslateFormat(outputLanguage, "cli.client.run_command", map[string]string{"command": binName + " <category> <command>"}))
+	fmt.Printf("\n%s", cliText("cli.client.exit_codes", "Exit Codes (0 success, 1 error, 2 usage; 65 invalid input data, 66 resource not found, 69 server unreachable, 77 permission denied, 78 invalid configuration).\n"))
 }
 
 func cliText(key, fallback string) string {

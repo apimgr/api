@@ -902,6 +902,7 @@
       "run_tui": "引数なしで実行すると対話型 TUI モードを開始します。",
       "display_mode": "設定 display.mode: auto、tui、gui（静的ビルドでは GUI を利用できません）。",
       "run_command": "'{command}' を実行するとコマンドを直接実行します。",
+      "exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このバイナリが返す 2 を超えるコード）：\n65 入力データ不正\n66 リソースが見つからない\n69 サーバーに接続できない  77 権限拒否またはトークン不正\n78 設定を使用できない\n",
       "shell_failure": "シェル連携を生成できませんでした。",
       "config_dir_failure": "CLI 設定ディレクトリを作成できませんでした。",
       "config_load_failure": "CLI 設定を読み込めませんでした。",
@@ -1128,7 +1129,16 @@
     "maintenance_help": "{binary_name} 保守コマンド\n\n使用方法：\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nsetup 終了コード：77 権限拒否または完了済み；78 設定が無効または利用不可。\n\nシークレットのローテーション：--maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} 更新管理\n\n使用方法：\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd]（別名）\n  {binary_name} --update --help\n\n既定のコマンド：yes\nバージョン：{version}\nブランチ：stable（既定；--update check で設定値を確認）\n最新：未確認\n",
     "tor_help": "Tor 管理\n\n  {binary_name} --maintenance tor status                 隠しサービスの状態を表示\n  {binary_name} --maintenance tor validate               Tor 設定を検証\n  {binary_name} --maintenance tor restart                Tor を再起動\n  {binary_name} --maintenance tor regenerate             .onion アドレスを再生成\n  {binary_name} --maintenance tor vanity start <prefix>  Vanity アドレスを検索\n  {binary_name} --maintenance tor vanity apply           最後に見つかったアドレスを適用\n  {binary_name} --maintenance tor import-keys <path>     隠しサービス鍵をインポート\n  {binary_name} --maintenance tor --help                 このヘルプを表示\n\n変更コマンドにはサーバーの実行が必要です。\n",
-    "shell_help": "{binary_name} シェル統合\n\n使用方法：\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nシェル：bash、zsh、fish、sh、dash、ksh、powershell、pwsh\n省略時は $SHELL から検出します。\n"
+    "shell_help": "{binary_name} シェル統合\n\n使用方法：\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nシェル：bash、zsh、fish、sh、dash、ksh、powershell、pwsh\n省略時は $SHELL から検出します。\n",
+    "unknown_service_command": "エラー: 不明なサービスコマンド {command}。--service --help を参照してください。\n",
+    "service_action_failed": "エラー: サービス操作に失敗しました: {error}\n",
+    "unknown_maintenance_command": "エラー: 不明なメンテナンスコマンド {command}。--maintenance --help を参照してください。\n",
+    "update_channel_required": "エラー: --update branch にはチャネルが必要です。使用法: {usage}\n",
+    "unknown_update_channel": "エラー: 不明な更新チャネル {channel}。有効なチャネル: stable、beta、devel。\n",
+    "unknown_update_command": "エラー: 不明な更新コマンド {command}。使用法: {usage}\n",
+    "server_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このバイナリが返す 2 を超えるコード）：\n69 サービス利用不可  74 I/O エラー\n75 一時的な失敗、再試行  77 権限拒否\n78 設定を使用できない\n",
+    "service_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このコマンドが返す 2 を超えるコード）：\n69 必要なサービスまたはリソースを利用できない\n77 権限拒否または認証失敗\n",
+    "maintenance_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このコマンドが返す 2 を超えるコード）：\n69 必要なサービスを利用できない  74 I/O エラー\n77 権限拒否\n78 設定を使用できない\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

@@ -5,6 +5,7 @@
 package pidfile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/apimgr/api/src/paths"
 )
+
+var ErrAlreadyRunning = errors.New("already running")
 
 // CheckPIDFile checks if a PID file exists and if the process it names is
 // still running. A stale file (corrupt content, dead process, or PID reused
@@ -68,7 +71,7 @@ func WritePIDFile(pidPath string) error {
 		return err
 	}
 	if running {
-		return fmt.Errorf("already running (pid %d)", existingPID)
+		return fmt.Errorf("already running (pid %d): %w", existingPID, ErrAlreadyRunning)
 	}
 
 	if err := paths.EnsureDir(filepath.Dir(pidPath)); err != nil {

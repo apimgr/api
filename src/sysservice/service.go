@@ -2,6 +2,7 @@ package sysservice
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,8 @@ import (
 	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/paths"
 )
+
+var ErrInsufficientPrivileges = errors.New("service management requires root or administrator privileges")
 
 const (
 	appName = "api"
@@ -250,7 +253,7 @@ func startUserService() error {
 // already obtained confirmation through its own UI.
 func Uninstall(assumeYes bool) error {
 	if !paths.IsElevated() {
-		return fmt.Errorf("service uninstall requires root/Administrator; unprivileged installs may remove their user service manually")
+		return fmt.Errorf("service uninstall requires root/Administrator; unprivileged installs may remove their user service manually: %w", ErrInsufficientPrivileges)
 	}
 	if !assumeYes {
 		confirmed, err := confirmDestructive("This will delete ALL data, configs, and the system user. Continue? [y/N] ")
@@ -506,7 +509,7 @@ func requireElevatedServiceControl() error {
 	if paths.IsElevated() {
 		return nil
 	}
-	return fmt.Errorf("managing a system service requires root/Administrator; this installation can use a per-user service")
+	return fmt.Errorf("managing a system service requires root/Administrator; this installation can use a per-user service: %w", ErrInsufficientPrivileges)
 }
 
 // GetStatus queries the detected service manager for the current service

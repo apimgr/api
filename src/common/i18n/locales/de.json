@@ -909,6 +909,7 @@
       "run_tui": "Ohne Argumente starten, um den interaktiven TUI-Modus zu öffnen.",
       "display_mode": "Konfiguration display.mode: auto, tui oder gui (GUI ist im statischen Build nicht verfügbar).",
       "run_command": "Mit '{command}' einen Befehl direkt ausführen.",
+      "exit_codes": "Exitcodes (0 Erfolg, 1 Fehler, 2 Verwendung; höhere Codes dieses Programms):\n65 ungültige Eingabedaten\n66 Ressource nicht gefunden\n69 Server nicht erreichbar  77 Zugriff verweigert oder ungültiges Token\n78 Konfiguration kann nicht verwendet werden\n",
       "shell_failure": "Die Shell-Integration konnte nicht erstellt werden.",
       "config_dir_failure": "CLI-Konfigurationsverzeichnisse konnten nicht erstellt werden.",
       "config_load_failure": "CLI-Konfiguration konnte nicht geladen werden.",
@@ -1135,7 +1136,16 @@
     "maintenance_help": "{binary_name} Wartungsbefehle\n\nVerwendung:\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nSetup-Exitcodes: 77 Zugriff verweigert/bereits abgeschlossen; 78 ungültige oder nicht verfügbare Konfiguration.\n\nGeheimnisrotation: --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} Updateverwaltung\n\nVerwendung:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (Alias)\n  {binary_name} --update --help\n\nStandardbefehl: yes\nVersion: {version}\nZweig: stable (Standard; --update check liest den konfigurierten Zweig)\nNeueste: nicht geprüft\n",
     "tor_help": "Tor-Verwaltung\n\n  {binary_name} --maintenance tor status                 Status des verborgenen Dienstes anzeigen\n  {binary_name} --maintenance tor validate               Tor-Konfiguration prüfen\n  {binary_name} --maintenance tor restart                Tor neu starten\n  {binary_name} --maintenance tor regenerate             .onion-Adresse neu erzeugen\n  {binary_name} --maintenance tor vanity start <prefix>  Vanity-Adresse suchen\n  {binary_name} --maintenance tor vanity apply           Letzte gefundene Adresse übernehmen\n  {binary_name} --maintenance tor import-keys <path>     Schlüssel des verborgenen Dienstes importieren\n  {binary_name} --maintenance tor --help                 Diese Hilfe anzeigen\n\nÄndernde Befehle erfordern einen laufenden Server.\n",
-    "shell_help": "{binary_name} Shell-Integration\n\nVerwendung:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nOhne Angabe wird SHELL aus $SHELL erkannt.\n"
+    "shell_help": "{binary_name} Shell-Integration\n\nVerwendung:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nOhne Angabe wird SHELL aus $SHELL erkannt.\n",
+    "unknown_service_command": "Fehler: unbekannter Dienstbefehl {command}. Hilfe: --service --help.\n",
+    "service_action_failed": "Fehler: Dienstvorgang fehlgeschlagen: {error}\n",
+    "unknown_maintenance_command": "Fehler: unbekannter Wartungsbefehl {command}. Hilfe: --maintenance --help.\n",
+    "update_channel_required": "Fehler: --update branch benötigt einen Kanal. Verwendung: {usage}\n",
+    "unknown_update_channel": "Fehler: unbekannter Updatekanal {channel}. Gültig sind stable, beta oder devel.\n",
+    "unknown_update_command": "Fehler: unbekannter Updatebefehl {command}. Verwendung: {usage}\n",
+    "server_exit_codes": "Exitcodes (0 Erfolg, 1 Fehler, 2 Verwendung; höhere Codes dieses Programms):\n69 Dienst nicht verfügbar  74 E/A-Fehler\n75 vorübergehender Fehler, erneut versuchen  77 Zugriff verweigert\n78 Konfiguration kann nicht verwendet werden\n",
+    "service_exit_codes": "Exitcodes (0 Erfolg, 1 Fehler, 2 Verwendung; höhere Codes dieses Befehls):\n69 benötigter Dienst oder benötigte Ressource nicht verfügbar\n77 Zugriff verweigert oder Authentifizierung fehlgeschlagen\n",
+    "maintenance_exit_codes": "Exitcodes (0 Erfolg, 1 Fehler, 2 Verwendung; höhere Codes dieses Befehls):\n69 benötigter Dienst nicht verfügbar  74 E/A-Fehler\n77 Zugriff verweigert\n78 Konfiguration kann nicht verwendet werden\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

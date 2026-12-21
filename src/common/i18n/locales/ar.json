@@ -937,6 +937,7 @@
       "run_tui": "شغّل دون وسيطات لبدء وضع TUI التفاعلي.",
       "display_mode": "إعداد display.mode: auto أو tui أو gui (واجهة GUI غير متاحة في البناء الثابت).",
       "run_command": "شغّل '{command}' لتنفيذ أمر مباشرة.",
+      "exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا البرنامج):\n65 بيانات إدخال غير صالحة\n66 المورد غير موجود\n69 الخادم غير متاح  77 الإذن مرفوض أو الرمز غير صالح\n78 تعذّر استخدام الإعدادات\n",
       "shell_failure": "تعذر إنشاء تكامل الصدفة.",
       "config_dir_failure": "تعذر إنشاء مجلدات إعداد CLI.",
       "config_load_failure": "تعذر تحميل إعداد CLI.",
@@ -1163,7 +1164,16 @@
     "maintenance_help": "{binary_name} أوامر الصيانة\n\nالاستخدام:\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nرموز الإعداد: 77 رفض الإذن أو اكتمال الإعداد؛ 78 إعداد غير صالح أو غير متاح.\n\nتدوير الأسرار: --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} إدارة التحديثات\n\nالاستخدام:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (اسم مستعار)\n  {binary_name} --update --help\n\nالأمر الافتراضي: yes\nالإصدار: {version}\nالفرع: stable (الافتراضي؛ يقرأ --update check الفرع المضبوط)\nالأحدث: لم يتم التحقق\n",
     "tor_help": "إدارة Tor\n\n  {binary_name} --maintenance tor status                 عرض حالة الخدمة المخفية\n  {binary_name} --maintenance tor validate               التحقق من إعداد Tor\n  {binary_name} --maintenance tor restart                إعادة تشغيل Tor\n  {binary_name} --maintenance tor regenerate             إنشاء عنوان .onion جديد\n  {binary_name} --maintenance tor vanity start <prefix>  البحث عن عنوان مخصص\n  {binary_name} --maintenance tor vanity apply           تطبيق آخر عنوان تم العثور عليه\n  {binary_name} --maintenance tor import-keys <path>     استيراد مفتاح خدمة مخفية\n  {binary_name} --maintenance tor --help                 عرض هذه المساعدة\n\nتتطلب أوامر التعديل تشغيل الخادم.\n",
-    "shell_help": "{binary_name} تكامل الصدفة\n\nالاستخدام:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nالصدفات: bash وzsh وfish وsh وdash وksh وpowershell وpwsh\nإذا لم يحدد SHELL، فيتم اكتشافه من $SHELL.\n"
+    "shell_help": "{binary_name} تكامل الصدفة\n\nالاستخدام:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nالصدفات: bash وzsh وfish وsh وdash وksh وpowershell وpwsh\nإذا لم يحدد SHELL، فيتم اكتشافه من $SHELL.\n",
+    "unknown_service_command": "خطأ: أمر خدمة غير معروف {command}. شغّل --service --help.\n",
+    "service_action_failed": "خطأ: فشلت عملية الخدمة: {error}\n",
+    "unknown_maintenance_command": "خطأ: أمر صيانة غير معروف {command}. شغّل --maintenance --help.\n",
+    "update_channel_required": "خطأ: يتطلب --update branch قناة. الاستخدام: {usage}\n",
+    "unknown_update_channel": "خطأ: قناة تحديث غير معروفة {channel}. القنوات الصالحة: stable أو beta أو devel.\n",
+    "unknown_update_command": "خطأ: أمر تحديث غير معروف {command}. الاستخدام: {usage}\n",
+    "server_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا البرنامج):\n69 الخدمة غير متاحة  74 خطأ إدخال/إخراج\n75 فشل مؤقت، أعد المحاولة  77 الإذن مرفوض\n78 تعذّر استخدام الإعدادات\n",
+    "service_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا الأمر):\n69 الخدمة أو المورد المطلوب غير متاح\n77 الإذن مرفوض أو فشلت المصادقة\n",
+    "maintenance_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا الأمر):\n69 الخدمة المطلوبة غير متاحة  74 خطأ إدخال/إخراج\n77 الإذن مرفوض\n78 تعذّر استخدام الإعدادات\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

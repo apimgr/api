@@ -96,8 +96,10 @@ func listenTCP(address, port string) (net.Listener, string, error) {
 const (
 	exUsage       = 2
 	exUnavailable = 69 // Required service or resource unavailable
-	exOSErr       = 71 // OS-level error (fork/daemonize failed, etc.)
-	exCantCreat   = 73 // Output file cannot be created (PID file)
+	// File or device I/O failure.
+	exIOErr = 74
+	// Permission denied.
+	exNoPerm = 77
 	exConfig      = 78 // Configuration error
 )
 
@@ -253,7 +255,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			if errors.Is(err, sysservice.ErrAccountToolsUnavailable) {
 				return &ExitError{Code: exUnavailable, Err: err}
 			}
-			return &ExitError{Code: exOSErr, Err: err}
+			return &ExitError{Code: ioFailureExitCode(err), Err: err}
 		}
 	}
 
@@ -288,7 +290,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	if (*daemon || cfg.Server.Daemonize) && manualDaemonize && runtime.GOOS != "windows" {
 		if err := daemonize(); err != nil {
 			log.Printf("Failed to daemonize: %v", err)
-			return &ExitError{Code: exOSErr, Err: err}
+			return &ExitError{Code: exUnavailable, Err: err}
 		}
 	} else if (*daemon || cfg.Server.Daemonize) && runtime.GOOS == "windows" {
 		log.Printf("Daemonization is unavailable on Windows; continuing in the foreground")
@@ -338,11 +340,11 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	if serviceUID > 0 {
 		if err := sysservice.ClaimRuntimeDirs(serviceUID, serviceGID); err != nil {
 			log.Printf("Failed to transfer runtime directories to the %s account: %v", sysservice.ServiceUserName, err)
-			return &ExitError{Code: exOSErr, Err: err}
+			return &ExitError{Code: ioFailureExitCode(err), Err: err}
 		}
 		if err := sysservice.DropPrivileges(serviceUID, serviceGID); err != nil {
 			log.Printf("Failed to drop privileges: %v", err)
-			return &ExitError{Code: exOSErr, Err: err}
+			return &ExitError{Code: exNoPerm, Err: err}
 		}
 	}
 
@@ -362,7 +364,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	if usePIDFile {
 		if err := pidfile.WritePIDFile(pidPath); err != nil {
 			log.Printf("Failed to write PID file: %v", err)
-			return &ExitError{Code: exCantCreat, Err: err}
+			return &ExitError{Code: startupPIDFailureExitCode(err), Err: err}
 		}
 		defer func() {
 			if err := pidfile.RemovePIDFile(pidPath); err != nil {
@@ -1167,6 +1169,7 @@ func initNotifier(cfg *config.ServerConfig, client *email.Client) {
 
 func printHelp(binaryName string) {
 	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.server_help", map[string]string{"binary_name": binaryName}))
+	cprintf("%s", i18n.Translate(appmode.GetLang(), "cli.server_exit_codes"))
 }
 
 func normalizeLanguage(value string) string {
@@ -1452,19 +1455,39 @@ func handleServiceCommand(cmd string, binaryName string) {
 	case "--help", "help":
 		printServiceHelp(binaryName)
 	default:
-		cprintf("Unknown service command: %s\n", cmd)
-		cprintln("Valid commands: start, stop, restart, reload, --install, --uninstall, --disable, --help")
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.unknown_service_command", map[string]string{"command": cmd}))
+		os.Exit(exUsage)
 	}
+}
+
+func serviceFailureExitCode(err error) int {
+	if errors.Is(err, sysservice.ErrInsufficientPrivileges) {
+		return exNoPerm
+	}
+	if errors.Is(err, sysservice.ErrAccountToolsUnavailable) {
+		return exUnavailable
+	}
+	return 1
+}
+
+func ioFailureExitCode(err error) int {
+	if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
+		return exNoPerm
+	}
+	return exIOErr
+}
+
+func startupPIDFailureExitCode(err error) int {
+	if errors.Is(err, pidfile.ErrAlreadyRunning) {
+		return 1
+	}
+	return ioFailureExitCode(err)
 }
 
 func installService(binaryName string) {
 	if err := sysservice.Install(); err != nil {
-		cprintf("❌ Failed to install service: %v\n", err)
-		if errors.Is(err, sysservice.ErrAccountToolsUnavailable) {
-			os.Exit(exUnavailable)
-		}
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln(i18n.TranslateFormat(appmode.GetLang(), "cli.service_install_success", map[string]string{"binary_name": binaryName}))
 }
@@ -1473,48 +1496,48 @@ func uninstallService(binaryName string) {
 	// Uninstall deletes all data, configs and the system user, so the
 	// interactive [y/N] confirmation is never skipped (AI.md PART 23).
 	if err := sysservice.Uninstall(false); err != nil {
-		cprintf("❌ Failed to uninstall service: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln("✅ Service uninstalled successfully")
 }
 
 func startService(binaryName string) {
 	if err := sysservice.Start(); err != nil {
-		cprintf("❌ Failed to start service: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln("✅ Service started")
 }
 
 func stopService(binaryName string) {
 	if err := sysservice.Stop(); err != nil {
-		cprintf("❌ Failed to stop service: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln("✅ Service stopped")
 }
 
 func restartService(binaryName string) {
 	if err := sysservice.Restart(); err != nil {
-		cprintf("❌ Failed to restart service: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln("✅ Service restarted")
 }
 
 func reloadService(binaryName string) {
 	if err := sysservice.Reload(); err != nil {
-		cprintf("❌ Failed to reload service: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln("✅ Configuration reloaded")
 }
 
 func disableService(binaryName string) {
 	if err := sysservice.Disable(); err != nil {
-		cprintf("❌ Failed to disable service: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.service_action_failed", map[string]string{"error": err.Error()}))
+		os.Exit(serviceFailureExitCode(err))
 	}
 	cprintln("✅ Service disabled (will not start on boot)")
 }
@@ -1525,6 +1548,7 @@ func disableService(binaryName string) {
 func printServiceHelp(binaryName string) {
 	cprintf("%s", sysservice.HelpText(binaryName, appmode.GetLang()))
 	cprintln(i18n.Translate(appmode.GetLang(), "cli.service_privilege_note"))
+	cprintf("%s", i18n.Translate(appmode.GetLang(), "cli.service_exit_codes"))
 }
 
 // Maintenance commands
@@ -1631,9 +1655,8 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 		handleTorCommand(args[0], args[1:], binaryName)
 
 	default:
-		cprintf("Unknown maintenance command: %s\n", cmd)
-		cprintln("Valid commands: backup, restore, update, mode, setup, config, secret, security, data, compliance, pgp, tor")
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.unknown_maintenance_command", map[string]string{"command": cmd}))
+		os.Exit(exUsage)
 	}
 }
 
@@ -1684,6 +1707,7 @@ func confirmSetup() bool {
 func printMaintenanceHelp(binaryName string) {
 	fmt.Print(i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_help", map[string]string{"binary_name": binaryName}))
 	printDataComplianceHelp(binaryName)
+	fmt.Print(i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
 }
 
 // checkForUpdate queries GitHub Releases for the newest release on the
@@ -1763,14 +1787,12 @@ func handleUpdateCommand(cmd string, optionalArg string, binaryName string) {
 
 	case "branch":
 		if optionalArg == "" {
-			cprintln("❌ Branch command requires a channel argument")
-			cprintf("   Usage: %s --update branch {stable|beta|devel}\n", binaryName)
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.update_channel_required", map[string]string{"usage": binaryName + " --update branch {stable|beta|devel}"}))
+			os.Exit(exUsage)
 		}
 		if !update.ValidBranch(optionalArg) {
-			cprintf("❌ Unknown update channel: %s\n", optionalArg)
-			cprintln("   Valid channels: stable, beta, devel (aliases: daily, rolling, dev, development)")
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.unknown_update_channel", map[string]string{"channel": optionalArg}))
+			os.Exit(exUsage)
 		}
 		{
 			cfg, err := config.Load(nil)
@@ -1791,9 +1813,8 @@ func handleUpdateCommand(cmd string, optionalArg string, binaryName string) {
 		}
 
 	default:
-		cprintf("Unknown update command: %s\n", cmd)
-		cprintf("Usage: %s --update {check|yes|branch <channel>}\n", binaryName)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.unknown_update_command", map[string]string{"command": cmd, "usage": binaryName + " --update {check|yes|branch <channel>}"}))
+		os.Exit(exUsage)
 	}
 }
 

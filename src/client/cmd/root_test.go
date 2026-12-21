@@ -73,6 +73,8 @@ func TestExecute_Help(t *testing.T) {
 	assert.Equal(t, ExitSuccess, code)
 	assert.Contains(t, stdout, "api-cli 1.2.3")
 	assert.Contains(t, stdout, "Usage:")
+	assert.Contains(t, stdout, "Exit Codes")
+	assert.Contains(t, stdout, "78 configuration cannot be used")
 }
 
 func TestResolveLanguagePriorityAndFallback(t *testing.T) {
@@ -268,6 +270,8 @@ func TestExitCodeForError(t *testing.T) {
 		{"401 unauthorized maps to ExitAuth", &api.Error{StatusCode: 401, Body: "no"}, ExitAuth},
 		{"403 forbidden maps to ExitAuth", &api.Error{StatusCode: 403, Body: "no"}, ExitAuth},
 		{"404 not found maps to ExitNotFound", &api.Error{StatusCode: 404, Body: "no"}, ExitNotFound},
+		{"400 invalid data maps to ExitData", &api.Error{StatusCode: http.StatusBadRequest, Body: "no"}, ExitData},
+		{"422 validation failure maps to ExitData", &api.Error{StatusCode: http.StatusUnprocessableEntity, Body: "no"}, ExitData},
 		{"500 maps to ExitGeneral", &api.Error{StatusCode: 500, Body: "no"}, ExitGeneral},
 		{"no server configured maps to ExitConn", errors.New("no server configured"), ExitConn},
 		{"cannot connect maps to ExitConn", errors.New("cannot connect to server at x: dial refused"), ExitConn},
