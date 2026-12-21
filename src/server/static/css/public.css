@@ -254,6 +254,13 @@ footer .container {
   align-items: center;
 }
 
+.site-footer a {
+  display: inline-block;
+  min-width: var(--size-md);
+  min-height: var(--size-md);
+  line-height: var(--size-md);
+}
+
 .footer-links {
   display: flex;
   flex-wrap: wrap;

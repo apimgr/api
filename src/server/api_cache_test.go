@@ -60,8 +60,82 @@ func TestRFC9111Section52CacheControlUsesRouteMetadata(t *testing.T) {
 	rootAlias := run(http.MethodPost, "/mcp", "Bearer token", http.StatusOK, "application/json", "")
 	require.Equal(t, privateAPICacheControl, rootAlias.Header().Get("Cache-Control"))
 
-	rootHealthHTML := run(http.MethodGet, "/healthz", "", http.StatusOK, "text/html; charset=utf-8", "")
-	require.Empty(t, rootHealthHTML.Header().Get("Cache-Control"))
+	health := run(http.MethodGet, "/healthz", "", http.StatusOK, "application/json", "")
+	require.Equal(t, privateAPICacheControl, health.Header().Get("Cache-Control"))
+
+	withCookie := httptest.NewRequest(http.MethodGet, "/api/v1/items/123", nil)
+	withCookie.Header.Set("Cookie", "owner=session")
+	cookieResponse := httptest.NewRecorder()
+	apiCachePolicyMiddleware(func() []swagger.Route { return routes })(respond(http.StatusOK, "application/json", "")).ServeHTTP(cookieResponse, withCookie)
+	require.Equal(t, privateAPICacheControl, cookieResponse.Header().Get("Cache-Control"))
+
+	setCookieResponse := httptest.NewRecorder()
+	setCookieHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		http.SetCookie(w, &http.Cookie{Name: "owner", Value: "session"})
+	})
+	apiCachePolicyMiddleware(func() []swagger.Route { return routes })(setCookieHandler).ServeHTTP(setCookieResponse,
+		httptest.NewRequest(http.MethodGet, "/api/v1/items/123", nil))
+	require.Equal(t, privateAPICacheControl, setCookieResponse.Header().Get("Cache-Control"))
+
+	healthHTML := run(http.MethodGet, "/healthz", "", http.StatusOK, "text/html; charset=utf-8", "")
+	require.Equal(t, privateAPICacheControl, healthHTML.Header().Get("Cache-Control"))
+
+	textResponse := run(http.MethodGet, "/api/v1/items/123", "", http.StatusOK, "text/plain; charset=utf-8", "")
+	require.Equal(t, privateAPICacheControl, textResponse.Header().Get("Cache-Control"))
+
+	missingContentType := run(http.MethodGet, "/api/v1/items/123", "", http.StatusOK, "", "")
+	require.Equal(t, privateAPICacheControl, missingContentType.Header().Get("Cache-Control"))
+
+	flushedTextResponse := httptest.NewRecorder()
+	flushedTextHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.(http.Flusher).Flush()
+	})
+	apiCachePolicyMiddleware(func() []swagger.Route { return routes })(flushedTextHandler).ServeHTTP(
+		flushedTextResponse, httptest.NewRequest(http.MethodGet, "/api/v1/items/123", nil))
+	require.Equal(t, http.StatusOK, flushedTextResponse.Code)
+	require.Equal(t, privateAPICacheControl, flushedTextResponse.Header().Get("Cache-Control"))
+
+	for _, path := range []string{
+		"/api/v1/dev/echo",
+		"/api/v1/dev/jwt/token",
+		"/api/v1/network/ip",
+		"/api/v1/network/headers",
+		"/api/v1/network/user-agent",
+		"/api/v1/network/port",
+		"/api/v1/network/ping",
+		"/api/v1/text/uuid",
+		"/api/v1/crypto/password",
+		"/api/v1/geo/ip/8.8.8.8",
+		"/api/v1/osint/email/user@example.test",
+		"/api/v1/fun/joke",
+		"/api/v1/lorem/person",
+		"/api/v1/math/random/1/10",
+		"/api/v1/convert/fake-data",
+		"/api/v1/testing/request-inspector",
+		"/api/v1/server/contact",
+		"/api/v1/server/preferences/tokens",
+		"/api/v1/datetime/now",
+		"/api/v1/datetime/timestamp.txt",
+		"/api/v1/datetime/timezone",
+		"/api/v1/datetime/timezones",
+		"/api/v1/datetime/moon",
+		"/api/v1/test/http",
+		"/api/v1/test/fake-data",
+		"/api/v1/test/status-codes",
+		"/api/v1/test/response-generator",
+		"/api/v1/test/fixture/test-value",
+		"/api/v1/generate/ssh-key",
+	} {
+		t.Run(path, func(t *testing.T) {
+			pathRoutes := []swagger.Route{{Method: http.MethodGet, Path: path}}
+			response := httptest.NewRecorder()
+			apiCachePolicyMiddleware(func() []swagger.Route { return pathRoutes })(respond(http.StatusOK, "application/json", "")).ServeHTTP(
+				response, httptest.NewRequest(http.MethodGet, path, nil))
+			require.Equal(t, privateAPICacheControl, response.Header().Get("Cache-Control"))
+		})
+	}
 }
 
 func TestRFC9110Section1545APINotModifiedKeepsCacheMetadata(t *testing.T) {

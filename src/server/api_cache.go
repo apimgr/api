@@ -8,9 +8,9 @@ import (
 )
 
 const (
-	publicAPICacheControl  = "public, max-age=60"
+	publicAPICacheControl  = "public, max-age=30"
 	privateAPICacheControl = "private, no-store"
-	apiErrorCacheControl   = "no-store"
+	apiErrorCacheControl   = privateAPICacheControl
 )
 
 // apiCachePolicyMiddleware applies PART 9's cache defaults to routes in the
@@ -26,28 +26,49 @@ func apiCachePolicyMiddleware(routes func() []swagger.Route) func(http.Handler) 
 			}
 
 			private := route.Internal || r.Method != http.MethodGet && r.Method != http.MethodHead ||
-				strings.TrimSpace(r.Header.Get("Authorization")) != ""
-			defaultPublic := false
+				strings.TrimSpace(r.Header.Get("Authorization")) != "" || len(r.Header.Values("Cookie")) > 0 ||
+				!apiCachePathIsVisitorIndependent(r.URL.Path)
 			if private {
 				w.Header().Set("Cache-Control", privateAPICacheControl)
 			} else if w.Header().Get("Cache-Control") == "" {
 				w.Header().Set("Cache-Control", publicAPICacheControl)
-				defaultPublic = true
 			}
 
-			capture := &apiCachePolicyWriter{ResponseWriter: w}
+			capture := &apiCachePolicyWriter{ResponseWriter: w, private: private}
 			next.ServeHTTP(capture, r)
-			if defaultPublic && strings.HasPrefix(strings.ToLower(capture.Header().Get("Content-Type")), "text/html") &&
-				capture.Header().Get("Cache-Control") == publicAPICacheControl {
-				capture.Header().Del("Cache-Control")
+			if capture.status == 0 {
+				capture.WriteHeader(http.StatusOK)
 			}
 		})
 	}
 }
 
+func apiCachePathIsVisitorIndependent(path string) bool {
+	path = strings.TrimRight(path, "/")
+	if strings.HasSuffix(path, "/datetime/timestamp.txt") {
+		return false
+	}
+	for _, suffix := range []string{
+		"/healthz", "/server/contact", "/dev", "/network", "/text", "/crypto", "/geo", "/osint", "/fun", "/lorem",
+		"/math/random", "/convert/fake-data", "/testing/request-inspector", "/datetime/now", "/datetime/timestamp",
+		"/datetime/timezone", "/datetime/timezones", "/datetime/moon", "/test/http", "/test/fake-data",
+		"/test/request-inspector", "/test/status-codes", "/test/response-generator", "/test/fixture", "/generate/ssh-key",
+		"/server", "/homepage", "/docker", "/swagger", "/autodiscover", "/generate",
+	} {
+		if path == suffix || strings.HasSuffix(path, suffix) || strings.Contains(path, suffix+"/") {
+			return false
+		}
+	}
+	if strings.Contains(path, "/server/preferences/") || strings.HasSuffix(path, "/server/preferences") {
+		return false
+	}
+	return true
+}
+
 type apiCachePolicyWriter struct {
 	http.ResponseWriter
-	status int
+	status  int
+	private bool
 }
 
 func (w *apiCachePolicyWriter) WriteHeader(status int) {
@@ -55,15 +76,29 @@ func (w *apiCachePolicyWriter) WriteHeader(status int) {
 		return
 	}
 	w.status = status
-	if status >= http.StatusMultipleChoices && status != http.StatusNotModified {
+	if w.private {
+		w.Header().Set("Cache-Control", privateAPICacheControl)
+	} else if status != http.StatusOK && status != http.StatusNotModified {
 		w.Header().Set("Cache-Control", apiErrorCacheControl)
+	} else if status == http.StatusOK && (len(w.Header().Values("Set-Cookie")) > 0 || !isJSONContentType(w.Header().Get("Content-Type"))) {
+		w.Header().Set("Cache-Control", privateAPICacheControl)
+	} else {
+		cacheControl := strings.ToLower(w.Header().Get("Cache-Control"))
+		if !strings.Contains(cacheControl, "private") && !strings.Contains(cacheControl, "no-store") && !strings.Contains(cacheControl, "no-cache") {
+			w.Header().Set("Cache-Control", publicAPICacheControl)
+		}
 	}
 	w.ResponseWriter.WriteHeader(status)
 }
 
+func isJSONContentType(contentType string) bool {
+	contentType = strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
+	return contentType == "application/json" || strings.HasSuffix(contentType, "+json")
+}
+
 func (w *apiCachePolicyWriter) Write(body []byte) (int, error) {
 	if w.status == 0 {
-		w.status = http.StatusOK
+		w.WriteHeader(http.StatusOK)
 	}
 	return w.ResponseWriter.Write(body)
 }
@@ -74,7 +109,7 @@ func (w *apiCachePolicyWriter) Unwrap() http.ResponseWriter {
 
 func (w *apiCachePolicyWriter) Flush() {
 	if w.status == 0 {
-		w.status = http.StatusOK
+		w.WriteHeader(http.StatusOK)
 	}
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
