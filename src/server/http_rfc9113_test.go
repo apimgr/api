@@ -323,6 +323,61 @@ func TestRFC9113Section652InvalidEnablePushValueCausesProtocolError(t *testing.T
 	}
 }
 
+func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteSettings(http2.Setting{
+		ID:  http2.SettingEnablePush,
+		Val: 0,
+	}))
+	readRFC9113SettingsAck(t, framer)
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	responseReceived := false
+	for !responseReceived {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if _, ok := frame.(*http2.PushPromiseFrame); ok {
+			t.Fatal("server sent PUSH_PROMISE after the client disabled push")
+		}
+		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 1 {
+			for _, field := range headers.Fields {
+				if field.Name == ":status" {
+					require.Equal(t, "204", field.Value)
+					responseReceived = true
+				}
+			}
+		}
+	}
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request after SETTINGS_ENABLE_PUSH=0 was not handled")
+	}
+}
+
 func TestRFC9113Section65SettingsAckWithPayloadCausesFrameSizeError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
