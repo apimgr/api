@@ -47,6 +47,9 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
   two loads, and service-worker navigation recovery after a 10-second server
   outage. It verifies the synthesized retry page's content, return link,
   10-second refresh and automatic successful reload without manual action.
+- [x] The TLS post-quantum readiness test verifies that a hybrid-only client
+  negotiates `X25519MLKEM768`, a classical-only client negotiates X25519, and
+  the production server TLS config leaves `CurvePreferences` unset.
 
 ## Unresolved
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the

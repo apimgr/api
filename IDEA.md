@@ -63,6 +63,7 @@ owner_token: api_owner_token_suexgbvs
 | RFC 5280 §6 and RFC 6125 §6 | `TestRFC5280AndRFC6125ConfiguredTLSListenerVerifiesCertificateIdentity` |
 | RFC 6265 §§4.1.2 and 4.2.1 | `TestSetOwnerTokenCookieUsesStrictHttpOnlySecureScope`, `TestSetThemeCookie`, `TestCSRFMiddleware_GetIssuesCookie` |
 | RFC 7301 §3.1 | `TestRFC9113Section32TLSALPNSelectsHTTP2`, `TestRFC9113Section32ConfiguredTLSListenerServesHTTP2` |
+| AI.md PART 11 (TLS post-quantum readiness) | `TestAITLSPostQuantumReadinessNegotiatesHybridAndClassicalGroups` |
 | RFC 9110 §12.5.4 and RFC 4647 basic language ranges | `TestRFC9110Section1254LanguageRangeQualityAndFallback` |
 | RFC 9110 §§5.6.1.2, 8.8.3.2, 13.1.1 and 13.1.2 | `TestRFC9110Sections5612And8832And1311And1312EntityTagsAllowOpaqueCommas` |
 | RFC 9110 §§11.3, 11.6.1 and 15.5.2 | `TestRFC9110Section113AuthCheckBearerChallengesAndReadOnly`, `TestRFC9110Section113MCPBearerChallengeAndLegacyInitialize`, `TestRFC9110Section113PrimaryOwnerCredentialBearerChallenges`, `TestOwnerTokenResponseTimingFloorAndParity`, `TestRFC9110Section113DebugBearerChallengesAndOperatorAccess`, `TestRFC9110Section932HEADInvalidCLITokenDoesNotAudit` (GET challenge assertion), `TestRFC9110Section113MetricsBearerChallenges` |

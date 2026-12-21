@@ -1245,6 +1245,40 @@ func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
 }
 
+func TestAITLSPostQuantumReadinessNegotiatesHybridAndClassicalGroups(t *testing.T) {
+	handler := newRFCProtocolTestHandler(t)
+	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
+	serverTLSConfig, err := manager.GetTLSConfig([]string{"localhost"})
+	require.NoError(t, err)
+	require.NotNil(t, serverTLSConfig)
+	require.Nil(t, serverTLSConfig.CurvePreferences, "production TLS must retain Go's default supported groups")
+
+	server := &http.Server{Handler: handler, TLSConfig: serverTLSConfig}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = server.ServeTLS(listener, "", "") }()
+	t.Cleanup(func() { require.NoError(t, server.Close()) })
+
+	for _, test := range []struct {
+		name  string
+		group tls.CurveID
+	}{
+		{name: "hybrid", group: tls.X25519MLKEM768},
+		{name: "classical", group: tls.X25519},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", listener.Addr().String(), &tls.Config{
+				InsecureSkipVerify: true,
+				MinVersion:         tls.VersionTLS13,
+				CurvePreferences:   []tls.CurveID{test.group},
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, connection.Close()) })
+			require.Equal(t, test.group, connection.ConnectionState().CurveID)
+		})
+	}
+}
+
 func TestRFC9113Section823CookieFieldCrumbsAreReassembled(t *testing.T) {
 	type cookiePair struct {
 		first  string
