@@ -132,6 +132,42 @@ func TestRFC9113Section42FrameExceedingMaximumCausesFrameSizeError(t *testing.T)
 	}
 }
 
+func TestRFC9113Section41UnknownFrameTypesAreIgnored(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteRawFrame(http2.FrameType(0xf0), 0, 0, []byte("unknown")))
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid request after an unknown frame did not reach the handler")
+	}
+}
+
 func TestRFC9113Section811MalformedRequestUsesStreamErrorAndConnectionSurvives(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
