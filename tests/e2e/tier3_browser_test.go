@@ -275,7 +275,7 @@ func TestTier3OrdinaryTabRemovesPreviousServiceWorkerState(t *testing.T) {
   const registration = await navigator.serviceWorker.register('/previous-sw.js', { scope: '/' });
   const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
   await caches.open(appName + '-cache-old-build');
-  await caches.open(appName + '-other-app-state');
+  await caches.open(appName + '-legacy-state');
   const active = await Promise.race([
     navigator.serviceWorker.ready.then(async registration => {
       const worker = registration.active;
@@ -312,8 +312,8 @@ func TestTier3OrdinaryTabRemovesPreviousServiceWorkerState(t *testing.T) {
     const registrations = await navigator.serviceWorker.getRegistrations();
     const appName = document.querySelector('meta[name="app-name"]')?.content || 'api';
     const names = await caches.keys();
-    const cachesLeft = names.filter(name => name.startsWith(appName + '-cache-') || name === appName + '-offline-strings');
-    if (registrations.length === 0 && cachesLeft.length === 0 && names.includes(appName + '-other-app-state')) return true;
+    const cachesLeft = names.filter(name => name.startsWith(appName + '-'));
+    if (registrations.length === 0 && cachesLeft.length === 0) return true;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   return false;

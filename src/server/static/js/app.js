@@ -914,7 +914,7 @@ async function removeServiceWorkers() {
       .filter(registration => registration.scope === appScope)
       .map(registration => registration.unregister()));
     const names = await caches.keys();
-    await Promise.all(names.filter(name => name.startsWith(`${appName}-cache-`) || name === `${appName}-offline-strings`).map(name => caches.delete(name)));
+    await Promise.all(names.filter(name => name.startsWith(`${appName}-`)).map(name => caches.delete(name)));
   } catch (_) {
     // Cleanup is best-effort; normal page behavior does not depend on storage.
   }
