@@ -427,35 +427,55 @@ func TestRFC9112Section711MalformedChunkExtensionIsAcceptedByGoParser(t *testing
 }
 
 func TestRFC9112Section71ForbiddenTrailerFieldsAreNotMerged(t *testing.T) {
-	type observedFields struct {
-		header  string
-		trailer string
+	forbiddenFields := []struct {
+		name  string
+		value string
+	}{
+		{name: "Transfer-Encoding", value: "chunked"},
+		{name: "Content-Length", value: "99"},
+		{name: "Host", value: "attacker.example"},
+		{name: "Authorization", value: "Bearer invalid"},
+		{name: "Cache-Control", value: "no-store"},
+		{name: "Content-Type", value: "application/octet-stream"},
 	}
-	handlerResult := make(chan observedFields, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handlerResult <- observedFields{
-			header:  r.Header.Get("Content-Length"),
-			trailer: r.Trailer.Get("Content-Length"),
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	t.Cleanup(server.Close)
+	for _, field := range forbiddenFields {
+		t.Run(field.name, func(t *testing.T) {
+			handlerResult := make(chan string, 1)
+			app := inputNormalizationMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, err := io.Copy(io.Discard, r.Body)
+				if err != nil {
+					http.Error(w, "invalid body", http.StatusBadRequest)
+					return
+				}
+				handlerResult <- r.Header.Get(field.name) + "|" + r.Trailer.Get(field.name)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					http.Error(w, "invalid body", http.StatusBadRequest)
+					return
+				}
+				r.Body = io.NopCloser(strings.NewReader(string(body)))
+				app.ServeHTTP(w, r)
+			}))
+			t.Cleanup(server.Close)
 
-	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nTrailer: Content-Length\r\n\r\n0\r\nContent-Length: 99\r\n\r\n"
-	response := sendRFC9112RawRequest(t, server, request, false)
-	defer func() { require.NoError(t, response.Body.Close()) }()
-	if response.StatusCode == http.StatusBadRequest {
-		select {
-		case <-handlerResult:
-			t.Fatal("handler ran for a rejected forbidden trailer")
-		default:
-		}
-		return
+			request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nTrailer: " + field.name + "\r\n\r\n0\r\n" + field.name + ": " + field.value + "\r\n\r\n"
+			response := sendRFC9112RawRequest(t, server, request, false)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			if response.StatusCode == http.StatusBadRequest {
+				select {
+				case <-handlerResult:
+					t.Fatal("handler ran for a rejected forbidden trailer")
+				default:
+				}
+				return
+			}
+			require.Equal(t, http.StatusNoContent, response.StatusCode)
+			require.Equal(t, "|", <-handlerResult, "forbidden trailer must not be merged into headers or exposed as a trailer")
+		})
 	}
-	require.Equal(t, http.StatusNoContent, response.StatusCode)
-	fields := <-handlerResult
-	require.Empty(t, fields.header)
-	require.Empty(t, fields.trailer)
 }
 
 func TestRFC9112Section63IncompleteRequestBodyIsRejected(t *testing.T) {

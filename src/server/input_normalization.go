@@ -22,6 +22,10 @@ func inputNormalizationMiddleware(next http.Handler, configs ...*config.ServerCo
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		copied := r.Clone(r.Context())
+		// This server has no request-trailer contract; do not expose trailer metadata to handlers.
+		for field := range copied.Trailer {
+			delete(copied.Trailer, field)
+		}
 		clonedURL := *r.URL
 		query := clonedURL.Query()
 		if !normalizeInputValues(query) {

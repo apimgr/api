@@ -8,6 +8,8 @@ Use the method shown in the route table. Path and query values are supplied in t
 
 Every GET route other than a WebSocket upgrade also accepts HEAD. HEAD uses the GET status and representation headers, including `Content-Length` when known, and returns no body.
 
+The server ignores all incoming request trailer fields. Trailer values do not affect request framing, routing, authentication, response controls, or payload processing.
+
 ## Shared server endpoints
 
 - `GET /api/autodiscover` is the unversioned CLI discovery endpoint. It returns the running project/API version and checksum-verified operator-provisioned CLI artifacts; exposed Tor/I2P addresses appear only when the service is active and its `expose` setting is enabled. See [Integrations](integrations.md) for public discovery behavior.
