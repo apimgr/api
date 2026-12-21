@@ -213,6 +213,48 @@ func TestRFC9113Section65SettingsOnNonzeroStreamCausesConnectionError(t *testing
 	}
 }
 
+func TestRFC9113Section652ServerNeverEnablesPush(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS12,
+		NextProtos:         []string{"h2"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.Equal(t, "h2", connection.ConnectionState().NegotiatedProtocol)
+	require.NoError(t, connection.SetDeadline(time.Now().Add(5*time.Second)))
+	_, err = io.WriteString(connection, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+	require.NoError(t, err)
+	framer := http2.NewFramer(connection, connection)
+	require.NoError(t, framer.WriteSettings())
+
+	receivedSettings := false
+	for {
+		frame, readErr := framer.ReadFrame()
+		require.NoError(t, readErr)
+		settings, ok := frame.(*http2.SettingsFrame)
+		if !ok {
+			continue
+		}
+		if settings.IsAck() {
+			require.True(t, receivedSettings, "server must send its initial SETTINGS before acknowledging the client's SETTINGS")
+			return
+		}
+		receivedSettings = true
+		require.NoError(t, settings.ForeachSetting(func(setting http2.Setting) error {
+			if setting.ID == http2.SettingEnablePush {
+				require.Zero(t, setting.Val, "a server may only advertise SETTINGS_ENABLE_PUSH with value 0")
+			}
+			return nil
+		}))
+	}
+}
+
 func TestRFC9113Section65SettingsAckWithPayloadCausesFrameSizeError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
