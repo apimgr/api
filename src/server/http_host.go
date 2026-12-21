@@ -8,12 +8,17 @@ import (
 
 func requestHostValidationMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !validRequestAuthority(r.Host) {
+		if !validRequestAuthority(r.Host) || r.ProtoMajor == 2 && conflictingHTTP2Host(r) {
 			http.Error(w, "invalid Host header", http.StatusBadRequest)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func conflictingHTTP2Host(r *http.Request) bool {
+	field := r.Header.Get("Host")
+	return field != "" && !strings.EqualFold(field, r.Host)
 }
 
 func validRequestAuthority(authority string) bool {
