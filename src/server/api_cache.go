@@ -91,7 +91,7 @@ func (w *apiCachePolicyWriter) WriteHeader(status int) {
 
 func cacheControlHasDirective(values []string, wanted string) bool {
 	for _, value := range values {
-		for _, member := range strings.Split(value, ",") {
+		for _, member := range splitCacheControlDirectives(value) {
 			name, _, _ := strings.Cut(strings.TrimSpace(member), "=")
 			if strings.EqualFold(strings.TrimSpace(name), wanted) {
 				return true
@@ -99,6 +99,33 @@ func cacheControlHasDirective(values []string, wanted string) bool {
 		}
 	}
 	return false
+}
+
+func splitCacheControlDirectives(value string) []string {
+	var directives []string
+	start := 0
+	inQuotedString := false
+	escaped := false
+	for index := 0; index < len(value); index++ {
+		character := value[index]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inQuotedString && character == '\\' {
+			escaped = true
+			continue
+		}
+		if character == '"' {
+			inQuotedString = !inQuotedString
+			continue
+		}
+		if character == ',' && !inQuotedString {
+			directives = append(directives, value[start:index])
+			start = index + 1
+		}
+	}
+	return append(directives, value[start:])
 }
 
 func isJSONContentType(contentType string) bool {
