@@ -20,8 +20,8 @@
       <form id="env-parser-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/env-parser" method="post" action="{{path .BaseURL "/docker/env-parser"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="env-parser-form-body">{{t .Lang "tool_pages.text.env.content.33cba06d8b"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.comment.debug.true.port.8080.9526c70c0a"}}" id="env-parser-form-body"></textarea>
+          <label class="form-group-label" for="env-parser-form-body">{{t .Lang "tool_pages.text.env.content.33cba06d8b"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.comment.debug.true.port.8080.9526c70c0a"}}" id="env-parser-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

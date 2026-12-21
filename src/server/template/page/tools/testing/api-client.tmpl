@@ -17,8 +17,8 @@
       <form id="api-client-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/test/api-client" method="post" action="{{path .BaseURL "/testing/api-client"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="api-client-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{"method":"GET","url":"https://example.com/api","headers":{"Accept":"application/json"},"body":""}' id="api-client-form-body"></textarea>
+          <label class="form-group-label" for="api-client-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{"method":"GET","url":"https://example.com/api","headers":{"Accept":"application/json"},"body":""}' id="api-client-form-body"></textarea>
         </div>
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>
       </form>

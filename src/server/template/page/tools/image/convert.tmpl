@@ -20,13 +20,13 @@
       <form id="convert-form" class="tool-form" method="post" action="{{path .BaseURL "/image/convert"}}" enctype="multipart/form-data" data-api-endpoint="{{.APIBasePath}}/image/convert">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="convert-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
-          <input type="file" id="convert-image" name="image" class="form-input" accept="image/png,image/jpeg,image/gif" required>
+          <label class="form-group-label" for="convert-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
+          <input type="file" id="convert-image" name="image" class="input" accept="image/png,image/jpeg,image/gif" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="convert-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
-          <select id="convert-format" name="format" class="form-input" required>
+          <label class="form-group-label" for="convert-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
+          <select id="convert-format" name="format" class="input" required>
             <option value="png">PNG</option>
             <option value="jpeg">JPEG</option>
             <option value="gif">GIF</option>

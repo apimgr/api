@@ -20,13 +20,13 @@
       <form id="ping-form" class="tool-form" data-endpoint="{{.APIBasePath}}/network/ping" method="post" action="{{path .BaseURL "/network/ping"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="ping-form-host">{{t .Lang "tool_pages.text.host.4a823118b9"}}</label>
-          <input type="text" name="host" class="form-input" required placeholder="example.com" id="ping-form-host">
+          <label class="form-group-label" for="ping-form-host">{{t .Lang "tool_pages.text.host.4a823118b9"}}</label>
+          <input type="text" name="host" class="input" required placeholder="example.com" id="ping-form-host">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="ping-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
-          <input type="number" name="count" class="form-input" min="1" max="20" value="4" id="ping-form-count">
+          <label class="form-group-label" for="ping-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
+          <input type="number" name="count" class="input" min="1" max="20" value="4" id="ping-form-count">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.ping.6a4c3a4483"}}</button>

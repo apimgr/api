@@ -20,21 +20,21 @@
       <form id="volume-form" class="tool-form" data-template="{{.APIBasePath}}/convert/volume/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/volume"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="volume-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="volume-form-value">
+          <label class="form-group-label" for="volume-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="volume-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="volume-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="volume-form-from">
+          <label class="form-group-label" for="volume-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="volume-form-from">
             <option value="gal">{{t .Lang "tool_pages.text.gallons.gal.80c06a6084"}}</option>
             <option value="l">{{t .Lang "tool_pages.text.liters.l.0045c6fbcf"}}</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="volume-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="volume-form-to">
+          <label class="form-group-label" for="volume-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="volume-form-to">
             <option value="l">{{t .Lang "tool_pages.text.liters.l.0045c6fbcf"}}</option>
             <option value="gal">{{t .Lang "tool_pages.text.gallons.gal.80c06a6084"}}</option>
           </select>

@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
@@ -1414,6 +1415,26 @@ type UIConfig struct {
 	Theme   string `yaml:"theme"`
 	Logo    string `yaml:"logo"`
 	Favicon string `yaml:"favicon"`
+	Accent  string `yaml:"accent"`
+}
+
+// Normalized validates optional branding colors before they reach generated CSS.
+func (c UIConfig) Normalized() (UIConfig, []string) {
+	value := strings.TrimSpace(c.Accent)
+	if value == "" {
+		c.Accent = ""
+		return c, nil
+	}
+	if len(value) != 7 || value[0] != '#' {
+		c.Accent = ""
+		return c, []string{"invalid web.ui.accent; using the built-in color"}
+	}
+	if _, err := hex.DecodeString(value[1:]); err != nil {
+		c.Accent = ""
+		return c, []string{"invalid web.ui.accent; using the built-in color"}
+	}
+	c.Accent = strings.ToLower(value)
+	return c, nil
 }
 
 // RobotsConfig holds robots.txt settings
@@ -1727,6 +1748,7 @@ func defaultConfig() *ServerConfig {
 				Theme:   "dark",
 				Logo:    "",
 				Favicon: "",
+				Accent:  "",
 			},
 			Robots: RobotsConfig{
 				Allow: []string{"/", "/api"},
@@ -1955,6 +1977,10 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 		logConfigWarning(warning)
 	}
 	cfg.Server.Database.Cache, languageWarnings = cfg.Server.Database.Cache.Normalized()
+	for _, warning := range languageWarnings {
+		logConfigWarning(warning)
+	}
+	cfg.Web.UI, languageWarnings = cfg.Web.UI.Normalized()
 	for _, warning := range languageWarnings {
 		logConfigWarning(warning)
 	}

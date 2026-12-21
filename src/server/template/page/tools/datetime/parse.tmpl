@@ -20,8 +20,8 @@
       <form id="parse-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/parse/{value}" method="post" action="{{path .BaseURL "/datetime/parse"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="parse-form-value">{{t .Lang "tool_pages.text.date.string.a16a4cbd5d"}}</label>
-          <input type="text" name="value" class="form-input" required placeholder="2024-01-15T10:30:00Z" value="2024-01-15T10:30:00Z" id="parse-form-value">
+          <label class="form-group-label" for="parse-form-value">{{t .Lang "tool_pages.text.date.string.a16a4cbd5d"}}</label>
+          <input type="text" name="value" class="input" required placeholder="2024-01-15T10:30:00Z" value="2024-01-15T10:30:00Z" id="parse-form-value">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

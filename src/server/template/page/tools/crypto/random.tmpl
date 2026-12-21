@@ -20,8 +20,8 @@
       <form id="random-form" class="tool-form" data-template="{{.APIBasePath}}/crypto/random/bytes/{count}" method="post" action="{{path .BaseURL "/crypto/random"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="random-form-count">{{t .Lang "tool_pages.text.byte.count.0d8e363a43"}}</label>
-          <input type="number" name="count" class="form-input" min="1" max="1024" value="32" required id="random-form-count">
+          <label class="form-group-label" for="random-form-count">{{t .Lang "tool_pages.text.byte.count.0d8e363a43"}}</label>
+          <input type="number" name="count" class="input" min="1" max="1024" value="32" required id="random-form-count">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

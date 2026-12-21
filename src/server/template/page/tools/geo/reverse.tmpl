@@ -20,13 +20,13 @@
       <form id="reverse-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/reverse" method="post" action="{{path .BaseURL "/geo/reverse"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="reverse-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
-          <input type="text" name="lat" class="form-input" required value="38.8977" id="reverse-form-lat">
+          <label class="form-group-label" for="reverse-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
+          <input type="text" name="lat" class="input" required value="38.8977" id="reverse-form-lat">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="reverse-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
-          <input type="text" name="lon" class="form-input" required value="-77.0365" id="reverse-form-lon">
+          <label class="form-group-label" for="reverse-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
+          <input type="text" name="lon" class="input" required value="-77.0365" id="reverse-form-lon">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.reverse.geocode.6591e7cfab"}}</button>

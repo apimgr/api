@@ -20,13 +20,13 @@
       <form id="length-form" class="tool-form" data-template="{{.APIBasePath}}/convert/length/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/length"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="length-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="length-form-value">
+          <label class="form-group-label" for="length-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="length-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="length-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="length-form-from">
+          <label class="form-group-label" for="length-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="length-form-from">
             <option value="ft">{{t .Lang "tool_pages.text.feet.ft.edfdb5a87b"}}</option>
             <option value="m">{{t .Lang "tool_pages.text.meters.m.1f0a9ec207"}}</option>
             <option value="in">{{t .Lang "tool_pages.text.inches.in.f831c59e09"}}</option>
@@ -37,8 +37,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="length-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="length-form-to">
+          <label class="form-group-label" for="length-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="length-form-to">
             <option value="m">{{t .Lang "tool_pages.text.meters.m.1f0a9ec207"}}</option>
             <option value="ft">{{t .Lang "tool_pages.text.feet.ft.edfdb5a87b"}}</option>
             <option value="cm">{{t .Lang "tool_pages.text.centimeters.cm.9c5bdd30d9"}}</option>

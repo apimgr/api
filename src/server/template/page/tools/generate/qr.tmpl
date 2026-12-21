@@ -20,8 +20,8 @@
       <form id="qr-form" class="tool-form" data-image-template="{{.APIBasePath}}/generate/qr" method="post" action="{{path .BaseURL "/generate/qr"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="qr-form-data">{{t .Lang "tool_pages.text.data.cec3a9b89b"}}</label>
-          <input type="text" name="data" class="form-input" placeholder="https://example.com" id="qr-form-data">
+          <label class="form-group-label" for="qr-form-data">{{t .Lang "tool_pages.text.data.cec3a9b89b"}}</label>
+          <input type="text" name="data" class="input" placeholder="https://example.com" id="qr-form-data">
         </div>
 
         <p class="tool-description">
@@ -29,18 +29,18 @@
         </p>
 
         <div class="form-group">
-          <label class="form-label" for="qr-form-ssid">{{t .Lang "tool_pages.text.wi.fi.ssid.ab074ce2da"}}</label>
-          <input type="text" name="ssid" class="form-input" placeholder="{{t .Lang "tool_pages.text.mynetwork.f04dda584c"}}" id="qr-form-ssid">
+          <label class="form-group-label" for="qr-form-ssid">{{t .Lang "tool_pages.text.wi.fi.ssid.ab074ce2da"}}</label>
+          <input type="text" name="ssid" class="input" placeholder="{{t .Lang "tool_pages.text.mynetwork.f04dda584c"}}" id="qr-form-ssid">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="qr-form-password">{{t .Lang "tool_pages.text.wi.fi.password.111dd02367"}}</label>
-          <input type="text" name="password" class="form-input" placeholder="{{t .Lang "tool_pages.text.hunter2.f52fbd32b2"}}" id="qr-form-password">
+          <label class="form-group-label" for="qr-form-password">{{t .Lang "tool_pages.text.wi.fi.password.111dd02367"}}</label>
+          <input type="text" name="password" class="input" placeholder="{{t .Lang "tool_pages.text.hunter2.f52fbd32b2"}}" id="qr-form-password">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="qr-form-security">{{t .Lang "tool_pages.text.wi.fi.security.c57ab52e92"}}</label>
-          <select name="security" class="form-input" id="qr-form-security">
+          <label class="form-group-label" for="qr-form-security">{{t .Lang "tool_pages.text.wi.fi.security.c57ab52e92"}}</label>
+          <select name="security" class="input" id="qr-form-security">
             <option value="WPA">WPA/WPA2/WPA3</option>
             <option value="WEP">WEP</option>
             <option value="nopass">{{t .Lang "tool_pages.text.open.no.password.9f7e56cd58"}}</option>
@@ -48,19 +48,19 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="qr-form-hidden">
+          <label class="form-group-label" for="qr-form-hidden">
             <input type="checkbox" name="hidden" value="true" id="qr-form-hidden"> {{t .Lang "tool_pages.text.hidden.network.366763cbc9"}}
           </label>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="qr-form-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
-          <input type="number" name="width" class="form-input" min="1" value="300" id="qr-form-width">
+          <label class="form-group-label" for="qr-form-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
+          <input type="number" name="width" class="input" min="1" value="300" id="qr-form-width">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="qr-form-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
-          <input type="number" name="height" class="form-input" min="1" value="300" id="qr-form-height">
+          <label class="form-group-label" for="qr-form-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
+          <input type="number" name="height" class="input" min="1" value="300" id="qr-form-height">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

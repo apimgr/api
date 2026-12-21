@@ -20,8 +20,8 @@
       <form id="moon-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/moon/{date}" method="post" action="{{path .BaseURL "/datetime/moon"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="moon-form-date">{{t .Lang "tool_pages.text.date.99c40ab405"}}</label>
-          <input type="date" name="date" class="form-input" value="2024-06-21" id="moon-form-date">
+          <label class="form-group-label" for="moon-form-date">{{t .Lang "tool_pages.text.date.99c40ab405"}}</label>
+          <input type="date" name="date" class="input" value="2024-06-21" id="moon-form-date">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

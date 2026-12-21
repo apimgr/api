@@ -20,8 +20,8 @@
       <form id="case-form" class="tool-form" data-template="{{.APIBasePath}}/text/case/{style}/{input}" method="post" action="{{path .BaseURL "/text/case"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="case-form-style">{{t .Lang "tool_pages.text.style.7e744141b4"}}</label>
-          <select name="style" class="form-input" id="case-form-style">
+          <label class="form-group-label" for="case-form-style">{{t .Lang "tool_pages.text.style.7e744141b4"}}</label>
+          <select name="style" class="input" id="case-form-style">
             <option value="upper" selected>{{t .Lang "tool_pages.text.upper.case.7618f6be25"}}</option>
             <option value="lower">{{t .Lang "tool_pages.text.lower.case.99f718061e"}}</option>
             <option value="title">{{t .Lang "tool_pages.text.title.case.c897dd8675"}}</option>
@@ -33,8 +33,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="case-form-input">{{t .Lang "tool_pages.text.input.text.75b6974625"}}</label>
-          <input type="text" name="input" class="form-input" required placeholder="{{t .Lang "tool_pages.text.hello.world.a591a6d40b"}}" id="case-form-input">
+          <label class="form-group-label" for="case-input">{{t .Lang "tool_pages.text.input.text.75b6974625"}}</label>
+          <input type="text" name="input" class="input" required placeholder="{{t .Lang "tool_pages.text.hello.world.a591a6d40b"}}" id="case-input">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.convert.5cd425f518"}}</button>

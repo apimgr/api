@@ -20,17 +20,17 @@
       <form id="volume-helper-form" class="tool-form" data-endpoint="{{.APIBasePath}}/docker/volume-helper" method="post" action="{{path .BaseURL "/docker/volume-helper"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="volume-helper-form-host">{{t .Lang "tool_pages.text.host.path.695cb4379a"}}</label>
-          <input type="text" name="host" class="form-input" required value="/data/app" id="volume-helper-form-host">
+          <label class="form-group-label" for="volume-helper-form-host">{{t .Lang "tool_pages.text.host.path.695cb4379a"}}</label>
+          <input type="text" name="host" class="input" required value="/data/app" id="volume-helper-form-host">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="volume-helper-form-container">{{t .Lang "tool_pages.text.container.path.bc74eaa9e6"}}</label>
-          <input type="text" name="container" class="form-input" required value="/app/data" id="volume-helper-form-container">
+          <label class="form-group-label" for="volume-helper-form-container">{{t .Lang "tool_pages.text.container.path.bc74eaa9e6"}}</label>
+          <input type="text" name="container" class="input" required value="/app/data" id="volume-helper-form-container">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="volume-helper-form-readonly">
+          <label class="form-group-label" for="volume-helper-form-readonly">
             <input type="checkbox" name="readonly" value="true" id="volume-helper-form-readonly">
             {{t .Lang "tool_pages.text.read.only.72bb90897a"}}
           </label>

@@ -20,31 +20,31 @@
       <form id="port-mapping-form" class="tool-form" data-endpoint="{{.APIBasePath}}/docker/port-mapping" method="post" action="{{path .BaseURL "/docker/port-mapping"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="port-mapping-form-action">{{t .Lang "tool_pages.text.action.64cff1319d"}}</label>
-          <select name="action" class="form-input" id="port-mapping-form-action">
+          <label class="form-group-label" for="port-mapping-form-action">{{t .Lang "tool_pages.text.action.64cff1319d"}}</label>
+          <select name="action" class="input" id="port-mapping-form-action">
             <option value="format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</option>
             <option value="parse">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="port-mapping-form-host">{{t .Lang "tool_pages.text.host.port.format.e6efe22ccb"}}</label>
-          <input type="number" name="host" class="form-input" value="8080" id="port-mapping-form-host">
+          <label class="form-group-label" for="port-mapping-form-host">{{t .Lang "tool_pages.text.host.port.format.e6efe22ccb"}}</label>
+          <input type="number" name="host" class="input" value="8080" id="port-mapping-form-host">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="port-mapping-form-container">{{t .Lang "tool_pages.text.container.port.format.bd12e92532"}}</label>
-          <input type="number" name="container" class="form-input" value="80" id="port-mapping-form-container">
+          <label class="form-group-label" for="port-mapping-form-container">{{t .Lang "tool_pages.text.container.port.format.bd12e92532"}}</label>
+          <input type="number" name="container" class="input" value="80" id="port-mapping-form-container">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="port-mapping-form-protocol">{{t .Lang "tool_pages.text.protocol.format.132c008797"}}</label>
-          <input type="text" name="protocol" class="form-input" value="tcp" id="port-mapping-form-protocol">
+          <label class="form-group-label" for="port-mapping-form-protocol">{{t .Lang "tool_pages.text.protocol.format.132c008797"}}</label>
+          <input type="text" name="protocol" class="input" value="tcp" id="port-mapping-form-protocol">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="port-mapping-form-mapping">{{t .Lang "tool_pages.text.mapping.string.parse.f058e23559"}}</label>
-          <input type="text" name="mapping" class="form-input" placeholder="{{t .Lang "tool_pages.text.8080.80.tcp.bca2af753d"}}" id="port-mapping-form-mapping">
+          <label class="form-group-label" for="port-mapping-form-mapping">{{t .Lang "tool_pages.text.mapping.string.parse.f058e23559"}}</label>
+          <input type="text" name="mapping" class="input" placeholder="{{t .Lang "tool_pages.text.8080.80.tcp.bca2af753d"}}" id="port-mapping-form-mapping">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

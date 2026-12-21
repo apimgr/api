@@ -125,6 +125,9 @@ func TestDefaultConfig(t *testing.T) {
 		SyncInterval: "30s", OfflineMode: true, MaxAge: "1h",
 	}, cfg.Server.Database.Cache)
 	assert.Equal(t, "dark", cfg.Web.UI.Theme)
+	assert.Equal(t, "", cfg.Web.UI.Accent)
+	assert.Equal(t, 3, cfg.Server.Notifications.WebUI.Duration)
+	assert.Equal(t, 5, cfg.Server.Notifications.WebUI.WarningDuration)
 	assert.Equal(t, []string{"*"}, cfg.Web.CORS.AllowedOrigins)
 	assert.NotEmpty(t, cfg.Server.FQDN)
 	assert.Equal(t, "en", cfg.Server.I18N.DefaultLanguage)
@@ -163,6 +166,55 @@ func TestDefaultConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), "debug:")
 	assert.NotContains(t, string(encoded), "server:\n  debug:")
+}
+
+func TestUIAccentNormalization(t *testing.T) {
+	got, warnings := (UIConfig{Accent: "#Ab12Ef"}).Normalized()
+	assert.Equal(t, "#ab12ef", got.Accent)
+	assert.Empty(t, warnings)
+
+	got, warnings = (UIConfig{Accent: "blue"}).Normalized()
+	assert.Empty(t, got.Accent)
+	assert.Equal(t, []string{"invalid web.ui.accent; using the built-in color"}, warnings)
+}
+
+func TestInvalidRuntimeConfigLayerFallsThrough(t *testing.T) {
+	base := map[string]interface{}{
+		"web": map[string]interface{}{"ui": map[string]interface{}{"accent": "#abcdef"}},
+		"notify": map[string]interface{}{"webui": map[string]interface{}{"warning_duration": 8}},
+	}
+	values := map[string]interface{}{
+		"web": map[string]interface{}{"ui": map[string]interface{}{"accent": "bad"}},
+		"notify": map[string]interface{}{"webui": map[string]interface{}{"warning_duration": -1}},
+	}
+	got := discardInvalidRuntimeConfig(canonicalConfigMap(values), "server.d/20-test.yml")
+	if _, exists := getConfigPath(got, "web.ui.accent"); exists {
+		t.Fatal("invalid accent remains in the layer")
+	}
+	if _, exists := getConfigPath(got, "server.notifications.webui.warning_duration"); exists {
+		t.Fatal("invalid warning duration remains in the layer")
+	}
+	canonicalBase := canonicalConfigMap(base)
+	merged := mergeConfigMap(canonicalBase, canonicalBase, got)
+	if value := getPathValue(merged, "web.ui.accent"); value != "#abcdef" {
+		t.Fatalf("merged accent = %v, want lower-layer value", value)
+	}
+	if value := getPathValue(merged, "server.notifications.webui.warning_duration"); value != 8 {
+		t.Fatalf("merged warning duration = %v, want lower-layer value", value)
+	}
+}
+
+func TestRuntimeConfigWarningUsesLayerSourceLine(t *testing.T) {
+	configDir, _ := initTestPaths(t)
+	dropInDir := filepath.Join(configDir, "server.d")
+	require.NoError(t, os.MkdirAll(dropInDir, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(dropInDir, "20-ui.yml"), []byte("web:\n  ui:\n    theme: dark\n    accent: invalid\nnotify:\n  webui:\n    duration: -1\n"), 0600))
+	location := findConfigLayerValueLocation("server.d/20-ui.yml", "web.ui.accent")
+	assert.Equal(t, "server.d/20-ui.yml", location.file)
+	assert.Equal(t, 4, location.line)
+	location = findConfigLayerValueLocation("server.d/20-ui.yml", "server.notifications.webui.duration")
+	assert.Equal(t, "server.d/20-ui.yml", location.file)
+	assert.Equal(t, 7, location.line)
 }
 
 func TestDefaultConfigOmitsAccountAndPermissionsPolicySettings(t *testing.T) {

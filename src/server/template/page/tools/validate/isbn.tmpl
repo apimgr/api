@@ -20,8 +20,8 @@
       <form id="validate-isbn-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/isbn" method="post" action="{{path .BaseURL "/validate/isbn"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-isbn-form-isbn">{{t .Lang "tool_pages.text.validate.isbn.ecdf881111"}}</label>
-          <input type="text" name="isbn" class="form-input" required placeholder="978-3-16-148410-0" id="validate-isbn-form-isbn">
+          <label class="form-group-label" for="validate-isbn-form-isbn">{{t .Lang "tool_pages.text.validate.isbn.ecdf881111"}}</label>
+          <input type="text" name="isbn" class="input" required placeholder="978-3-16-148410-0" id="validate-isbn-form-isbn">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

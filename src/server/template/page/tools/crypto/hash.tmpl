@@ -20,13 +20,13 @@
       <form id="hash-form" class="tool-form" data-template="{{.APIBasePath}}/crypto/hash/{algorithm}/{input}" method="post" action="{{path .BaseURL "/crypto/hash"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="hash-form-input">{{t .Lang "tool_pages.text.input.text.28f88397a7"}}</label>
-          <input type="text" name="input" class="form-input" required placeholder="{{t .Lang "tool_pages.text.hello.world.a591a6d40b"}}" id="hash-form-input">
+          <label class="form-group-label" for="hash-input">{{t .Lang "tool_pages.text.input.text.28f88397a7"}}</label>
+          <input type="text" name="input" class="input" required placeholder="{{t .Lang "tool_pages.text.hello.world.a591a6d40b"}}" id="hash-input">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="hash-form-algorithm">{{t .Lang "tool_pages.text.algorithm.d704d8af25"}}</label>
-          <select name="algorithm" class="form-input" id="hash-form-algorithm">
+          <label class="form-group-label" for="hash-form-algorithm">{{t .Lang "tool_pages.text.algorithm.d704d8af25"}}</label>
+          <select name="algorithm" class="input" id="hash-form-algorithm">
             <option value="md5">MD5</option>
             <option value="sha1">SHA-1</option>
             <option value="sha256" selected>SHA-256</option>

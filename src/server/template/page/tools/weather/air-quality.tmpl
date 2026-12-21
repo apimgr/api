@@ -20,8 +20,8 @@
       <form id="air-quality-form" class="tool-form" data-template="{{.APIBasePath}}/weather/air-quality/{location}" method="post" action="{{path .BaseURL "/weather/air-quality"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="air-quality-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="air-quality-form-location">
+          <label class="form-group-label" for="air-quality-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="air-quality-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.air.quality.e3be115e77"}}</button>

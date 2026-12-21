@@ -20,8 +20,8 @@
       <form id="log-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/log" method="post" action="{{path .BaseURL "/parse/log"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="log-form-body">{{t .Lang "tool_pages.text.log.lines.1135106423"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="2024-01-02 15:04:05 ERROR something failed" id="log-form-body"></textarea>
+          <label class="form-group-label" for="log-form-body">{{t .Lang "tool_pages.text.log.lines.1135106423"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="2024-01-02 15:04:05 ERROR something failed" id="log-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

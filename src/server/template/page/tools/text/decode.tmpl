@@ -20,8 +20,8 @@
       <form id="decode-form" class="tool-form" data-template="{{.APIBasePath}}/text/decode/{encoding}/{input}" method="post" action="{{path .BaseURL "/text/decode"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="decode-form-encoding">{{t .Lang "tool_pages.text.encoding.4d25a47625"}}</label>
-          <select name="encoding" class="form-input" id="decode-form-encoding">
+          <label class="form-group-label" for="decode-form-encoding">{{t .Lang "tool_pages.text.encoding.4d25a47625"}}</label>
+          <select name="encoding" class="input" id="decode-form-encoding">
             <option value="base64" selected>{{t .Lang "tool_pages.text.base64.f03d8fe5a6"}}</option>
             <option value="base32">{{t .Lang "tool_pages.text.base32.ad8050bb72"}}</option>
             <option value="hex">{{t .Lang "tool_pages.text.hex.69493e6f1a"}}</option>
@@ -31,8 +31,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="decode-form-input">{{t .Lang "tool_pages.text.input.text.75b6974625"}}</label>
-          <input type="text" name="input" class="form-input" required placeholder="{{t .Lang "tool_pages.text.sgvsbg8gv29ybgq.d9de98033e"}}" id="decode-form-input">
+          <label class="form-group-label" for="decode-input">{{t .Lang "tool_pages.text.input.text.75b6974625"}}</label>
+          <input type="text" name="input" class="input" required placeholder="{{t .Lang "tool_pages.text.sgvsbg8gv29ybgq.d9de98033e"}}" id="decode-input">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.decode.1ae3fcff1a"}}</button>

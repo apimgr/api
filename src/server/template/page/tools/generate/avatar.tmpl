@@ -20,13 +20,13 @@
       <form id="avatar-form" class="tool-form" data-image-template="{{.APIBasePath}}/generate/avatar" method="post" action="{{path .BaseURL "/generate/avatar"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="avatar-form-initials">{{t .Lang "tool_pages.text.initials.314bf1e482"}}</label>
-          <input type="text" name="initials" class="form-input" required maxlength="3" placeholder="AB" id="avatar-form-initials">
+          <label class="form-group-label" for="avatar-form-initials">{{t .Lang "tool_pages.text.initials.314bf1e482"}}</label>
+          <input type="text" name="initials" class="input" required maxlength="3" placeholder="AB" id="avatar-form-initials">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="avatar-form-size">{{t .Lang "tool_pages.text.size.1af8519073"}}</label>
-          <input type="number" name="size" class="form-input" min="1" value="128" id="avatar-form-size">
+          <label class="form-group-label" for="avatar-form-size">{{t .Lang "tool_pages.text.size.1af8519073"}}</label>
+          <input type="number" name="size" class="input" min="1" value="128" id="avatar-form-size">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

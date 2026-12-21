@@ -20,8 +20,8 @@
       <form id="subnet-form" class="tool-form" data-endpoint="{{.APIBasePath}}/network/subnet" method="post" action="{{path .BaseURL "/network/subnet"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="subnet-form-cidr">CIDR</label>
-          <input type="text" name="cidr" class="form-input" required placeholder="192.168.1.0/24" id="subnet-form-cidr">
+          <label class="form-group-label" for="subnet-form-cidr">CIDR</label>
+          <input type="text" name="cidr" class="input" required placeholder="192.168.1.0/24" id="subnet-form-cidr">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

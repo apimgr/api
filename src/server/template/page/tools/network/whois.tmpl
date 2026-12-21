@@ -20,8 +20,8 @@
       <form id="whois-form" class="tool-form" data-endpoint="{{.APIBasePath}}/network/whois" method="post" action="{{path .BaseURL "/network/whois"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="whois-form-domain">{{t .Lang "tool_pages.text.domain.79fa33618d"}}</label>
-          <input type="text" name="domain" class="form-input" required placeholder="example.com" id="whois-form-domain">
+          <label class="form-group-label" for="whois-form-domain">{{t .Lang "tool_pages.text.domain.79fa33618d"}}</label>
+          <input type="text" name="domain" class="input" required placeholder="example.com" id="whois-form-domain">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.lookup.b9beafcaf6"}}</button>

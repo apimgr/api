@@ -20,13 +20,13 @@
       <form id="add-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/add/{timestamp}/{duration}" method="post" action="{{path .BaseURL "/datetime/add"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="add-form-timestamp">{{t .Lang "tool_pages.text.unix.timestamp.57c536372f"}}</label>
-          <input type="number" name="timestamp" class="form-input" required placeholder="1700000000" id="add-form-timestamp">
+          <label class="form-group-label" for="add-form-timestamp">{{t .Lang "tool_pages.text.unix.timestamp.57c536372f"}}</label>
+          <input type="number" name="timestamp" class="input" required placeholder="1700000000" id="add-form-timestamp">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="add-form-duration">{{t .Lang "tool_pages.text.duration.4fc52a3c4c"}}</label>
-          <input type="text" name="duration" class="form-input" required placeholder="{{t .Lang "tool_pages.text.24h.0b509e6d4c"}}" id="add-form-duration">
+          <label class="form-group-label" for="add-form-duration">{{t .Lang "tool_pages.text.duration.4fc52a3c4c"}}</label>
+          <input type="text" name="duration" class="input" required placeholder="{{t .Lang "tool_pages.text.24h.0b509e6d4c"}}" id="add-form-duration">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.add.9fd728c66c"}}</button>

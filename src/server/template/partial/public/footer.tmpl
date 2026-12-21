@@ -1,24 +1,24 @@
 {{define "footer"}}
 {{/* role="contentinfo" per PART 30 landmarks. */}}
-<footer class="site-footer" role="contentinfo">
+<footer class="site-footer no-print" role="contentinfo">
   <div class="container">
     {{/* Row order is fixed per PART 16: overlay addresses (Tor/I2P) -> page
          links -> branding -> last update. Overlay rows are omitted entirely
          when the address is not published, leaving no gap. */}}
     {{if and .TorEnabled .TorRunning .OnionAddress}}
     <p class="footer-onion">
-      <a href="{{path .BaseURL "/server/help#tor-access"}}" aria-label="{{t .Lang "page_text.text.tor.support.3384ebc49b"}}"><span aria-hidden="true">🧅</span></a>
+      <a href="{{path .BaseURL "/server/help#tor-access"}}" aria-label="{{t .Lang "page_text.text.tor.support.3384ebc49b"}}" title="{{t .Lang "page_text.text.tor.support.3384ebc49b"}}"><span aria-hidden="true">🧅</span></a>
       <code class="onion-address">{{.OnionAddress}}</code>
       {{/* Icon-only copy button carries aria-live on itself per PART 16 so the
            swapped label is announced without moving focus. */}}
-      <button type="button" class="copy-btn" data-copy="{{.OnionAddress}}" data-copied-label="{{t .Lang "common.copied"}}" aria-live="polite" aria-label="{{t .Lang "page_text.text.copy.onion.address.8c1978ca9e"}}"><span aria-hidden="true">📋</span></button>
+      <button type="button" class="btn btn-icon" data-copy="{{.OnionAddress}}" data-copied-label="{{t .Lang "common.copied"}}" aria-live="polite" aria-label="{{t .Lang "page_text.text.copy.onion.address.8c1978ca9e"}}" title="{{t .Lang "page_text.text.copy.onion.address.8c1978ca9e"}}"><span aria-hidden="true">📋</span></button>
     </p>
     {{end}}
     {{if and .I2PEnabled .I2PRunning .I2PAddress}}
     <p class="footer-i2p">
-      <a href="{{path .BaseURL "/server/help#i2p-access"}}" aria-label="{{t .Lang "common.i2p_access"}}"><span aria-hidden="true">🧅</span></a>
+      <a href="{{path .BaseURL "/server/help#i2p-access"}}" aria-label="{{t .Lang "help.i2p_access"}}" title="{{t .Lang "help.i2p_access"}}"><span aria-hidden="true">🧅</span></a>
       <code class="i2p-address">{{.I2PAddress}}</code>
-      <button type="button" class="copy-btn" data-copy="{{.I2PAddress}}" data-copied-label="{{t .Lang "common.copied"}}" aria-live="polite" aria-label="{{t .Lang "common.i2p_address"}}"><span aria-hidden="true">📋</span></button>
+      <button type="button" class="btn btn-icon" data-copy="{{.I2PAddress}}" data-copied-label="{{t .Lang "common.copied"}}" aria-live="polite" aria-label="{{t .Lang "help.i2p_address"}}" title="{{t .Lang "help.i2p_address"}}"><span aria-hidden="true">📋</span></button>
     </p>
     {{end}}
     <p class="footer-status">

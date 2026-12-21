@@ -20,26 +20,26 @@
       <form id="sequence-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/sequence" method="post" action="{{path .BaseURL "/math/sequence"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="sequence-form-type">{{t .Lang "tool_pages.text.type.baaddf70fb"}}</label>
-          <select name="type" class="form-input" required id="sequence-form-type">
+          <label class="form-group-label" for="sequence-form-type">{{t .Lang "tool_pages.text.type.baaddf70fb"}}</label>
+          <select name="type" class="input" required id="sequence-form-type">
             <option value="arithmetic">{{t .Lang "tool_pages.text.arithmetic.641b3acc71"}}</option>
             <option value="geometric">{{t .Lang "tool_pages.text.geometric.5506501f68"}}</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="sequence-form-start">{{t .Lang "tool_pages.text.start.e4bb9f1ece"}}</label>
-          <input type="number" name="start" class="form-input" step="any" required value="1" id="sequence-form-start">
+          <label class="form-group-label" for="sequence-form-start">{{t .Lang "tool_pages.text.start.e4bb9f1ece"}}</label>
+          <input type="number" name="start" class="input" step="any" required value="1" id="sequence-form-start">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="sequence-form-step">{{t .Lang "tool_pages.text.step.8e6a6cca7a"}}</label>
-          <input type="number" name="step" class="form-input" step="any" required value="2" id="sequence-form-step">
+          <label class="form-group-label" for="sequence-form-step">{{t .Lang "tool_pages.text.step.8e6a6cca7a"}}</label>
+          <input type="number" name="step" class="input" step="any" required value="2" id="sequence-form-step">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="sequence-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
-          <input type="number" name="count" class="form-input" step="1" min="0" required value="10" id="sequence-form-count">
+          <label class="form-group-label" for="sequence-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
+          <input type="number" name="count" class="input" step="1" min="0" required value="10" id="sequence-form-count">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

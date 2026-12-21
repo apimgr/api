@@ -1,24 +1,23 @@
 {{define "nav-toggle"}}
-<input type="checkbox" id="nav-toggle" class="nav-checkbox sr-only" aria-label="{{t .Lang "nav.toggle_navigation"}}">
+<input type="checkbox" id="nav-toggle" class="nav-checkbox visually-hidden" aria-label="{{t .Lang "nav.toggle_navigation"}}" title="{{t .Lang "nav.toggle_navigation"}}">
 {{end}}
 
 {{define "nav"}}
 {{/* id="navigation" is the skip-link target; role/aria-label per PART 30
      landmarks so the two nav landmarks on the page are distinguishable. */}}
-<nav class="nav-links" id="navigation" role="navigation" aria-label="{{t .Lang "nav.main_navigation"}}">
-  <a href="{{path .BaseURL "/"}}">{{t .Lang "nav.home"}}</a>
-  <a href="{{path .BaseURL "/categories"}}">{{t .Lang "nav.categories"}}</a>
+<nav class="nav-links no-print" id="navigation" role="navigation" aria-label="{{t .Lang "nav.main_navigation"}}">
+  <a class="nav-link" href="{{path .BaseURL "/"}}">{{t .Lang "nav.home"}}</a>
+  <a class="nav-link" href="{{path .BaseURL "/categories"}}">{{t .Lang "nav.categories"}}</a>
 </nav>
-
-<label for="nav-toggle" class="nav-toggle"><span aria-hidden="true">☰</span></label>
+<label for="nav-toggle" class="nav-toggle no-print"><span aria-hidden="true">☰</span></label>
 {{end}}
 
 {{define "nav-panel"}}
-<div class="nav-panel">
+<div class="nav-panel no-print">
   <label for="nav-toggle" class="nav-close"><span aria-hidden="true">✕</span></label>
-  <a href="{{path .BaseURL "/"}}">{{t .Lang "nav.home"}}</a>
-  <a href="{{path .BaseURL "/categories"}}">{{t .Lang "nav.categories"}}</a>
+  <a class="nav-panel-link" href="{{path .BaseURL "/"}}">{{t .Lang "nav.home"}}</a>
+  <a class="nav-panel-link" href="{{path .BaseURL "/categories"}}">{{t .Lang "nav.categories"}}</a>
 </div>
 
-<label for="nav-toggle" class="nav-overlay" aria-hidden="true"></label>
+<label for="nav-toggle" class="nav-overlay no-print" aria-hidden="true"></label>
 {{end}}

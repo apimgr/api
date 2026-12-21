@@ -20,8 +20,8 @@
       <form id="hmac-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/crypto/hmac" method="post" action="{{path .BaseURL "/crypto/hmac"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="hmac-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="4" required placeholder='{{t .Lang "tool_pages.text.algorithm.sha256.key.secret.message.hello.wo.254e79e033"}}' id="hmac-form-body"></textarea>
+          <label class="form-group-label" for="hmac-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="4" required placeholder='{{t .Lang "tool_pages.text.algorithm.sha256.key.secret.message.hello.wo.254e79e033"}}' id="hmac-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

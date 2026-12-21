@@ -20,8 +20,8 @@
       <form id="json-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/validate/json" method="post" action="{{path .BaseURL "/validate/json"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="json-form-body">{{t .Lang "tool_pages.text.json.document.7cced44116"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.a.1.015abd7f5c"}}' id="json-form-body"></textarea>
+          <label class="form-group-label" for="json-form-body">{{t .Lang "tool_pages.text.json.document.7cced44116"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.a.1.015abd7f5c"}}' id="json-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

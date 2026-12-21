@@ -20,13 +20,13 @@
       <form id="optimize-form" class="tool-form" method="post" action="{{path .BaseURL "/image/optimize"}}" enctype="multipart/form-data" data-api-endpoint="{{.APIBasePath}}/image/optimize">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="optimize-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
-          <input type="file" id="optimize-image" name="image" class="form-input" accept="image/png,image/jpeg,image/gif" required>
+          <label class="form-group-label" for="optimize-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
+          <input type="file" id="optimize-image" name="image" class="input" accept="image/png,image/jpeg,image/gif" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="optimize-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
-          <select id="optimize-format" name="format" class="form-input">
+          <label class="form-group-label" for="optimize-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
+          <select id="optimize-format" name="format" class="input">
             <option value="jpeg">JPEG</option>
             <option value="png">PNG</option>
             <option value="gif">GIF</option>
@@ -34,8 +34,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="optimize-quality">{{t .Lang "tool_pages.text.jpeg.quality.1.100.6a87a93b64"}}</label>
-          <input type="number" id="optimize-quality" name="quality" class="form-input" min="1" max="100" value="75">
+          <label class="form-group-label" for="optimize-quality">{{t .Lang "tool_pages.text.jpeg.quality.1.100.6a87a93b64"}}</label>
+          <input type="number" id="optimize-quality" name="quality" class="input" min="1" max="100" value="75">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.optimize.aa5f530acb"}}</button>

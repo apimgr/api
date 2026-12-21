@@ -20,8 +20,8 @@
       <form id="geocode-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/geocode" method="post" action="{{path .BaseURL "/geo/geocode"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="geocode-form-q">{{t .Lang "tool_pages.text.address.or.place.name.341224a26a"}}</label>
-          <input type="text" name="q" class="form-input" required value="1600 Pennsylvania Ave NW, Washington, DC" id="geocode-form-q">
+          <label class="form-group-label" for="geocode-form-q">{{t .Lang "tool_pages.text.address.or.place.name.341224a26a"}}</label>
+          <input type="text" name="q" class="input" required value="1600 Pennsylvania Ave NW, Washington, DC" id="geocode-form-q">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.geocode.1606207c55"}}</button>

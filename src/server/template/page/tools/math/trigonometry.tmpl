@@ -20,8 +20,8 @@
       <form id="trigonometry-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/calculate" method="post" action="{{path .BaseURL "/math/trigonometry"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="trigonometry-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
-          <select name="operation" class="form-input" id="trigonometry-form-operation">
+          <label class="form-group-label" for="trigonometry-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
+          <select name="operation" class="input" id="trigonometry-form-operation">
             <option value="sin">{{t .Lang "tool_pages.text.sine.37573a14aa"}}</option>
             <option value="cos">{{t .Lang "tool_pages.text.cosine.452caef78d"}}</option>
             <option value="tan">{{t .Lang "tool_pages.text.tangent.9390d6186e"}}</option>
@@ -29,8 +29,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="trigonometry-form-n">{{t .Lang "tool_pages.text.n.radians.038ea6c912"}}</label>
-          <input type="number" name="n" class="form-input" step="any" required value="0" id="trigonometry-form-n">
+          <label class="form-group-label" for="trigonometry-form-n">{{t .Lang "tool_pages.text.n.radians.038ea6c912"}}</label>
+          <input type="number" name="n" class="input" step="any" required value="0" id="trigonometry-form-n">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

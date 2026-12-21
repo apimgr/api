@@ -20,8 +20,8 @@
       <form id="validate-phone-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/phone" method="post" action="{{path .BaseURL "/validate/phone"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-phone-form-phone">{{t .Lang "tool_pages.text.validate.phone.number.9092e30b9f"}}</label>
-          <input type="text" name="phone" class="form-input" required placeholder="+14155552671" id="validate-phone-form-phone">
+          <label class="form-group-label" for="validate-phone-form-phone">{{t .Lang "tool_pages.text.validate.phone.number.9092e30b9f"}}</label>
+          <input type="text" name="phone" class="input" required placeholder="+14155552671" id="validate-phone-form-phone">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

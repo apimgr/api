@@ -20,8 +20,8 @@
       <form id="email-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/email" method="post" action="{{path .BaseURL "/validate/email"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="email-form-email">{{t .Lang "tool_pages.text.email.address.f2488fd4ef"}}</label>
-          <input type="text" name="email" class="form-input" required placeholder="user@example.com" id="email-form-email">
+          <label class="form-group-label" for="email-form-email">{{t .Lang "tool_pages.text.email.address.f2488fd4ef"}}</label>
+          <input type="text" name="email" class="input" required placeholder="user@example.com" id="email-form-email">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

@@ -20,8 +20,8 @@
       <form id="ini-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/ini" method="post" action="{{path .BaseURL "/parse/ini"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="ini-form-body">{{t .Lang "tool_pages.text.ini.document.390f32d2f6"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.section.key.value.192dde17c9"}}" id="ini-form-body"></textarea>
+          <label class="form-group-label" for="ini-form-body">{{t .Lang "tool_pages.text.ini.document.390f32d2f6"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.section.key.value.192dde17c9"}}" id="ini-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

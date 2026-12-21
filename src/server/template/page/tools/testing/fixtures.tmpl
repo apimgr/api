@@ -20,8 +20,8 @@
       <form id="fixtures-form" class="tool-form" data-template="{{.APIBasePath}}/test/fixture/{type}" method="post" action="{{path .BaseURL "/testing/fixtures"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="fixtures-form-type">{{t .Lang "tool_pages.text.fixture.type.3806f9f0a1"}}</label>
-          <input type="text" name="type" class="form-input" required placeholder="{{t .Lang "tool_pages.text.user.04f8996da7"}}" value="user" id="fixtures-form-type">
+          <label class="form-group-label" for="fixtures-form-type">{{t .Lang "tool_pages.text.fixture.type.3806f9f0a1"}}</label>
+          <input type="text" name="type" class="input" required placeholder="{{t .Lang "tool_pages.text.user.04f8996da7"}}" value="user" id="fixtures-form-type">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

@@ -20,8 +20,8 @@
       <form id="assertions-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/test/assert" method="post" action="{{path .BaseURL "/testing/assertions"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="assertions-form-body">{{t .Lang "tool_pages.text.assertion.json.a87eae6fce"}}</label>
-          <textarea name="body" class="form-input" rows="4" required placeholder='{{t .Lang "tool_pages.text.op.equal.expected.foo.actual.foo.91a73ad327"}}' id="assertions-form-body"></textarea>
+          <label class="form-group-label" for="assertions-form-body">{{t .Lang "tool_pages.text.assertion.json.a87eae6fce"}}</label>
+          <textarea name="body" class="input" rows="4" required placeholder='{{t .Lang "tool_pages.text.op.equal.expected.foo.actual.foo.91a73ad327"}}' id="assertions-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

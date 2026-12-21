@@ -20,8 +20,8 @@
       <form id="doi-form" class="tool-form" data-template="{{.APIBasePath}}/research/doi/{doi}" method="post" action="{{path .BaseURL "/research/doi"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="doi-form-doi">DOI</label>
-          <input type="text" name="doi" class="form-input" required placeholder="10.1000/182" id="doi-form-doi">
+          <label class="form-group-label" for="doi-form-doi">DOI</label>
+          <input type="text" name="doi" class="input" required placeholder="10.1000/182" id="doi-form-doi">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

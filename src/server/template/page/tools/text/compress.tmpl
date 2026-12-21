@@ -20,9 +20,9 @@
       <form id="compress-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/text/compress" method="post" action="{{path .BaseURL "/text/compress"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="compress-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.data.hello.world.algorithm.gzip.mode.compres.3ac69f34a9"}}' id="compress-form-body"></textarea>
-          <span class="form-help">{{t .Lang "tool_pages.text.mode.is.compress.or.decompress.algorithm.is.985c5c931a"}}</span>
+          <label class="form-group-label" for="compress-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.data.hello.world.algorithm.gzip.mode.compres.3ac69f34a9"}}' id="compress-form-body"></textarea>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.mode.is.compress.or.decompress.algorithm.is.985c5c931a"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

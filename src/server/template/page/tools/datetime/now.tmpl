@@ -18,8 +18,8 @@
       <form id="datetime-form" class="tool-form" method="post" action="{{path .BaseURL "/datetime/now"}}" data-endpoint="{{.APIBasePath}}/datetime/now">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="datetime-form-timezone">{{t .Lang "tool_pages.text.timezone.optional.88a0be3b8e"}}</label>
-          <input type="text" name="timezone" class="form-input" placeholder="{{t .Lang "tool_pages.text.america.new.york.acb2a3287b"}}" id="datetime-form-timezone">
+          <label class="form-group-label" for="datetime-form-timezone">{{t .Lang "tool_pages.text.timezone.optional.88a0be3b8e"}}</label>
+          <input type="text" name="timezone" class="input" placeholder="{{t .Lang "tool_pages.text.america.new.york.acb2a3287b"}}" id="datetime-form-timezone">
         </div>
         
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.current.time.d0a7b148ec"}}</button>

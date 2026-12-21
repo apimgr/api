@@ -20,9 +20,9 @@
       <form id="rsa-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/crypto/rsa" method="post" action="{{path .BaseURL "/crypto/rsa"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="rsa-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.mode.generate.bits.2048.556cdf8073"}}' id="rsa-form-body"></textarea>
-          <span class="form-help">{{t .Lang "tool_pages.text.mode.is.one.of.generate.encrypt.needs.plaint.cde96ac092"}}</span>
+          <label class="form-group-label" for="rsa-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.mode.generate.bits.2048.556cdf8073"}}' id="rsa-form-body"></textarea>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.mode.is.one.of.generate.encrypt.needs.plaint.cde96ac092"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

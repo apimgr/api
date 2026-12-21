@@ -20,8 +20,8 @@
       <form id="dockerfile-form" class="tool-form" data-template="{{.APIBasePath}}/generate/dockerfile?lang={lang}" method="post" action="{{path .BaseURL "/generate/dockerfile"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="dockerfile-form-lang">{{t .Lang "tool_pages.text.language.a4fe65264e"}}</label>
-          <select name="lang" class="form-input" id="dockerfile-form-lang">
+          <label class="form-group-label" for="dockerfile-form-lang">{{t .Lang "tool_pages.text.language.a4fe65264e"}}</label>
+          <select name="lang" class="input" id="dockerfile-form-lang">
             <option value="go">{{t .Lang "tool_pages.text.go.6cc8519b91"}}</option>
             <option value="node">{{t .Lang "tool_pages.text.node.e93372533f"}}</option>
             <option value="python">{{t .Lang "tool_pages.text.python.18885f27b5"}}</option>

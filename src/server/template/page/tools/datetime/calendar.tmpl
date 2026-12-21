@@ -20,13 +20,13 @@
       <form id="calendar-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/calendar/{year}/{month}" method="post" action="{{path .BaseURL "/datetime/calendar"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="calendar-form-year">{{t .Lang "tool_pages.text.year.89f6832560"}}</label>
-          <input type="number" name="year" class="form-input" required value="2024" id="calendar-form-year">
+          <label class="form-group-label" for="calendar-form-year">{{t .Lang "tool_pages.text.year.89f6832560"}}</label>
+          <input type="number" name="year" class="input" required value="2024" id="calendar-form-year">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="calendar-form-month">{{t .Lang "tool_pages.text.month.310ca503ef"}}</label>
-          <input type="number" name="month" class="form-input" required min="1" max="12" value="1" id="calendar-form-month">
+          <label class="form-group-label" for="calendar-form-month">{{t .Lang "tool_pages.text.month.310ca503ef"}}</label>
+          <input type="number" name="month" class="input" required min="1" max="12" value="1" id="calendar-form-month">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

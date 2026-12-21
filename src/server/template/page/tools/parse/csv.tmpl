@@ -20,8 +20,8 @@
       <form id="csv-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/csv" method="post" action="{{path .BaseURL "/parse/csv"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="csv-form-body">{{t .Lang "tool_pages.text.csv.document.85d05e183c"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.name.age.alice.30.bob.25.02a10a5cb3"}}" id="csv-form-body"></textarea>
+          <label class="form-group-label" for="csv-form-body">{{t .Lang "tool_pages.text.csv.document.85d05e183c"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.name.age.alice.30.bob.25.02a10a5cb3"}}" id="csv-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

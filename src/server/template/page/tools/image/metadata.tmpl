@@ -20,8 +20,8 @@
       <form id="metadata-form" class="tool-form" method="post" action="{{path .BaseURL "/image/metadata"}}" enctype="multipart/form-data" data-api-endpoint="{{.APIBasePath}}/image/metadata">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="metadata-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
-          <input type="file" id="metadata-image" name="image" class="form-input" accept="image/png,image/jpeg,image/gif" required>
+          <label class="form-group-label" for="metadata-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
+          <input type="file" id="metadata-image" name="image" class="input" accept="image/png,image/jpeg,image/gif" required>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.inspect.e0723a86a5"}}</button>

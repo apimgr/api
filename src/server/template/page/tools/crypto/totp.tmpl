@@ -20,13 +20,13 @@
       <form id="totp-form" class="tool-form" data-template="{{.APIBasePath}}/crypto/totp/generate?issuer={issuer}&account={account}" method="post" action="{{path .BaseURL "/crypto/totp"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="totp-form-issuer">{{t .Lang "tool_pages.text.issuer.39e02c46a0"}}</label>
-          <input type="text" name="issuer" class="form-input" placeholder="{{t .Lang "tool_pages.text.castools.cfac1af77b"}}" id="totp-form-issuer">
+          <label class="form-group-label" for="totp-form-issuer">{{t .Lang "tool_pages.text.issuer.39e02c46a0"}}</label>
+          <input type="text" name="issuer" class="input" placeholder="{{t .Lang "tool_pages.text.castools.cfac1af77b"}}" id="totp-form-issuer">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="totp-form-account">{{t .Lang "tool_pages.text.account.7e1b0d5641"}}</label>
-          <input type="text" name="account" class="form-input" placeholder="user@example.com" id="totp-form-account">
+          <label class="form-group-label" for="totp-form-account">{{t .Lang "tool_pages.text.account.7e1b0d5641"}}</label>
+          <input type="text" name="account" class="input" placeholder="user@example.com" id="totp-form-account">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

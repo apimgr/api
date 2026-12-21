@@ -20,28 +20,28 @@
       <form id="distance-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/distance" method="post" action="{{path .BaseURL "/geo/distance"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="distance-form-lat1">{{t .Lang "tool_pages.text.latitude.1.c5b01937d0"}}</label>
-          <input type="text" name="lat1" class="form-input" required value="40.7128" id="distance-form-lat1">
+          <label class="form-group-label" for="distance-form-lat1">{{t .Lang "tool_pages.text.latitude.1.c5b01937d0"}}</label>
+          <input type="text" name="lat1" class="input" required value="40.7128" id="distance-form-lat1">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="distance-form-lon1">{{t .Lang "tool_pages.text.longitude.1.65b1b2e0fd"}}</label>
-          <input type="text" name="lon1" class="form-input" required value="-74.0060" id="distance-form-lon1">
+          <label class="form-group-label" for="distance-form-lon1">{{t .Lang "tool_pages.text.longitude.1.65b1b2e0fd"}}</label>
+          <input type="text" name="lon1" class="input" required value="-74.0060" id="distance-form-lon1">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="distance-form-lat2">{{t .Lang "tool_pages.text.latitude.2.0f7f853da1"}}</label>
-          <input type="text" name="lat2" class="form-input" required value="34.0522" id="distance-form-lat2">
+          <label class="form-group-label" for="distance-form-lat2">{{t .Lang "tool_pages.text.latitude.2.0f7f853da1"}}</label>
+          <input type="text" name="lat2" class="input" required value="34.0522" id="distance-form-lat2">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="distance-form-lon2">{{t .Lang "tool_pages.text.longitude.2.62a0eb3b04"}}</label>
-          <input type="text" name="lon2" class="form-input" required value="-118.2437" id="distance-form-lon2">
+          <label class="form-group-label" for="distance-form-lon2">{{t .Lang "tool_pages.text.longitude.2.62a0eb3b04"}}</label>
+          <input type="text" name="lon2" class="input" required value="-118.2437" id="distance-form-lon2">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="distance-form-unit">{{t .Lang "tool_pages.text.unit.4e545960f1"}}</label>
-          <select name="unit" class="form-input" id="distance-form-unit">
+          <label class="form-group-label" for="distance-form-unit">{{t .Lang "tool_pages.text.unit.4e545960f1"}}</label>
+          <select name="unit" class="input" id="distance-form-unit">
             <option value="km">{{t .Lang "tool_pages.text.kilometers.357025c97a"}}</option>
             <option value="mi">{{t .Lang "tool_pages.text.miles.a1161f6445"}}</option>
           </select>

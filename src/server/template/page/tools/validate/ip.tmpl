@@ -20,8 +20,8 @@
       <form id="validate-ip-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/ip" method="post" action="{{path .BaseURL "/validate/ip"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-ip-form-ip">{{t .Lang "tool_pages.text.validate.ip.address.4b995ed4ba"}}</label>
-          <input type="text" name="ip" class="form-input" required placeholder="192.168.1.1" id="validate-ip-form-ip">
+          <label class="form-group-label" for="validate-ip-form-ip">{{t .Lang "tool_pages.text.validate.ip.address.4b995ed4ba"}}</label>
+          <input type="text" name="ip" class="input" required placeholder="192.168.1.1" id="validate-ip-form-ip">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

@@ -20,8 +20,8 @@
       <form id="mac-form" class="tool-form" data-template="{{.APIBasePath}}/network/mac/{mac}" method="post" action="{{path .BaseURL "/network/mac"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="mac-form-mac">{{t .Lang "tool_pages.text.mac.address.000a6ce60a"}}</label>
-          <input type="text" name="mac" class="form-input" required placeholder="00:1A:2B:3C:4D:5E" id="mac-form-mac">
+          <label class="form-group-label" for="mac-form-mac">{{t .Lang "tool_pages.text.mac.address.000a6ce60a"}}</label>
+          <input type="text" name="mac" class="input" required placeholder="00:1A:2B:3C:4D:5E" id="mac-form-mac">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.look.up.vendor.6061a1d334"}}</button>

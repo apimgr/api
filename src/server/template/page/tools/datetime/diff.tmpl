@@ -20,13 +20,13 @@
       <form id="diff-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/diff/{timestamp1}/{timestamp2}" method="post" action="{{path .BaseURL "/datetime/diff"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="diff-form-timestamp1">{{t .Lang "tool_pages.text.first.timestamp.d104c0110a"}}</label>
-          <input type="number" name="timestamp1" class="form-input" required placeholder="1700000000" id="diff-form-timestamp1">
+          <label class="form-group-label" for="diff-form-timestamp1">{{t .Lang "tool_pages.text.first.timestamp.d104c0110a"}}</label>
+          <input type="number" name="timestamp1" class="input" required placeholder="1700000000" id="diff-form-timestamp1">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="diff-form-timestamp2">{{t .Lang "tool_pages.text.second.timestamp.d185346b76"}}</label>
-          <input type="number" name="timestamp2" class="form-input" required placeholder="1700086400" id="diff-form-timestamp2">
+          <label class="form-group-label" for="diff-form-timestamp2">{{t .Lang "tool_pages.text.second.timestamp.d185346b76"}}</label>
+          <input type="number" name="timestamp2" class="input" required placeholder="1700086400" id="diff-form-timestamp2">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.diff.7ecf462845"}}</button>

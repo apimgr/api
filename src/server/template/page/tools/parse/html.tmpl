@@ -20,8 +20,8 @@
       <form id="html-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/html" method="post" action="{{path .BaseURL "/parse/html"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="html-form-body">{{t .Lang "tool_pages.text.html.document.20507ffabf"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.html.head.title.example.title.head.body.body.b891a76da8"}}" id="html-form-body"></textarea>
+          <label class="form-group-label" for="html-form-body">{{t .Lang "tool_pages.text.html.document.20507ffabf"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.html.head.title.example.title.head.body.body.b891a76da8"}}" id="html-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

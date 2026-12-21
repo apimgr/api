@@ -33,7 +33,7 @@ func siteBannerData(cfg *config.ServerConfig, r *http.Request) (bool, string, st
 	if policyURL == "" || !strings.HasPrefix(policyURL, "/") || strings.HasPrefix(policyURL, "//") {
 		policyURL = "/server/privacy"
 	}
-	policyText := localizedConfigText(privacy.Consent.Policy.Text, config.DefaultPrivacyConsentPolicyText, lang, "common.privacy_policy")
+	policyText := localizedConfigText(privacy.Consent.Policy.Text, config.DefaultPrivacyConsentPolicyText, lang, "dpo.privacy_policy")
 	accept := localizedConfigText(privacy.Consent.Buttons.Accept, config.DefaultPrivacyConsentAcceptText, lang, "cookie_consent.accept")
 	decline := localizedConfigText(privacy.Consent.Buttons.Decline, config.DefaultPrivacyConsentDeclineText, lang, "cookie_consent.decline")
 	messageKey, defaultMessage := "cookie_consent.message", config.DefaultPrivacyConsentMessage

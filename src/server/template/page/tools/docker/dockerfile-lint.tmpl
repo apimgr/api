@@ -20,8 +20,8 @@
       <form id="dockerfile-lint-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/dockerfile-lint" method="post" action="{{path .BaseURL "/docker/dockerfile-lint"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="dockerfile-lint-form-body">{{t .Lang "tool_pages.text.dockerfile.dd2c0eb6ea"}}</label>
-          <textarea name="body" class="form-input" rows="10" required placeholder="{{t .Lang "tool_pages.text.from.ubuntu.run.apt.get.update.9c6b92161a"}}" id="dockerfile-lint-form-body"></textarea>
+          <label class="form-group-label" for="dockerfile-lint-form-body">{{t .Lang "tool_pages.text.dockerfile.dd2c0eb6ea"}}</label>
+          <textarea name="body" class="input" rows="10" required placeholder="{{t .Lang "tool_pages.text.from.ubuntu.run.apt.get.update.9c6b92161a"}}" id="dockerfile-lint-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.lint.93d8a5e2f0"}}</button>

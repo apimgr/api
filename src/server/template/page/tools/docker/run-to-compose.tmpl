@@ -20,8 +20,8 @@
       <form id="run-to-compose-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/run-to-compose" method="post" action="{{path .BaseURL "/docker/run-to-compose"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="run-to-compose-form-body">{{t .Lang "tool_pages.text.docker.run.command.2777b4aafe"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder="{{t .Lang "tool_pages.text.docker.run.d.name.web.p.8080.80.v.data.app.d.b25a194a00"}}" id="run-to-compose-form-body"></textarea>
+          <label class="form-group-label" for="run-to-compose-form-body">{{t .Lang "tool_pages.text.docker.run.command.2777b4aafe"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder="{{t .Lang "tool_pages.text.docker.run.d.name.web.p.8080.80.v.data.app.d.b25a194a00"}}" id="run-to-compose-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.convert.5cd425f518"}}</button>

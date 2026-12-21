@@ -20,8 +20,8 @@
       <form id="thesaurus-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/language/thesaurus" method="post" action="{{path .BaseURL "/language/thesaurus"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="thesaurus-form-word">{{t .Lang "tool_pages.text.word.3a2860ece5"}}</label>
-          <input type="text" name="word" class="form-input" required placeholder="{{t .Lang "tool_pages.text.happy.489f719cad"}}" id="thesaurus-form-word">
+          <label class="form-group-label" for="thesaurus-form-word">{{t .Lang "tool_pages.text.word.3a2860ece5"}}</label>
+          <input type="text" name="word" class="input" required placeholder="{{t .Lang "tool_pages.text.happy.489f719cad"}}" id="thesaurus-form-word">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.look.up.1f435536d8"}}</button>

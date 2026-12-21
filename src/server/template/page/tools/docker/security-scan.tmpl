@@ -20,8 +20,8 @@
       <form id="security-scan-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/security-scan" method="post" action="{{path .BaseURL "/docker/security-scan"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="security-scan-form-body">{{t .Lang "tool_pages.text.dockerfile.or.docker.compose.yml.content.5305deedcf"}}</label>
-          <textarea name="body" class="form-input" rows="10" required placeholder="FROM ubuntu:latest&#10;USER root&#10;RUN curl http://example.com/install.sh | sh" id="security-scan-form-body"></textarea>
+          <label class="form-group-label" for="security-scan-form-body">{{t .Lang "tool_pages.text.dockerfile.or.docker.compose.yml.content.5305deedcf"}}</label>
+          <textarea name="body" class="input" rows="10" required placeholder="FROM ubuntu:latest&#10;USER root&#10;RUN curl http://example.com/install.sh | sh" id="security-scan-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.scan.ea1c510d1d"}}</button>

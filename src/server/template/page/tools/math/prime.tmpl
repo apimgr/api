@@ -20,8 +20,8 @@
       <form id="prime-form" class="tool-form" data-template="{{.APIBasePath}}/math/prime/{n}" method="post" action="{{path .BaseURL "/math/prime"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="prime-form-n">n</label>
-          <input type="number" name="n" class="form-input" step="1" required value="17" id="prime-form-n">
+          <label class="form-group-label" for="prime-form-n">n</label>
+          <input type="number" name="n" class="input" step="1" required value="17" id="prime-form-n">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.check.9d60841e0a"}}</button>

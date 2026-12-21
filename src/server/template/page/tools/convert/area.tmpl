@@ -20,13 +20,13 @@
       <form id="area-form" class="tool-form" data-template="{{.APIBasePath}}/convert/area/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/area"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="area-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="area-form-value">
+          <label class="form-group-label" for="area-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="area-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="area-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="area-form-from">
+          <label class="form-group-label" for="area-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="area-form-from">
             <option value="sqm">{{t .Lang "tool_pages.text.square.meters.sqm.d0a7617735"}}</option>
             <option value="sqft">{{t .Lang "tool_pages.text.square.feet.sqft.1ec050a360"}}</option>
             <option value="acre">{{t .Lang "tool_pages.text.acres.93407f789f"}}</option>
@@ -35,8 +35,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="area-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="area-form-to">
+          <label class="form-group-label" for="area-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="area-form-to">
             <option value="sqft">{{t .Lang "tool_pages.text.square.feet.sqft.1ec050a360"}}</option>
             <option value="sqm">{{t .Lang "tool_pages.text.square.meters.sqm.d0a7617735"}}</option>
             <option value="ha">{{t .Lang "tool_pages.text.hectares.ha.00623de5fb"}}</option>

@@ -20,8 +20,8 @@
       <form id="url-form" class="tool-form" data-endpoint="{{.APIBasePath}}/network/url" method="post" action="{{path .BaseURL "/network/url"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="url-form-url">URL</label>
-          <input type="text" name="url" class="form-input" required placeholder="https://user@example.com:8443/path?a=1#frag" id="url-form-url">
+          <label class="form-group-label" for="url-form-url">URL</label>
+          <input type="text" name="url" class="input" required placeholder="https://user@example.com:8443/path?a=1#frag" id="url-form-url">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

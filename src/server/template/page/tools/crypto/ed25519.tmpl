@@ -20,9 +20,9 @@
       <form id="ed25519-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/crypto/ed25519" method="post" action="{{path .BaseURL "/crypto/ed25519"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="ed25519-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.mode.generate.a1227761ff"}}' id="ed25519-form-body"></textarea>
-          <span class="form-help">{{t .Lang "tool_pages.text.mode.is.one.of.generate.sign.needs.message.p.2ac14fc803"}}</span>
+          <label class="form-group-label" for="ed25519-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.mode.generate.a1227761ff"}}' id="ed25519-form-body"></textarea>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.mode.is.one.of.generate.sign.needs.message.p.2ac14fc803"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

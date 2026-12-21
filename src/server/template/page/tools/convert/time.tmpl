@@ -20,13 +20,13 @@
       <form id="time-form" class="tool-form" data-template="{{.APIBasePath}}/convert/time/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/time"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="time-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="time-form-value">
+          <label class="form-group-label" for="time-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="time-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="time-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="time-form-from">
+          <label class="form-group-label" for="time-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="time-form-from">
             <option value="s">{{t .Lang "tool_pages.text.seconds.s.75a1721d80"}}</option>
             <option value="min">{{t .Lang "tool_pages.text.minutes.min.d8b8a0dab7"}}</option>
             <option value="hr">{{t .Lang "tool_pages.text.hours.hr.856f74a815"}}</option>
@@ -35,8 +35,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="time-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="time-form-to">
+          <label class="form-group-label" for="time-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="time-form-to">
             <option value="min">{{t .Lang "tool_pages.text.minutes.min.d8b8a0dab7"}}</option>
             <option value="s">{{t .Lang "tool_pages.text.seconds.s.75a1721d80"}}</option>
             <option value="hr">{{t .Lang "tool_pages.text.hours.hr.856f74a815"}}</option>

@@ -58,7 +58,7 @@
         <ul class="feature-list">
             {{range .Features}}
             <li class="{{.Class}}">{{.Icon}} {{.Label}}: <span class="status {{if eq .Class "feature-enabled"}}status-ok{{else}}status-warning{{end}}">{{.Status}}</span>
-                {{if .HasAddress}}<div class="code-block"><pre><code class="code-content">{{.Hostname}}</code></pre><button type="button" class="copy-btn" data-copy="{{.Hostname}}"><span class="copy-icon" aria-hidden="true">📋</span><span class="copy-text" aria-live="polite">{{t $.Lang "common.copy"}}</span></button></div>{{end}}
+                {{if .HasAddress}}<div class="code-block"><pre><code class="code-content">{{.Hostname}}</code></pre><button type="button" class="btn btn-secondary btn-sm" data-copy="{{.Hostname}}"><span class="copy-icon" aria-hidden="true">📋</span><span class="copy-text" aria-live="polite">{{t $.Lang "common.copy"}}</span></button></div>{{end}}
             </li>
             {{end}}
         </ul>

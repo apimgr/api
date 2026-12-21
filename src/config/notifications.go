@@ -48,8 +48,9 @@ func DefaultEmailEventsConfig() EmailEventsConfig {
 // (AI.md PART 17 "Configuration") - client-side toast placement for
 // visitor-facing notifications only; never used for operator events.
 type WebUINotificationsConfig struct {
-	Position string `yaml:"position"`
-	Duration int    `yaml:"duration"`
+	Position        string `yaml:"position"`
+	Duration        int    `yaml:"duration"`
+	WarningDuration int    `yaml:"warning_duration"`
 }
 
 // DiskLowConfig controls the disk space notification trigger in AI.md PART 17.
@@ -80,7 +81,8 @@ func DefaultDatabaseErrorConfig() DatabaseErrorConfig {
 // DefaultWebUINotificationsConfig returns the AI.md PART 17 defaults.
 func DefaultWebUINotificationsConfig() WebUINotificationsConfig {
 	return WebUINotificationsConfig{
-		Position: "top-right",
-		Duration: 5,
+		Position:        "top-right",
+		Duration:        3,
+		WarningDuration: 5,
 	}
 }

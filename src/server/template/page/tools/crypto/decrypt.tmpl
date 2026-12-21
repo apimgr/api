@@ -20,8 +20,8 @@
       <form id="decrypt-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/crypto/decrypt" method="post" action="{{path .BaseURL "/crypto/decrypt"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="decrypt-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="4" required placeholder='{{t .Lang "tool_pages.text.ciphertext.key.correct.horse.battery.staple.d9e500b024"}}' id="decrypt-form-body"></textarea>
+          <label class="form-group-label" for="decrypt-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="4" required placeholder='{{t .Lang "tool_pages.text.ciphertext.key.correct.horse.battery.staple.d9e500b024"}}' id="decrypt-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.decrypt.2e4629449b"}}</button>

@@ -20,8 +20,8 @@
       <form id="validate-mac-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/mac" method="post" action="{{path .BaseURL "/validate/mac"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-mac-form-mac">{{t .Lang "tool_pages.text.validate.mac.address.8b053495da"}}</label>
-          <input type="text" name="mac" class="form-input" required placeholder="00:1A:2B:3C:4D:5E" id="validate-mac-form-mac">
+          <label class="form-group-label" for="validate-mac-form-mac">{{t .Lang "tool_pages.text.validate.mac.address.8b053495da"}}</label>
+          <input type="text" name="mac" class="input" required placeholder="00:1A:2B:3C:4D:5E" id="validate-mac-form-mac">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

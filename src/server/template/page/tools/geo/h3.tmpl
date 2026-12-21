@@ -20,18 +20,18 @@
       <form id="h3-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/h3" method="post" action="{{path .BaseURL "/geo/h3"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="h3-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
-          <input type="text" name="lat" class="form-input" required value="40.7128" id="h3-form-lat">
+          <label class="form-group-label" for="h3-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
+          <input type="text" name="lat" class="input" required value="40.7128" id="h3-form-lat">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="h3-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
-          <input type="text" name="lon" class="form-input" required value="-74.0060" id="h3-form-lon">
+          <label class="form-group-label" for="h3-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
+          <input type="text" name="lon" class="input" required value="-74.0060" id="h3-form-lon">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="h3-form-resolution">{{t .Lang "tool_pages.text.resolution.0.15.0eba4040bb"}}</label>
-          <input type="number" name="resolution" class="form-input" min="0" max="15" value="9" id="h3-form-resolution">
+          <label class="form-group-label" for="h3-form-resolution">{{t .Lang "tool_pages.text.resolution.0.15.0eba4040bb"}}</label>
+          <input type="number" name="resolution" class="input" min="0" max="15" value="9" id="h3-form-resolution">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.encode.23389a1f54"}}</button>

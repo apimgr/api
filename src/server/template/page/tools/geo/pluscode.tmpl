@@ -20,18 +20,18 @@
       <form id="pluscode-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/pluscode" method="post" action="{{path .BaseURL "/geo/pluscode"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="pluscode-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
-          <input type="text" name="lat" class="form-input" value="40.7128" id="pluscode-form-lat">
+          <label class="form-group-label" for="pluscode-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
+          <input type="text" name="lat" class="input" value="40.7128" id="pluscode-form-lat">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="pluscode-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
-          <input type="text" name="lon" class="form-input" value="-74.0060" id="pluscode-form-lon">
+          <label class="form-group-label" for="pluscode-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
+          <input type="text" name="lon" class="input" value="-74.0060" id="pluscode-form-lon">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="pluscode-form-code">{{t .Lang "tool_pages.text.plus.code.to.decode.instead.a41403eb50"}}</label>
-          <input type="text" name="code" class="form-input" placeholder="87G7PX7V+3F" id="pluscode-form-code">
+          <label class="form-group-label" for="pluscode-form-code">{{t .Lang "tool_pages.text.plus.code.to.decode.instead.a41403eb50"}}</label>
+          <input type="text" name="code" class="input" placeholder="87G7PX7V+3F" id="pluscode-form-code">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

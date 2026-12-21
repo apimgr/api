@@ -20,8 +20,8 @@
       <form id="pollen-form" class="tool-form" data-template="{{.APIBasePath}}/weather/pollen/{location}" method="post" action="{{path .BaseURL "/weather/pollen"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="pollen-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="pollen-form-location">
+          <label class="form-group-label" for="pollen-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="pollen-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.pollen.count.20854bd600"}}</button>

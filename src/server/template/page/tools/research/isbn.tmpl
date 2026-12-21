@@ -20,8 +20,8 @@
       <form id="isbn-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/research/isbn" method="post" action="{{path .BaseURL "/research/isbn"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="isbn-form-isbn">ISBN</label>
-          <input type="text" name="isbn" class="form-input" required placeholder="978-3-16-148410-0" id="isbn-form-isbn">
+          <label class="form-group-label" for="isbn-form-isbn">ISBN</label>
+          <input type="text" name="isbn" class="input" required placeholder="978-3-16-148410-0" id="isbn-form-isbn">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.look.up.1f435536d8"}}</button>

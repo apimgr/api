@@ -20,18 +20,18 @@
       <form id="sunrise-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/sunrise/{lat}/{lon}/{date}" method="post" action="{{path .BaseURL "/datetime/sunrise"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="sunrise-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
-          <input type="number" step="any" name="lat" class="form-input" required value="40.7128" id="sunrise-form-lat">
+          <label class="form-group-label" for="sunrise-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
+          <input type="number" step="any" name="lat" class="input" required value="40.7128" id="sunrise-form-lat">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="sunrise-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
-          <input type="number" step="any" name="lon" class="form-input" required value="-74.0060" id="sunrise-form-lon">
+          <label class="form-group-label" for="sunrise-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
+          <input type="number" step="any" name="lon" class="input" required value="-74.0060" id="sunrise-form-lon">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="sunrise-form-date">{{t .Lang "tool_pages.text.date.99c40ab405"}}</label>
-          <input type="date" name="date" class="form-input" value="2024-06-21" id="sunrise-form-date">
+          <label class="form-group-label" for="sunrise-form-date">{{t .Lang "tool_pages.text.date.99c40ab405"}}</label>
+          <input type="date" name="date" class="input" value="2024-06-21" id="sunrise-form-date">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

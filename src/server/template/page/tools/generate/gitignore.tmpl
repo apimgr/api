@@ -20,8 +20,8 @@
       <form id="gitignore-form" class="tool-form" data-template="{{.APIBasePath}}/generate/gitignore?lang={lang}" method="post" action="{{path .BaseURL "/generate/gitignore"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="gitignore-form-lang">{{t .Lang "tool_pages.text.languages.tools.4e63ba173e"}}</label>
-          <input type="text" name="lang" class="form-input" required placeholder="{{t .Lang "tool_pages.text.go.vscode.macos.8032a15476"}}" id="gitignore-form-lang">
+          <label class="form-group-label" for="gitignore-form-lang">{{t .Lang "tool_pages.text.languages.tools.4e63ba173e"}}</label>
+          <input type="text" name="lang" class="input" required placeholder="{{t .Lang "tool_pages.text.go.vscode.macos.8032a15476"}}" id="gitignore-form-lang">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

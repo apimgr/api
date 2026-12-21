@@ -20,21 +20,21 @@
       <form id="percentage-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/calculate" method="post" action="{{path .BaseURL "/math/percentage"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="percentage-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
-          <select name="operation" class="form-input" id="percentage-form-operation">
+          <label class="form-group-label" for="percentage-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
+          <select name="operation" class="input" id="percentage-form-operation">
             <option value="percentage_of">{{t .Lang "tool_pages.text.percentage.of.a.of.b.8ac2c63c74"}}</option>
             <option value="percentage_change">{{t .Lang "tool_pages.text.percentage.change.a.to.b.a9fc83d238"}}</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="percentage-form-a">a</label>
-          <input type="number" name="a" class="form-input" step="any" required value="20" id="percentage-form-a">
+          <label class="form-group-label" for="percentage-form-a">a</label>
+          <input type="number" name="a" class="input" step="any" required value="20" id="percentage-form-a">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="percentage-form-b">b</label>
-          <input type="number" name="b" class="form-input" step="any" required value="150" id="percentage-form-b">
+          <label class="form-group-label" for="percentage-form-b">b</label>
+          <input type="number" name="b" class="input" step="any" required value="150" id="percentage-form-b">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

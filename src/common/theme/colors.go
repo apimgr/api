@@ -21,39 +21,24 @@ type ThemePalette struct {
 	SurfaceAlt string `json:"surface_alt"`
 	Border     string `json:"border"`
 	Muted      string `json:"muted"`
-	// OnColor is the foreground used for text and icons placed on top of a
-	// saturated palette fill (Primary/Secondary/Accent/Success/Warning/
-	// Error/Info) - buttons, badges, toggle knobs. It is theme-scoped, not a
-	// fixed white: the dark palette's fills are light pastels, so white on
-	// them measures 1.72:1-2.65:1 and fails WCAG 2.1 AA, while the dark
-	// Background reaches 6.46:1-9.96:1 on those same fills. The light
-	// palette's fills are dark enough that white passes there. Text on the
-	// theme-invariant dark chip surface uses OnDark instead, never OnColor.
-	OnColor string `json:"on_color"`
-	// OnDark is the foreground for the theme-invariant dark chip surface
-	// (toasts, code blocks, update banner) that stays dark in both themes,
-	// so this stays white in both themes.
-	OnDark string `json:"on_dark"`
 }
 
 // ThemePaletteDark is the default palette (WCAG AA compliant against
 // Background/Surface) used when no theme preference is set.
 var ThemePaletteDark = ThemePalette{
-	Background: "#1a1b26", Foreground: "#c0caf5",
-	Primary: "#7aa2f7", Secondary: "#9ece6a", Accent: "#bb9af7",
-	Success: "#9ece6a", Warning: "#e0af68", Error: "#f7768e", Info: "#7dcfff",
-	Surface: "#24283b", SurfaceAlt: "#1f2335", Border: "#656f9f", Muted: "#939fcc",
-	OnColor: "#1a1b26", OnDark: "#ffffff",
+	Background: "#282a36", Foreground: "#f8f8f2",
+	Primary: "#e0c7ff", Secondary: "#50fa7b", Accent: "#ffb3d9",
+	Success: "#50fa7b", Warning: "#ffb86c", Error: "#ffb3b3", Info: "#8be9fd",
+	Surface: "#2b2d3a", SurfaceAlt: "#21222c", Border: "#959bad", Muted: "#b8c0e0",
 }
 
 // ThemePaletteLight is the light-mode palette (WCAG AA compliant against
 // Background/Surface).
 var ThemePaletteLight = ThemePalette{
-	Background: "#ffffff", Foreground: "#1a1b26",
-	Primary: "#186ce0", Secondary: "#587539", Accent: "#7847bd",
-	Success: "#587539", Warning: "#8c6c3e", Error: "#c64343", Info: "#007197",
-	Surface: "#f5f5f5", SurfaceAlt: "#e9e9ec", Border: "#7d8bca", Muted: "#5466a8",
-	OnColor: "#ffffff", OnDark: "#ffffff",
+	Background: "#ffffff", Foreground: "#1f2328",
+	Primary: "#0969da", Secondary: "#1a7f37", Accent: "#8250df",
+	Success: "#1a7f37", Warning: "#7d4e00", Error: "#d1242f", Info: "#0969da",
+	Surface: "#ffffff", SurfaceAlt: "#f6f8fa", Border: "#818b98", Muted: "#59636e",
 }
 
 // GetThemePalette resolves a theme mode string ("dark", "light", or "auto")

@@ -20,13 +20,13 @@
       <form id="workdays-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/workdays/{start}/{end}" method="post" action="{{path .BaseURL "/datetime/workdays"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="workdays-form-start">{{t .Lang "common.start_date"}}</label>
-          <input type="date" name="start" class="form-input" required value="2024-01-01" id="workdays-form-start">
+          <label class="form-group-label" for="workdays-form-start">{{t .Lang "common.start_date"}}</label>
+          <input type="date" name="start" class="input" required value="2024-01-01" id="workdays-form-start">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="workdays-form-end">{{t .Lang "common.end_date"}}</label>
-          <input type="date" name="end" class="form-input" required value="2024-01-31" id="workdays-form-end">
+          <label class="form-group-label" for="workdays-form-end">{{t .Lang "common.end_date"}}</label>
+          <input type="date" name="end" class="input" required value="2024-01-31" id="workdays-form-end">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

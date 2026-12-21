@@ -20,8 +20,8 @@
       <form id="ip-form" class="tool-form" data-template="{{.APIBasePath}}/osint/ip/{ip}" method="post" action="{{path .BaseURL "/osint/ip"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="ip-form-ip">{{t .Lang "tool_pages.text.ip.address.0302a46788"}}</label>
-          <input type="text" name="ip" class="form-input" required placeholder="8.8.8.8" id="ip-form-ip">
+          <label class="form-group-label" for="ip-form-ip">{{t .Lang "tool_pages.text.ip.address.0302a46788"}}</label>
+          <input type="text" name="ip" class="input" required placeholder="8.8.8.8" id="ip-form-ip">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.investigate.e264109347"}}</button>

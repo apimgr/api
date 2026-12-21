@@ -20,8 +20,8 @@
       <form id="current-form" class="tool-form" data-template="{{.APIBasePath}}/weather/current/{location}" method="post" action="{{path .BaseURL "/weather/current"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="current-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="current-form-location">
+          <label class="form-group-label" for="current-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="current-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.weather.25dc6eba36"}}</button>

@@ -50,6 +50,16 @@ Scope: implementation gaps against the current AI.md and IDEA.md requirements.
 - [x] The TLS post-quantum readiness test verifies that a hybrid-only client
   negotiates `X25519MLKEM768`, a classical-only client negotiates X25519, and
   the production server TLS config leaves `CurvePreferences` unset.
+- [x] PART 16 now has a Go CSS/template conformance gate covering the allowed
+  stylesheet set, cascade layers, token use, theme contrast, selectors, shared
+  and project component classes, template accessibility and translations,
+  JavaScript boundaries, and vendor inventory/page loading.
+- [x] The server emits palette-backed runtime, Swagger, and GraphiQL theme CSS;
+  configured accents are validated, invalid overrides are logged with source
+  location, and generated stylesheet ETags handle weak tags, lists, and `*`.
+- [x] Shared controls, page components, responsive discovery layouts, and
+  print behavior use the PART 16 tokens and component rules. Password toggle
+  helper text is translated in all eight shipped locales.
 
 ## Unresolved
 - [ ] IDEA.md has the HTTP RFC set and HTTP/3 non-goal, but still needs the

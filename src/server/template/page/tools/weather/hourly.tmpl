@@ -21,8 +21,8 @@
       <form id="hourly-form" class="tool-form" data-template="{{.APIBasePath}}/weather/hourly/{location}" method="post" action="{{path .BaseURL "/weather/hourly"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="hourly-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="hourly-form-location">
+          <label class="form-group-label" for="hourly-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="hourly-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.hourly.forecast.52e149c8fa"}}</button>

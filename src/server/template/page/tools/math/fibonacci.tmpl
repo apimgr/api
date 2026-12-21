@@ -20,8 +20,8 @@
       <form id="fibonacci-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/fibonacci" method="post" action="{{path .BaseURL "/math/fibonacci"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="fibonacci-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
-          <input type="number" name="count" class="form-input" step="1" min="0" required value="10" id="fibonacci-form-count">
+          <label class="form-group-label" for="fibonacci-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
+          <input type="number" name="count" class="input" step="1" min="0" required value="10" id="fibonacci-form-count">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

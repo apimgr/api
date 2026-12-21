@@ -20,8 +20,8 @@
       <form id="validate-vat-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/vat" method="post" action="{{path .BaseURL "/validate/vat"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-vat-form-vat">{{t .Lang "tool_pages.text.validate.vat.number.21f279e762"}}</label>
-          <input type="text" name="vat" class="form-input" required placeholder="GB123456789" id="validate-vat-form-vat">
+          <label class="form-group-label" for="validate-vat-form-vat">{{t .Lang "tool_pages.text.validate.vat.number.21f279e762"}}</label>
+          <input type="text" name="vat" class="input" required placeholder="GB123456789" id="validate-vat-form-vat">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

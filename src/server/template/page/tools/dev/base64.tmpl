@@ -20,23 +20,23 @@
       <form id="base64-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/dev/base64" method="post" action="{{path .BaseURL "/dev/base64"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="base64-form-action">{{t .Lang "tool_pages.text.action.64cff1319d"}}</label>
-          <select name="action" class="form-input" id="base64-form-action">
+          <label class="form-group-label" for="base64-form-action">{{t .Lang "tool_pages.text.action.64cff1319d"}}</label>
+          <select name="action" class="input" id="base64-form-action">
             <option value="encode">{{t .Lang "tool_pages.text.encode.23389a1f54"}}</option>
             <option value="decode">{{t .Lang "tool_pages.text.decode.1ae3fcff1a"}}</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="base64-form-urlsafe">
+          <label class="form-group-label" for="base64-form-urlsafe">
             <input type="checkbox" name="urlsafe" value="true" id="base64-form-urlsafe">
             {{t .Lang "tool_pages.text.url.safe.base64.6f0de57b64"}}
           </label>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="base64-form-body">{{t .Lang "tool_pages.text.text.71988c4d8e"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder="{{t .Lang "tool_pages.text.hello.world.315f5bdb76"}}" id="base64-form-body"></textarea>
+          <label class="form-group-label" for="base64-form-body">{{t .Lang "tool_pages.text.text.71988c4d8e"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder="{{t .Lang "tool_pages.text.hello.world.315f5bdb76"}}" id="base64-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

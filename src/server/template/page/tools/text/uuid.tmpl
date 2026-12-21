@@ -20,19 +20,19 @@
       <form id="uuid-form" class="tool-form" data-template="{{.APIBasePath}}/text/uuid/{version}" data-batch-template="{{.APIBasePath}}/text/uuid/{version}/{count}" data-result-id="uuid-result" method="post" action="{{path .BaseURL "/text/uuid"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="uuid-form-version">{{t .Lang "health.version"}}</label>
-          <select name="version" class="form-select" id="uuid-form-version">
+          <label class="form-group-label" for="uuid-form-version">{{t .Lang "health.version"}}</label>
+          <select name="version" class="input" id="uuid-form-version">
             <option value="4" selected>{{t .Lang "tool_pages.text.v4.random.f93adc6ee4"}}</option>
             <option value="1">{{t .Lang "tool_pages.text.v1.timestamp.828cbd6626"}}</option>
             <option value="7">{{t .Lang "tool_pages.text.v7.timestamp.random.b87c8c27d8"}}</option>
           </select>
-          <span class="form-help">{{t .Lang "tool_pages.text.v4.is.most.common.v7.is.sortable.by.time.b33d6de30a"}}</span>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.v4.is.most.common.v7.is.sortable.by.time.b33d6de30a"}}</span>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="uuid-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
-          <input type="number" name="count" class="form-input" value="1" min="1" max="100" id="uuid-form-count">
-          <span class="form-help">{{t .Lang "tool_pages.text.generate.multiple.uuids.at.once.max.100.277e796ea7"}}</span>
+          <label class="form-group-label" for="uuid-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
+          <input type="number" name="count" class="input" value="1" min="1" max="100" id="uuid-form-count">
+          <span class="form-group-help">{{t .Lang "tool_pages.text.generate.multiple.uuids.at.once.max.100.277e796ea7"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.generate.uuid.7cd3687360"}}</button>

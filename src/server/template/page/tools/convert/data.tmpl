@@ -20,13 +20,13 @@
       <form id="data-form" class="tool-form" data-template="{{.APIBasePath}}/convert/data/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/data"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="data-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="data-form-value">
+          <label class="form-group-label" for="data-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="data-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="data-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="data-form-from">
+          <label class="form-group-label" for="data-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="data-form-from">
             <option value="b">{{t .Lang "tool_pages.text.bytes.b.a39296149c"}}</option>
             <option value="kb">{{t .Lang "tool_pages.text.kilobytes.kb.27c19c76e6"}}</option>
             <option value="mb">{{t .Lang "tool_pages.text.megabytes.mb.41a5f22210"}}</option>
@@ -36,8 +36,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="data-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="data-form-to">
+          <label class="form-group-label" for="data-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="data-form-to">
             <option value="kb">{{t .Lang "tool_pages.text.kilobytes.kb.27c19c76e6"}}</option>
             <option value="b">{{t .Lang "tool_pages.text.bytes.b.a39296149c"}}</option>
             <option value="mb">{{t .Lang "tool_pages.text.megabytes.mb.41a5f22210"}}</option>

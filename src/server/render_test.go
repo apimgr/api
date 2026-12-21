@@ -56,15 +56,15 @@ func TestPublicLayoutExecutesWithoutMissingFields(t *testing.T) {
 func TestHeaderRendersSingleRowWithFourZones(t *testing.T) {
 	out := renderTestPage(t, "index")
 
-	assert.Equal(t, 1, strings.Count(out, `<header class="site-header"`))
+	assert.Equal(t, 1, strings.Count(out, `<header class="site-header`))
 	assert.Contains(t, out, `class="site-brand"`)
-	assert.Contains(t, out, `class="nav-links"`)
+	assert.Regexp(t, `class="[^"]*\bnav-links\b[^"]*"`, out)
 	assert.Contains(t, out, `class="site-header-actions"`)
 	assert.Contains(t, out, `href="/server/preferences"`)
 
 	// The links must sit inside the header, not in a row of their own.
-	header := out[strings.Index(out, `<header class="site-header"`):strings.Index(out, "</header>")]
-	assert.Contains(t, header, `class="nav-links"`)
+	header := out[strings.Index(out, `<header class="site-header`):strings.Index(out, "</header>")]
+	assert.Regexp(t, `class="[^"]*\bnav-links\b[^"]*"`, header)
 	assert.NotContains(t, out, `<nav class="nav" id="navigation"`)
 }
 

@@ -20,8 +20,8 @@
       <form id="uv-form" class="tool-form" data-template="{{.APIBasePath}}/weather/uv/{location}" method="post" action="{{path .BaseURL "/weather/uv"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="uv-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="uv-form-location">
+          <label class="form-group-label" for="uv-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="uv-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.uv.index.b9f07cfd4e"}}</button>

@@ -20,13 +20,13 @@
       <form id="temperature-form" class="tool-form" data-template="{{.APIBasePath}}/convert/temperature/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/temperature"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="temperature-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="0" id="temperature-form-value">
+          <label class="form-group-label" for="temperature-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="0" id="temperature-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="temperature-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="temperature-form-from">
+          <label class="form-group-label" for="temperature-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="temperature-form-from">
             <option value="c">{{t .Lang "tool_pages.text.celsius.c.7493af5569"}}</option>
             <option value="f">{{t .Lang "tool_pages.text.fahrenheit.f.8738ca7f54"}}</option>
             <option value="k">{{t .Lang "tool_pages.text.kelvin.k.7a0982b96a"}}</option>
@@ -34,8 +34,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="temperature-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="temperature-form-to">
+          <label class="form-group-label" for="temperature-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="temperature-form-to">
             <option value="f">{{t .Lang "tool_pages.text.fahrenheit.f.8738ca7f54"}}</option>
             <option value="c">{{t .Lang "tool_pages.text.celsius.c.7493af5569"}}</option>
             <option value="k">{{t .Lang "tool_pages.text.kelvin.k.7a0982b96a"}}</option>

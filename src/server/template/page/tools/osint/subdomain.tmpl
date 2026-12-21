@@ -20,8 +20,8 @@
       <form id="subdomain-form" class="tool-form" data-template="{{.APIBasePath}}/osint/subdomain/{domain}" method="post" action="{{path .BaseURL "/osint/subdomain"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="subdomain-form-domain">{{t .Lang "tool_pages.text.domain.79fa33618d"}}</label>
-          <input type="text" name="domain" class="form-input" required placeholder="example.com" id="subdomain-form-domain">
+          <label class="form-group-label" for="subdomain-form-domain">{{t .Lang "tool_pages.text.domain.79fa33618d"}}</label>
+          <input type="text" name="domain" class="input" required placeholder="example.com" id="subdomain-form-domain">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.discover.d4a33d5b78"}}</button>

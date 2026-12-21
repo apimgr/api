@@ -20,8 +20,8 @@
       <form id="alerts-form" class="tool-form" data-template="{{.APIBasePath}}/weather/alerts/{location}" method="post" action="{{path .BaseURL "/weather/alerts"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="alerts-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="alerts-form-location">
+          <label class="form-group-label" for="alerts-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="alerts-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.alerts.b07d624353"}}</button>

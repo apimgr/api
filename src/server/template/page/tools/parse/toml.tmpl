@@ -20,8 +20,8 @@
       <form id="toml-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/toml" method="post" action="{{path .BaseURL "/parse/toml"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="toml-form-body">{{t .Lang "tool_pages.text.toml.document.c44476fccb"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.table.key.value.3f6f5c0b26"}}" id="toml-form-body"></textarea>
+          <label class="form-group-label" for="toml-form-body">{{t .Lang "tool_pages.text.toml.document.c44476fccb"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.table.key.value.3f6f5c0b26"}}" id="toml-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

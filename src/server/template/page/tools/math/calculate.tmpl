@@ -21,8 +21,8 @@
       <form id="calculate-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/calculate" method="post" action="{{path .BaseURL "/math/calculate"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="calculate-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
-          <select name="operation" class="form-input" id="calculate-form-operation">
+          <label class="form-group-label" for="calculate-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
+          <select name="operation" class="input" id="calculate-form-operation">
             <option value="add">{{t .Lang "tool_pages.text.add.a.b.8fe72ef4f6"}}</option>
             <option value="subtract">{{t .Lang "tool_pages.text.subtract.a.b.fd085dd1a4"}}</option>
             <option value="multiply">{{t .Lang "tool_pages.text.multiply.a.b.7cc2298078"}}</option>
@@ -51,18 +51,18 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="calculate-form-a">{{t .Lang "tool_pages.text.a.two.operand.ops.e23a03d1cb"}}</label>
-          <input type="number" name="a" class="form-input" step="any" id="calculate-form-a">
+          <label class="form-group-label" for="calculate-form-a">{{t .Lang "tool_pages.text.a.two.operand.ops.e23a03d1cb"}}</label>
+          <input type="number" name="a" class="input" step="any" id="calculate-form-a">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="calculate-form-b">{{t .Lang "tool_pages.text.b.two.operand.ops.a0fe4a56f6"}}</label>
-          <input type="number" name="b" class="form-input" step="any" id="calculate-form-b">
+          <label class="form-group-label" for="calculate-form-b">{{t .Lang "tool_pages.text.b.two.operand.ops.a0fe4a56f6"}}</label>
+          <input type="number" name="b" class="input" step="any" id="calculate-form-b">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="calculate-form-n">{{t .Lang "tool_pages.text.n.single.operand.ops.2ad0d8ff9c"}}</label>
-          <input type="number" name="n" class="form-input" step="any" id="calculate-form-n">
+          <label class="form-group-label" for="calculate-form-n">{{t .Lang "tool_pages.text.n.single.operand.ops.2ad0d8ff9c"}}</label>
+          <input type="number" name="n" class="input" step="any" id="calculate-form-n">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

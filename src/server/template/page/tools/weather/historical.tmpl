@@ -20,18 +20,18 @@
       <form id="historical-form" class="tool-form" data-template="{{.APIBasePath}}/weather/historical/{location}?start={start}&end={end}" method="post" action="{{path .BaseURL "/weather/historical"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="historical-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="historical-form-location">
+          <label class="form-group-label" for="historical-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="historical-form-location">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="historical-form-start">{{t .Lang "common.start_date"}}</label>
-          <input type="date" name="start" class="form-input" required value="2024-01-01" id="historical-form-start">
+          <label class="form-group-label" for="historical-form-start">{{t .Lang "common.start_date"}}</label>
+          <input type="date" name="start" class="input" required value="2024-01-01" id="historical-form-start">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="historical-form-end">{{t .Lang "common.end_date"}}</label>
-          <input type="date" name="end" class="form-input" required value="2024-01-07" id="historical-form-end">
+          <label class="form-group-label" for="historical-form-end">{{t .Lang "common.end_date"}}</label>
+          <input type="date" name="end" class="input" required value="2024-01-07" id="historical-form-end">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.historical.weather.179c44d9d2"}}</button>

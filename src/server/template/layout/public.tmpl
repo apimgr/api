@@ -11,7 +11,7 @@
   <a href="#main-content" class="skip-link">{{t .Lang "a11y.skip_to_content"}}</a>
   <a href="#navigation" class="skip-link">{{t .Lang "a11y.skip_to_navigation"}}</a>
 
-  <div id="site-banners" class="site-banners">
+  <div id="site-banners" class="banner-dock no-print">
     {{template "site-banners" .}}
   </div>
 
@@ -33,14 +33,14 @@
        accessibility tree; a region injected at announce time is frequently
        missed by screen readers. Polite for status, assertive for errors.
        Neither is required for any core feature to work. */}}
-  <div id="a11y-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div id="a11y-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+  <div id="a11y-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="a11y-alert" class="visually-hidden" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
   <template id="loading-indicator-template"><span class="spinner" aria-hidden="true"></span></template>
   <template id="tool-result-template"><div class="tool-result" role="status" aria-live="polite"></div></template>
   <template id="tool-output-template"><pre></pre></template>
   <template id="tool-image-template"><img class="tool-result-image" alt=""></template>
-  <template id="toast-template"><div class="toast" role="status" aria-live="polite"></div></template>
+  <template id="toast-template"><div class="toast no-print" role="status" aria-live="polite"></div></template>
   <template id="offline-recovery-template">
     <main role="alert"><h1 data-recovery-heading></h1><p data-recovery-message></p><a data-recovery-reload></a></main>
   </template>

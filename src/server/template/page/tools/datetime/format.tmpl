@@ -20,13 +20,13 @@
       <form id="format-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/format/{timestamp}/{format}" method="post" action="{{path .BaseURL "/datetime/format"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="format-form-timestamp">{{t .Lang "tool_pages.text.unix.timestamp.57c536372f"}}</label>
-          <input type="number" name="timestamp" class="form-input" required value="1700000000" id="format-form-timestamp">
+          <label class="form-group-label" for="format-form-timestamp">{{t .Lang "tool_pages.text.unix.timestamp.57c536372f"}}</label>
+          <input type="number" name="timestamp" class="input" required value="1700000000" id="format-form-timestamp">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="format-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
-          <select name="format" class="form-input" id="format-form-format">
+          <label class="form-group-label" for="format-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
+          <select name="format" class="input" id="format-form-format">
             <option value="iso8601">ISO 8601</option>
             <option value="rfc3339">RFC 3339</option>
             <option value="rfc1123">RFC 1123</option>

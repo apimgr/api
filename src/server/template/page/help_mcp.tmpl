@@ -13,11 +13,11 @@
 
   <section class="section-card" id="endpoint" aria-labelledby="mcp-endpoint">
     <h2 id="mcp-endpoint">{{t .Lang "help.mcp.endpoint_title"}}</h2>
-    <div class="code-block"><pre><code>{{.MCPHelp.Endpoint}}</code></pre><button type="button" class="copy-btn" data-copy="{{.MCPHelp.Endpoint}}" aria-live="polite" aria-label="{{t .Lang "help.mcp.copy_endpoint"}}">{{t .Lang "common.copy"}}</button></div>
+    <div class="code-block"><pre><code>{{.MCPHelp.Endpoint}}</code></pre><button type="button" class="btn btn-secondary btn-sm" data-copy="{{.MCPHelp.Endpoint}}" aria-live="polite" aria-label="{{t .Lang "help.mcp.copy_endpoint"}}" title="{{t .Lang "help.mcp.copy_endpoint"}}">{{t .Lang "common.copy"}}</button></div>
     <p>{{t .Lang "help.mcp.aliases"}}</p>
     <ul>
-      <li><code class="break-all">{{.MCPHelp.APIAlias}}</code></li>
-      <li><code class="break-all">{{.MCPHelp.RootAlias}}</code></li>
+      <li><code class="long-string">{{.MCPHelp.APIAlias}}</code></li>
+      <li><code class="long-string">{{.MCPHelp.RootAlias}}</code></li>
     </ul>
   </section>
 
@@ -62,7 +62,10 @@
       </table>
     </div>
     {{else}}
-    <p class="empty-state">{{t .Lang "help.mcp.no_tools"}}</p>
+    <div class="empty-state">
+      <svg class="empty-state-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3m-8 6h8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+      <h3 class="empty-state-title">{{t .Lang "help.mcp.no_tools"}}</h3>
+    </div>
     {{end}}
   </section>
 

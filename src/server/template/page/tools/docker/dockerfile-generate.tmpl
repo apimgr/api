@@ -20,8 +20,8 @@
       <form id="dockerfile-generate-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/dockerfile-generate" method="post" action="{{path .BaseURL "/docker/dockerfile-generate"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="dockerfile-generate-form-body">{{t .Lang "tool_pages.text.configuration.json.1a7e78fbda"}}</label>
-          <textarea name="body" class="form-input" rows="10" required placeholder='{{t .Lang "tool_pages.text.base.image.alpine.latest.work.dir.app.run.co.5b8e9d587b"}}' id="dockerfile-generate-form-body"></textarea>
+          <label class="form-group-label" for="dockerfile-generate-form-body">{{t .Lang "tool_pages.text.configuration.json.1a7e78fbda"}}</label>
+          <textarea name="body" class="input" rows="10" required placeholder='{{t .Lang "tool_pages.text.base.image.alpine.latest.work.dir.app.run.co.5b8e9d587b"}}' id="dockerfile-generate-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

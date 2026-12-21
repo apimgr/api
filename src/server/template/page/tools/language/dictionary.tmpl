@@ -20,8 +20,8 @@
       <form id="dictionary-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/language/dictionary" method="post" action="{{path .BaseURL "/language/dictionary"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="dictionary-form-word">{{t .Lang "tool_pages.text.word.3a2860ece5"}}</label>
-          <input type="text" name="word" class="form-input" required placeholder="{{t .Lang "tool_pages.text.serendipity.e865c09c75"}}" id="dictionary-form-word">
+          <label class="form-group-label" for="dictionary-form-word">{{t .Lang "tool_pages.text.word.3a2860ece5"}}</label>
+          <input type="text" name="word" class="input" required placeholder="{{t .Lang "tool_pages.text.serendipity.e865c09c75"}}" id="dictionary-form-word">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.look.up.1f435536d8"}}</button>

@@ -20,8 +20,8 @@
       <form id="tech-stack-form" class="tool-form" data-endpoint="{{.APIBasePath}}/osint/tech-stack" method="post" action="{{path .BaseURL "/osint/tech-stack"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="tech-stack-form-url">URL</label>
-          <input type="text" name="url" class="form-input" required placeholder="https://example.com" id="tech-stack-form-url">
+          <label class="form-group-label" for="tech-stack-form-url">URL</label>
+          <input type="text" name="url" class="input" required placeholder="https://example.com" id="tech-stack-form-url">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.detect.7f083fe98c"}}</button>

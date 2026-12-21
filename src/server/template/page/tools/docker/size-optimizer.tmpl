@@ -20,8 +20,8 @@
       <form id="size-optimizer-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/size-optimizer" method="post" action="{{path .BaseURL "/docker/size-optimizer"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="size-optimizer-form-body">{{t .Lang "tool_pages.text.dockerfile.content.328fea9d58"}}</label>
-          <textarea name="body" class="form-input" rows="10" required placeholder="{{t .Lang "tool_pages.text.from.golang.latest.run.apt.get.update.apt.ge.f8f07c72d6"}}" id="size-optimizer-form-body"></textarea>
+          <label class="form-group-label" for="size-optimizer-form-body">{{t .Lang "tool_pages.text.dockerfile.content.328fea9d58"}}</label>
+          <textarea name="body" class="input" rows="10" required placeholder="{{t .Lang "tool_pages.text.from.golang.latest.run.apt.get.update.apt.ge.f8f07c72d6"}}" id="size-optimizer-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.analyze.cad5bf29c7"}}</button>

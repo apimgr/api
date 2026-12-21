@@ -20,8 +20,8 @@
       <form id="validate-uuid-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/uuid" method="post" action="{{path .BaseURL "/validate/uuid"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-uuid-form-uuid">{{t .Lang "tool_pages.text.validate.uuid.6cb8c77177"}}</label>
-          <input type="text" name="uuid" class="form-input" required placeholder="{{t .Lang "tool_pages.text.550e8400.e29b.41d4.a716.446655440000.a3a9e1ed97"}}" id="validate-uuid-form-uuid">
+          <label class="form-group-label" for="validate-uuid-form-uuid">{{t .Lang "tool_pages.text.validate.uuid.6cb8c77177"}}</label>
+          <input type="text" name="uuid" class="input" required placeholder="{{t .Lang "tool_pages.text.550e8400.e29b.41d4.a716.446655440000.a3a9e1ed97"}}" id="validate-uuid-form-uuid">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

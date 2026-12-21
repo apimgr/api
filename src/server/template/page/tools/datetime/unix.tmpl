@@ -20,8 +20,8 @@
       <form id="unix-form" class="tool-form" data-template="{{.APIBasePath}}/datetime/to-unix/{datetime}" method="post" action="{{path .BaseURL "/datetime/unix"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="unix-form-datetime">{{t .Lang "tool_pages.text.date.time.ec061bd3b8"}}</label>
-          <input type="text" name="datetime" class="form-input" required placeholder="2024-01-15T10:00:00Z" id="unix-form-datetime">
+          <label class="form-group-label" for="unix-form-datetime">{{t .Lang "tool_pages.text.date.time.ec061bd3b8"}}</label>
+          <input type="text" name="datetime" class="input" required placeholder="2024-01-15T10:00:00Z" id="unix-form-datetime">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.convert.5cd425f518"}}</button>

@@ -20,8 +20,8 @@
       <form id="validate-credit-card-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/credit-card" method="post" action="{{path .BaseURL "/validate/credit-card"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-credit-card-form-number">{{t .Lang "tool_pages.text.validate.credit.card.3db37dff26"}}</label>
-          <input type="text" name="number" class="form-input" required placeholder="4111111111111111" id="validate-credit-card-form-number">
+          <label class="form-group-label" for="validate-credit-card-form-number">{{t .Lang "tool_pages.text.validate.credit.card.3db37dff26"}}</label>
+          <input type="text" name="number" class="input" required placeholder="4111111111111111" id="validate-credit-card-form-number">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

@@ -20,8 +20,8 @@
       <form id="markdown-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/markdown" method="post" action="{{path .BaseURL "/parse/markdown"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="markdown-form-body">{{t .Lang "tool_pages.text.markdown.document.00271ff95f"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="# Title&#10;&#10;[link](https://example.com)" id="markdown-form-body"></textarea>
+          <label class="form-group-label" for="markdown-form-body">{{t .Lang "tool_pages.text.markdown.document.00271ff95f"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="# Title&#10;&#10;[link](https://example.com)" id="markdown-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

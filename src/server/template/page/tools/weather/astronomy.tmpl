@@ -20,8 +20,8 @@
       <form id="astronomy-form" class="tool-form" data-template="{{.APIBasePath}}/weather/astronomy/{location}" method="post" action="{{path .BaseURL "/weather/astronomy"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="astronomy-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="astronomy-form-location">
+          <label class="form-group-label" for="astronomy-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="astronomy-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.astronomy.212cbff360"}}</button>

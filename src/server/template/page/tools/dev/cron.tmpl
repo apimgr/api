@@ -20,8 +20,8 @@
       <form id="cron-form" class="tool-form" data-endpoint="{{.APIBasePath}}/dev/cron" method="post" action="{{path .BaseURL "/dev/cron"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="cron-form-expression">{{t .Lang "tool_pages.text.cron.expression.9e6e7de6b9"}}</label>
-          <input type="text" name="expression" class="form-input" required placeholder="*/15 9-17 * * 1-5" value="*/15 9-17 * * 1-5" id="cron-form-expression">
+          <label class="form-group-label" for="cron-form-expression">{{t .Lang "tool_pages.text.cron.expression.9e6e7de6b9"}}</label>
+          <input type="text" name="expression" class="input" required placeholder="*/15 9-17 * * 1-5" value="*/15 9-17 * * 1-5" id="cron-form-expression">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.test.532eaabd95"}}</button>

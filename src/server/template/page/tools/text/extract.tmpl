@@ -20,9 +20,9 @@
       <form id="extract-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/text/extract" method="post" action="{{path .BaseURL "/text/extract"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="extract-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{"text":"contact us at test@example.com or https://example.com","type":"emails"}' id="extract-form-body"></textarea>
-          <span class="form-help">{{t .Lang "tool_pages.text.type.is.one.of.emails.urls.ips.phones.298854371c"}}</span>
+          <label class="form-group-label" for="extract-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{"text":"contact us at test@example.com or https://example.com","type":"emails"}' id="extract-form-body"></textarea>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.type.is.one.of.emails.urls.ips.phones.298854371c"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.extract.c15301c0e6"}}</button>

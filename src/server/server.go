@@ -116,8 +116,8 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	r.Use(versionPurgeMiddleware)
 
 	// Static files
-	r.Method(http.MethodGet, "/static/*", staticAssetHandler())
-	r.Method(http.MethodHead, "/static/*", staticAssetHandler())
+	r.Method(http.MethodGet, "/static/*", staticAssetHandler(cfg))
+	r.Method(http.MethodHead, "/static/*", staticAssetHandler(cfg))
 	r.Get("/locales/{lang}.json", localeJSONHandler)
 
 	// Web routes
@@ -806,6 +806,7 @@ type PageData struct {
 	SiteDescription        string
 	SiteIcon               string
 	BaseURL                string
+	RuntimeCSSURL          string
 	APIBasePath            string
 	Theme                  string
 	ThemeClass             string
@@ -962,6 +963,7 @@ func newPageData(cfg *config.ServerConfig, r *http.Request, activePage string) P
 		Tagline:                cfg.Server.Branding.Tagline,
 		SiteIcon:               "🛠️",
 		BaseURL:                baseURL,
+		RuntimeCSSURL:          runtimeCSSURL(cfg),
 		APIBasePath:            APIBasePath(cfg),
 		Theme:                  string(theme),
 		ThemeClass:             ThemeClass(theme),
@@ -2005,10 +2007,19 @@ func buildETag() string {
 // asset URL changes on a new build and the static handler can serve the
 // matching request as immutable.
 func assetURL(path string) string {
+	if isGeneratedStylesheetURL(path) {
+		return path
+	}
 	if strings.Contains(path, "?") {
 		return path + "&v=" + assetStamp()
 	}
 	return path + "?v=" + assetStamp()
+}
+
+func isGeneratedStylesheetURL(path string) bool {
+	return strings.HasPrefix(path, "/static/css/runtime.css?v=") ||
+		strings.HasPrefix(path, "/static/css/swagger-theme.css?v=") ||
+		strings.HasPrefix(path, "/static/css/graphql-theme.css?v=")
 }
 
 // staticAssetHandler serves the embedded static tree under the PART 9 cache
@@ -2018,9 +2029,25 @@ func assetURL(path string) string {
 // working - its asset requests simply revalidate instead of pinning stale
 // bytes. The ETag is set before delegating so http.ServeContent answers a
 // matching If-None-Match with 304.
-func staticAssetHandler() http.Handler {
+func staticAssetHandler(cfg *config.ServerConfig) http.Handler {
 	files := http.FileServer(http.FS(staticFS))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if content, ok := generatedStylesheet(cfg, strings.TrimPrefix(r.URL.Path, "/static/css/")); ok {
+			stamp := generatedStylesheetStamp(r.URL.Path, content)
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.Header().Set("ETag", `"`+stamp+`"`)
+			if r.URL.Query().Get("v") == stamp {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			if matchesIfNoneMatch(r.Header.Values("If-None-Match"), `"`+stamp+`"`) {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			_, _ = w.Write([]byte(content))
+			return
+		}
 		if r.URL.Query().Get("v") == assetStamp() {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
@@ -2029,6 +2056,62 @@ func staticAssetHandler() http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+func matchesIfNoneMatch(values []string, etag string) bool {
+	target := weakEntityTag(etag)
+	for _, value := range values {
+		start := 0
+		quoted := false
+		for index := 0; index <= len(value); index++ {
+			if index < len(value) && value[index] == '"' {
+				quoted = !quoted
+			}
+			if index < len(value) && (value[index] != ',' || quoted) {
+				continue
+			}
+			candidate := strings.TrimSpace(value[start:index])
+			if candidate == "*" || (weakEntityTag(candidate) != "" && weakEntityTag(candidate) == target) {
+				return true
+			}
+			start = index + 1
+		}
+	}
+	return false
+}
+
+func weakEntityTag(value string) string {
+	value = strings.TrimSpace(value)
+	value = strings.TrimPrefix(value, "W/")
+	if len(value) < 2 || value[0] != '"' || value[len(value)-1] != '"' {
+		return ""
+	}
+	return value
+}
+
+func generatedStylesheet(cfg *config.ServerConfig, name string) (string, bool) {
+	if cfg == nil {
+		return "", false
+	}
+	switch name {
+	case "runtime.css":
+		return theme.RuntimeCSS(cfg.Server.Notifications.WebUI.Duration, cfg.Server.Notifications.WebUI.WarningDuration, cfg.Web.UI.Accent), true
+	case "swagger-theme.css":
+		return swagger.ThemeCSS(), true
+	case "graphql-theme.css":
+		return graphql.ThemeCSS(), true
+	default:
+		return "", false
+	}
+}
+
+func generatedStylesheetStamp(path, content string) string {
+	return theme.GeneratedStylesheetStamp(path, content)
+}
+
+func runtimeCSSURL(cfg *config.ServerConfig) string {
+	content, _ := generatedStylesheet(cfg, "runtime.css")
+	return theme.GeneratedStylesheetURL("runtime.css", content)
 }
 
 // serviceWorkerVersionToken is the placeholder the embedded sw.js carries in

@@ -311,12 +311,12 @@ func submitToolForm(ctx context.Context, rec *pageRecorder, scriptsDisabled bool
 	// The consent POST redirects and replaces the document. Wait for that
 	// navigation before finding controls in the tool form beneath the banner.
 	var consentVisible bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector(".cookie-banner .btn-accept") !== null`, &consentVisible)); err != nil {
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector(".cookie-banner .btn-primary") !== null`, &consentVisible)); err != nil {
 		return fmt.Errorf("inspect consent banner on %s: %w", path, err)
 	}
 	if consentVisible {
 		previousLoad := rec.loadCount()
-		if err := chromedp.Run(ctx, chromedp.Click(".cookie-banner .btn-accept", chromedp.ByQuery)); err != nil {
+		if err := chromedp.Run(ctx, chromedp.Click(".cookie-banner .btn-primary", chromedp.ByQuery)); err != nil {
 			return fmt.Errorf("accept consent before submitting %s: %w", path, err)
 		}
 		if scriptsDisabled {

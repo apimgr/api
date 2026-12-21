@@ -20,13 +20,13 @@
       <form id="weight-form" class="tool-form" data-template="{{.APIBasePath}}/convert/weight/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/weight"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="weight-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="weight-form-value">
+          <label class="form-group-label" for="weight-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="weight-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="weight-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="weight-form-from">
+          <label class="form-group-label" for="weight-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="weight-form-from">
             <option value="lb">{{t .Lang "tool_pages.text.pounds.lb.499322ae74"}}</option>
             <option value="kg">{{t .Lang "tool_pages.text.kilograms.kg.7c066ab3b4"}}</option>
             <option value="oz">{{t .Lang "tool_pages.text.ounces.oz.60c239c572"}}</option>
@@ -35,8 +35,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="weight-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="weight-form-to">
+          <label class="form-group-label" for="weight-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="weight-form-to">
             <option value="kg">{{t .Lang "tool_pages.text.kilograms.kg.7c066ab3b4"}}</option>
             <option value="lb">{{t .Lang "tool_pages.text.pounds.lb.499322ae74"}}</option>
             <option value="g">{{t .Lang "tool_pages.text.grams.g.582495ec31"}}</option>

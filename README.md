@@ -12,7 +12,7 @@ API is a self-hosted utility service with a server-rendered web interface, a ver
 
 - Text, cryptography, conversion, date and time, generators, validators, math, and developer utilities
 - Parsing, network, geolocation, weather, image, language, research, Docker, testing, and entertainment tools
-- Server-rendered tool pages that support form submissions without JavaScript
+- Mobile-first server-rendered pages with dark, light, and system themes, accessible controls, and core workflows that work without JavaScript
 - Installable browser app with cached offline pages and setup guidance at `/server/help`
 - Machine-readable REST, OpenAPI, and GraphQL interfaces
 - Eight interface locales: English, Spanish, French, German, Italian, Arabic, Chinese, and Japanese

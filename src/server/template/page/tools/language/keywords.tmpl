@@ -20,8 +20,8 @@
       <form id="keywords-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/language/keywords" method="post" action="{{path .BaseURL "/language/keywords"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="keywords-form-body">{{t .Lang "tool_pages.text.text.71988c4d8e"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.paste.or.type.text.here.52307667f6"}}" id="keywords-form-body"></textarea>
+          <label class="form-group-label" for="keywords-form-body">{{t .Lang "tool_pages.text.text.71988c4d8e"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.paste.or.type.text.here.52307667f6"}}" id="keywords-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.extract.keywords.1bde1f2478"}}</button>

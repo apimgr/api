@@ -20,18 +20,18 @@
       <form id="currency-form" class="tool-form" data-endpoint="{{.APIBasePath}}/convert/currency" method="post" action="{{path .BaseURL "/convert/currency"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="currency-form-amount">{{t .Lang "tool_pages.text.amount.49e96d7cdf"}}</label>
-          <input type="number" name="amount" class="form-input" step="any" value="1" id="currency-form-amount">
+          <label class="form-group-label" for="currency-form-amount">{{t .Lang "tool_pages.text.amount.49e96d7cdf"}}</label>
+          <input type="number" name="amount" class="input" step="any" value="1" id="currency-form-amount">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="currency-form-from">{{t .Lang "tool_pages.text.from.currency.3c9d80121b"}}</label>
-          <input type="text" name="from" class="form-input" required placeholder="USD" maxlength="3" id="currency-form-from">
+          <label class="form-group-label" for="currency-form-from">{{t .Lang "tool_pages.text.from.currency.3c9d80121b"}}</label>
+          <input type="text" name="from" class="input" required placeholder="USD" maxlength="3" id="currency-form-from">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="currency-form-to">{{t .Lang "tool_pages.text.to.currency.baa611adfb"}}</label>
-          <input type="text" name="to" class="form-input" required placeholder="EUR" maxlength="3" id="currency-form-to">
+          <label class="form-group-label" for="currency-form-to">{{t .Lang "tool_pages.text.to.currency.baa611adfb"}}</label>
+          <input type="text" name="to" class="input" required placeholder="EUR" maxlength="3" id="currency-form-to">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.convert.5cd425f518"}}</button>

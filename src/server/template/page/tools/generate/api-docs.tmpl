@@ -20,16 +20,16 @@
       <form id="api-docs-form" class="tool-form" data-template="{{.APIBasePath}}/generate/api-docs?format={format}&version={version}" method="post" action="{{path .BaseURL "/generate/api-docs"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="api-docs-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
-          <select name="format" class="form-input" id="api-docs-form-format">
+          <label class="form-group-label" for="api-docs-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
+          <select name="format" class="input" id="api-docs-form-format">
             <option value="markdown">{{t .Lang "tool_pages.text.markdown.0e52f6b9d0"}}</option>
             <option value="json">JSON</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="api-docs-form-version">{{t .Lang "health.version"}}</label>
-          <input type="text" name="version" class="form-input" placeholder="{{t .Lang "tool_pages.text.v1.3bfc269594"}}" value="v1" id="api-docs-form-version">
+          <label class="form-group-label" for="api-docs-form-version">{{t .Lang "health.version"}}</label>
+          <input type="text" name="version" class="input" placeholder="{{t .Lang "tool_pages.text.v1.3bfc269594"}}" value="v1" id="api-docs-form-version">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

@@ -20,8 +20,8 @@
       <form id="citation-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/research/citation" method="post" action="{{path .BaseURL "/research/citation"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="citation-form-body">{{t .Lang "tool_pages.text.reference.json.44ceb72390"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.title.on.the.origin.of.species.author.darwin.45b1c4a2e4"}}' id="citation-form-body"></textarea>
+          <label class="form-group-label" for="citation-form-body">{{t .Lang "tool_pages.text.reference.json.44ceb72390"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.title.on.the.origin.of.species.author.darwin.45b1c4a2e4"}}' id="citation-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.format.2f343666aa"}}</button>

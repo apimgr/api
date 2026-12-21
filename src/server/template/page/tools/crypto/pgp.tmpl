@@ -20,9 +20,9 @@
       <form id="pgp-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/crypto/pgp" method="post" action="{{path .BaseURL "/crypto/pgp"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="pgp-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{"mode":"generate","name":"Jane Doe","email":"jane@example.com"}' id="pgp-form-body"></textarea>
-          <span class="form-help">{{t .Lang "tool_pages.text.mode.is.one.of.generate.needs.name.email.enc.d9e5ae5363"}}</span>
+          <label class="form-group-label" for="pgp-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{"mode":"generate","name":"Jane Doe","email":"jane@example.com"}' id="pgp-form-body"></textarea>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.mode.is.one.of.generate.needs.name.email.enc.d9e5ae5363"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.run.00d60e31a4"}}</button>

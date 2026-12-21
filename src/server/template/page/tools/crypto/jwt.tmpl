@@ -20,8 +20,8 @@
       <form id="jwt-form" class="tool-form" data-template="{{.APIBasePath}}/crypto/jwt/{token}" method="post" action="{{path .BaseURL "/crypto/jwt"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="jwt-form-token">{{t .Lang "tool_pages.text.jwt.token.3c3ae1e761"}}</label>
-          <textarea name="token" class="form-input" rows="5" required placeholder="{{t .Lang "tool_pages.text.eyjhbgcioijiuzi1niisinr5cci6ikpxvcj9.7d78120168"}}" id="jwt-form-token"></textarea>
+          <label class="form-group-label" for="jwt-form-token">{{t .Lang "tool_pages.text.jwt.token.3c3ae1e761"}}</label>
+          <textarea name="token" class="input" rows="5" required placeholder="{{t .Lang "tool_pages.text.eyjhbgcioijiuzi1niisinr5cci6ikpxvcj9.7d78120168"}}" id="jwt-form-token"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.decode.1ae3fcff1a"}}</button>

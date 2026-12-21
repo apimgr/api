@@ -20,8 +20,8 @@
       <form id="stats-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/stats" method="post" action="{{path .BaseURL "/math/stats"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="stats-form-numbers">{{t .Lang "tool_pages.text.numbers.comma.separated.70895263f6"}}</label>
-          <input type="text" name="numbers" class="form-input" required value="4,8,15,16,23,42" id="stats-form-numbers">
+          <label class="form-group-label" for="stats-form-numbers">{{t .Lang "tool_pages.text.numbers.comma.separated.70895263f6"}}</label>
+          <input type="text" name="numbers" class="input" required value="4,8,15,16,23,42" id="stats-form-numbers">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

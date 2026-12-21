@@ -21,8 +21,8 @@
       <form id="matrix-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/math/matrix" method="post" action="{{path .BaseURL "/math/matrix"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="matrix-form-body">{{t .Lang "tool_pages.text.request.body.json.54374517b4"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder='{"operation":"add","a":[[1,2],[3,4]],"b":[[5,6],[7,8]]}' id="matrix-form-body">{{t .Lang "tool_pages.text.operation.add.a.1.2.3.4.b.5.6.7.8.591543f332"}}</textarea>
+          <label class="form-group-label" for="matrix-form-body">{{t .Lang "tool_pages.text.request.body.json.54374517b4"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder='{"operation":"add","a":[[1,2],[3,4]],"b":[[5,6],[7,8]]}' id="matrix-form-body">{{t .Lang "tool_pages.text.operation.add.a.1.2.3.4.b.5.6.7.8.591543f332"}}</textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

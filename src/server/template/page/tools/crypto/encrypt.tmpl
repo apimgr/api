@@ -20,8 +20,8 @@
       <form id="encrypt-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/crypto/encrypt" method="post" action="{{path .BaseURL "/crypto/encrypt"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="encrypt-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="4" required placeholder='{{t .Lang "tool_pages.text.plaintext.hello.world.key.correct.horse.batt.fa386ff3f3"}}' id="encrypt-form-body"></textarea>
+          <label class="form-group-label" for="encrypt-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="4" required placeholder='{{t .Lang "tool_pages.text.plaintext.hello.world.key.correct.horse.batt.fa386ff3f3"}}' id="encrypt-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.encrypt.4f03bf1cdf"}}</button>

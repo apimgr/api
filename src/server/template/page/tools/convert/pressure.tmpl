@@ -20,13 +20,13 @@
       <form id="pressure-form" class="tool-form" data-template="{{.APIBasePath}}/convert/pressure/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/pressure"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="pressure-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="pressure-form-value">
+          <label class="form-group-label" for="pressure-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="pressure-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="pressure-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="pressure-form-from">
+          <label class="form-group-label" for="pressure-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="pressure-form-from">
             <option value="pa">{{t .Lang "tool_pages.text.pascals.pa.fa64799c17"}}</option>
             <option value="bar">{{t .Lang "tool_pages.text.bar.95d64cacce"}}</option>
             <option value="psi">PSI</option>
@@ -35,8 +35,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="pressure-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="pressure-form-to">
+          <label class="form-group-label" for="pressure-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="pressure-form-to">
             <option value="bar">{{t .Lang "tool_pages.text.bar.95d64cacce"}}</option>
             <option value="pa">{{t .Lang "tool_pages.text.pascals.pa.fa64799c17"}}</option>
             <option value="psi">PSI</option>

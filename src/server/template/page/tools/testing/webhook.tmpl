@@ -17,8 +17,8 @@
       <form id="webhook-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/test/webhook" method="post" action="{{path .BaseURL "/testing/webhook"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="webhook-form-body">{{t .Lang "tool_pages.text.payload.raw.body.59a1a5eb65"}}</label>
-          <textarea name="body" class="form-input" rows="6" placeholder='{"event":"example","data":{}}' id="webhook-form-body"></textarea>
+          <label class="form-group-label" for="webhook-form-body">{{t .Lang "tool_pages.text.payload.raw.body.59a1a5eb65"}}</label>
+          <textarea name="body" class="input" rows="6" placeholder='{"event":"example","data":{}}' id="webhook-form-body"></textarea>
         </div>
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.send.f6f4688ff2"}}</button>
       </form>

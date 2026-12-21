@@ -20,13 +20,13 @@
       <form id="identicon-form" class="tool-form" data-image-template="{{.APIBasePath}}/image/identicon" method="post" action="{{path .BaseURL "/image/identicon"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="identicon-form-seed">{{t .Lang "tool_pages.text.seed.367ef06b8f"}}</label>
-          <input type="text" name="seed" class="form-input" required placeholder="user@example.com" id="identicon-form-seed">
+          <label class="form-group-label" for="identicon-form-seed">{{t .Lang "tool_pages.text.seed.367ef06b8f"}}</label>
+          <input type="text" name="seed" class="input" required placeholder="user@example.com" id="identicon-form-seed">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="identicon-form-size">{{t .Lang "tool_pages.text.size.1af8519073"}}</label>
-          <input type="number" name="size" class="form-input" min="1" value="256" id="identicon-form-size">
+          <label class="form-group-label" for="identicon-form-size">{{t .Lang "tool_pages.text.size.1af8519073"}}</label>
+          <input type="number" name="size" class="input" min="1" value="256" id="identicon-form-size">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

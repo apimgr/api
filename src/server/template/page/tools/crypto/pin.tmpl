@@ -20,8 +20,8 @@
       <form id="pin-form" class="tool-form" data-template="{{.APIBasePath}}/crypto/pin/{length}.txt" method="post" action="{{path .BaseURL "/crypto/pin"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="pin-form-length">{{t .Lang "tool_pages.text.length.adc95605a1"}}</label>
-          <input type="number" name="length" class="form-input" value="6" min="1" max="20" id="pin-form-length">
+          <label class="form-group-label" for="pin-form-length">{{t .Lang "tool_pages.text.length.adc95605a1"}}</label>
+          <input type="number" name="length" class="input" value="6" min="1" max="20" id="pin-form-length">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.generate.pin.70bec135f0"}}</button>

@@ -116,6 +116,7 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 		winners[keyPath] = "built-in defaults"
 	}
 	applyLayer := func(values map[string]interface{}, source string) {
+		values = discardInvalidRuntimeConfig(values, source)
 		var layerKeys []string
 		collectConfigLeaves(values, "", &layerKeys)
 		for _, keyPath := range layerKeys {
@@ -202,6 +203,86 @@ func loadMergedConfig(defaults *ServerConfig) ([]byte, error) {
 	configOverrides = overrides
 	configOverridesMu.Unlock()
 	return yaml.Marshal(merged)
+}
+
+func discardInvalidRuntimeConfig(values map[string]interface{}, source string) map[string]interface{} {
+	values = cloneConfigMap(values)
+	if raw, ok := getConfigPath(values, "web.ui.accent"); ok && raw != nil {
+		text, validType := raw.(string)
+		normalized, warnings := (UIConfig{Accent: text}).Normalized()
+		if !validType || (text != "" && (len(warnings) > 0 || normalized.Accent == "")) {
+			deleteRuntimeConfigPath(values, "web.ui.accent")
+			logRuntimeConfigWarning(source, "web.ui.accent")
+		}
+	}
+	for _, key := range []string{
+		"server.notifications.webui.duration",
+		"server.notifications.webui.warning_duration",
+	} {
+		if raw, ok := getConfigPath(values, key); ok && raw != nil {
+			value, validType := raw.(int)
+			if !validType || value < 0 {
+				deleteRuntimeConfigPath(values, key)
+				logRuntimeConfigWarning(source, key)
+			}
+		}
+	}
+	return values
+}
+
+func logRuntimeConfigWarning(source, key string) {
+	location := findConfigLayerValueLocation(source, key)
+	if location.line == 0 {
+		log.Printf("Warning: %s: source line unavailable: invalid value for %s; ignoring layer value", source, key)
+		return
+	}
+	log.Printf("Warning: %s:%d: %s: invalid value; ignoring layer value", location.file, location.line, key)
+}
+
+func findConfigLayerValueLocation(source, key string) configValueLocation {
+	path := filepath.Join(paths.ConfigDir(), filepath.FromSlash(source))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return configValueLocation{}
+	}
+	var root yaml.Node
+	if yaml.Unmarshal(data, &root) != nil || len(root.Content) == 0 {
+		return configValueLocation{}
+	}
+	keys := []string{key}
+	if strings.HasPrefix(key, "notify.webui.") {
+		keys = append(keys, "server.notifications.webui."+strings.TrimPrefix(key, "notify.webui."))
+	}
+	if strings.HasPrefix(key, "server.notifications.webui.") {
+		keys = append(keys, "notify.webui."+strings.TrimPrefix(key, "server.notifications.webui."))
+	}
+	for _, candidate := range keys {
+		parts := make([]string, 0)
+		for _, match := range configWarningPathPart.FindAllStringSubmatch(candidate, -1) {
+			if match[1] != "" {
+				parts = append(parts, match[1])
+			} else {
+				parts = append(parts, match[2])
+			}
+		}
+		if line := yamlNodePathLine(root.Content[0], parts); line > 0 {
+			return configValueLocation{file: source, line: line}
+		}
+	}
+	return configValueLocation{}
+}
+
+func deleteRuntimeConfigPath(values map[string]interface{}, path string) {
+	parts := strings.Split(path, ".")
+	current := values
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := current[part].(map[string]interface{})
+		if !ok {
+			return
+		}
+		current = next
+	}
+	delete(current, parts[len(parts)-1])
 }
 
 func filterSecretConfig(values map[string]interface{}, prefix string) map[string]interface{} {

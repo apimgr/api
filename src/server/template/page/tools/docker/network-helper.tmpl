@@ -20,27 +20,27 @@
       <form id="network-helper-form" class="tool-form" data-endpoint="{{.APIBasePath}}/docker/network-helper" method="post" action="{{path .BaseURL "/docker/network-helper"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="network-helper-form-name">{{t .Lang "tool_pages.text.network.name.fc9a2e2271"}}</label>
-          <input type="text" name="name" class="form-input" required placeholder="{{t .Lang "tool_pages.text.app.net.a7fb17b3e0"}}" id="network-helper-form-name">
+          <label class="form-group-label" for="network-helper-form-name">{{t .Lang "tool_pages.text.network.name.fc9a2e2271"}}</label>
+          <input type="text" name="name" class="input" required placeholder="{{t .Lang "tool_pages.text.app.net.a7fb17b3e0"}}" id="network-helper-form-name">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="network-helper-form-driver">{{t .Lang "tool_pages.text.driver.9fe4c68ec2"}}</label>
-          <input type="text" name="driver" class="form-input" value="bridge" id="network-helper-form-driver">
+          <label class="form-group-label" for="network-helper-form-driver">{{t .Lang "tool_pages.text.driver.9fe4c68ec2"}}</label>
+          <input type="text" name="driver" class="input" value="bridge" id="network-helper-form-driver">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="network-helper-form-subnet">{{t .Lang "tool_pages.text.subnet.cidr.optional.cd2189c451"}}</label>
-          <input type="text" name="subnet" class="form-input" placeholder="172.20.0.0/16" id="network-helper-form-subnet">
+          <label class="form-group-label" for="network-helper-form-subnet">{{t .Lang "tool_pages.text.subnet.cidr.optional.cd2189c451"}}</label>
+          <input type="text" name="subnet" class="input" placeholder="172.20.0.0/16" id="network-helper-form-subnet">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="network-helper-form-gateway">{{t .Lang "tool_pages.text.gateway.optional.9a3176cdc4"}}</label>
-          <input type="text" name="gateway" class="form-input" placeholder="172.20.0.1" id="network-helper-form-gateway">
+          <label class="form-group-label" for="network-helper-form-gateway">{{t .Lang "tool_pages.text.gateway.optional.9a3176cdc4"}}</label>
+          <input type="text" name="gateway" class="input" placeholder="172.20.0.1" id="network-helper-form-gateway">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="network-helper-form-internal">
+          <label class="form-group-label" for="network-helper-form-internal">
             <input type="checkbox" name="internal" value="true" id="network-helper-form-internal"> {{t .Lang "tool_pages.text.internal.no.external.access.8f8bbde139"}}
           </label>
         </div>

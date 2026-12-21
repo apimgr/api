@@ -10,11 +10,11 @@ import (
 func TestFooterLinksUseMinimumTouchTarget(t *testing.T) {
 	commonCSS, err := staticFS.ReadFile("static/css/common.css")
 	require.NoError(t, err)
-	publicCSS, err := staticFS.ReadFile("static/css/public.css")
+	componentsCSS, err := staticFS.ReadFile("static/css/components.css")
 	require.NoError(t, err)
 
 	require.Contains(t, string(commonCSS), "--size-md: 2.75rem;")
-	footerLinkRule := strings.SplitN(string(publicCSS), ".site-footer a {", 2)
+	footerLinkRule := strings.SplitN(string(componentsCSS), ".site-footer a {", 2)
 	require.Len(t, footerLinkRule, 2)
 	footerLinkRule = strings.SplitN(footerLinkRule[1], "}", 2)
 	require.Len(t, footerLinkRule, 2)

@@ -20,8 +20,8 @@
       <form id="lorem-form" class="tool-form" data-template="{{.APIBasePath}}/text/lorem/{type}/{count}" method="post" action="{{path .BaseURL "/text/lorem"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="lorem-form-type">{{t .Lang "tool_pages.text.type.baaddf70fb"}}</label>
-          <select name="type" class="form-input" id="lorem-form-type">
+          <label class="form-group-label" for="lorem-form-type">{{t .Lang "tool_pages.text.type.baaddf70fb"}}</label>
+          <select name="type" class="input" id="lorem-form-type">
             <option value="words" selected>{{t .Lang "tool_pages.text.words.0a8be89a52"}}</option>
             <option value="sentences">{{t .Lang "tool_pages.text.sentences.9fce2e3ccc"}}</option>
             <option value="paragraphs">{{t .Lang "tool_pages.text.paragraphs.d2ef75e86b"}}</option>
@@ -29,8 +29,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="lorem-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
-          <input type="number" name="count" class="form-input" required min="1" value="5" id="lorem-form-count">
+          <label class="form-group-label" for="lorem-form-count">{{t .Lang "tool_pages.text.count.37bac4952b"}}</label>
+          <input type="number" name="count" class="input" required min="1" value="5" id="lorem-form-count">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

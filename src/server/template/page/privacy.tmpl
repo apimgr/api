@@ -83,7 +83,7 @@
   {{if .Privacy.Data.Sold}}
   <section id="ccpa-opt-out" class="section-card" aria-labelledby="privacy-ccpa">
     <h2 id="privacy-ccpa">{{t .Lang "page_text.text.do.not.sell.or.share.my.personal.information.4603e3653d"}}</h2>
-    <form action="{{path .BaseURL "/server/ccpa"}}" method="POST" class="form">
+    <form action="{{path .BaseURL "/server/ccpa"}}" method="POST">
       {{csrfField .CSRFToken}}
       <div class="form-group"><input type="checkbox" id="privacy-ccpa-opt-out" name="ccpa_opt_out" value="true"{{if .CCPAOptOut}} checked{{end}}><label for="privacy-ccpa-opt-out">{{t .Lang "page_text.text.do.not.sell.or.share.my.personal.information.115467752c"}}</label></div>
       <button type="submit" class="btn btn-primary">{{t .Lang "page_text.text.save.privacy.choice.41619cb622"}}</button>

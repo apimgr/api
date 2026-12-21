@@ -20,8 +20,8 @@
       <form id="version-form" class="tool-form" data-template="{{.APIBasePath}}/docker/version?image={image}" method="post" action="{{path .BaseURL "/docker/version"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="version-form-image">{{t .Lang "tool_pages.text.image.1aa4cb0bcc"}}</label>
-          <input type="text" name="image" class="form-input" required placeholder="nginx:1.25-alpine" id="version-form-image">
+          <label class="form-group-label" for="version-form-image">{{t .Lang "tool_pages.text.image.1aa4cb0bcc"}}</label>
+          <input type="text" name="image" class="input" required placeholder="nginx:1.25-alpine" id="version-form-image">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.check.version.05ef7ae1d0"}}</button>

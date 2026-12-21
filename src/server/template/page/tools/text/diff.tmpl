@@ -20,8 +20,8 @@
       <form id="diff-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/text/diff" method="post" action="{{path .BaseURL "/text/diff"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="diff-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.text1.line.one.nline.two.text2.line.one.nlin.b7978cacb4"}}' id="diff-form-body"></textarea>
+          <label class="form-group-label" for="diff-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.text1.line.one.nline.two.text2.line.one.nlin.b7978cacb4"}}' id="diff-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.compare.e888155d8c"}}</button>

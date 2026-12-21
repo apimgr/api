@@ -20,18 +20,18 @@
       <form id="base-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/base" method="post" action="{{path .BaseURL "/math/base"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="base-form-number">{{t .Lang "tool_pages.text.number.bd82cf1669"}}</label>
-          <input type="text" name="number" class="form-input" required value="255" id="base-form-number">
+          <label class="form-group-label" for="base-form-number">{{t .Lang "tool_pages.text.number.bd82cf1669"}}</label>
+          <input type="text" name="number" class="input" required value="255" id="base-form-number">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="base-form-from_base">{{t .Lang "tool_pages.text.from.base.3c882f4df3"}}</label>
-          <input type="number" name="from_base" class="form-input" step="1" min="2" max="36" required value="10" id="base-form-from_base">
+          <label class="form-group-label" for="base-form-from_base">{{t .Lang "tool_pages.text.from.base.3c882f4df3"}}</label>
+          <input type="number" name="from_base" class="input" step="1" min="2" max="36" required value="10" id="base-form-from_base">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="base-form-to_base">{{t .Lang "tool_pages.text.to.base.3eb3bed173"}}</label>
-          <input type="number" name="to_base" class="form-input" step="1" min="2" max="36" required value="16" id="base-form-to_base">
+          <label class="form-group-label" for="base-form-to_base">{{t .Lang "tool_pages.text.to.base.3eb3bed173"}}</label>
+          <input type="number" name="to_base" class="input" step="1" min="2" max="36" required value="16" id="base-form-to_base">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.convert.5cd425f518"}}</button>

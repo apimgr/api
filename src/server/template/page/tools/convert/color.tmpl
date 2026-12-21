@@ -20,13 +20,13 @@
       <form id="color-form" class="tool-form" data-endpoint="{{.APIBasePath}}/convert/color" method="post" action="{{path .BaseURL "/convert/color"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="color-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="text" name="value" class="form-input" required placeholder="{{t .Lang "tool_pages.text.ff0000.7672e1d56e"}}" id="color-form-value">
+          <label class="form-group-label" for="color-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="text" name="value" class="input" required placeholder="{{t .Lang "tool_pages.text.ff0000.7672e1d56e"}}" id="color-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="color-form-from">{{t .Lang "tool_pages.text.from.format.f436efa750"}}</label>
-          <select name="from" class="form-input" id="color-form-from">
+          <label class="form-group-label" for="color-form-from">{{t .Lang "tool_pages.text.from.format.f436efa750"}}</label>
+          <select name="from" class="input" id="color-form-from">
             <option value="hex">{{t .Lang "tool_pages.text.hex.rrggbb.c3a862fad5"}}</option>
             <option value="rgb">{{t .Lang "tool_pages.text.rgb.r.g.b.b8d946e55e"}}</option>
             <option value="hsl">{{t .Lang "tool_pages.text.hsl.h.s.l.5be788c403"}}</option>
@@ -34,8 +34,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="color-form-to">{{t .Lang "tool_pages.text.to.format.d7f3314772"}}</label>
-          <select name="to" class="form-input" id="color-form-to">
+          <label class="form-group-label" for="color-form-to">{{t .Lang "tool_pages.text.to.format.d7f3314772"}}</label>
+          <select name="to" class="input" id="color-form-to">
             <option value="rgb">{{t .Lang "tool_pages.text.rgb.r.g.b.b8d946e55e"}}</option>
             <option value="hex">{{t .Lang "tool_pages.text.hex.rrggbb.c3a862fad5"}}</option>
             <option value="hsl">{{t .Lang "tool_pages.text.hsl.h.s.l.5be788c403"}}</option>

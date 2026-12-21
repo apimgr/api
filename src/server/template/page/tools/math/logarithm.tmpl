@@ -20,8 +20,8 @@
       <form id="logarithm-form" class="tool-form" data-endpoint="{{.APIBasePath}}/math/calculate" method="post" action="{{path .BaseURL "/math/logarithm"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="logarithm-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
-          <select name="operation" class="form-input" id="logarithm-form-operation">
+          <label class="form-group-label" for="logarithm-form-operation">{{t .Lang "tool_pages.text.operation.0f044feb6c"}}</label>
+          <select name="operation" class="input" id="logarithm-form-operation">
             <option value="log">{{t .Lang "tool_pages.text.natural.log.ln.n.979947d087"}}</option>
             <option value="log10">{{t .Lang "tool_pages.text.log.base.10.d6e04b60e2"}}</option>
             <option value="log2">{{t .Lang "tool_pages.text.log.base.2.11f2a66d85"}}</option>
@@ -29,8 +29,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="logarithm-form-n">n</label>
-          <input type="number" name="n" class="form-input" step="any" required value="100" id="logarithm-form-n">
+          <label class="form-group-label" for="logarithm-form-n">n</label>
+          <input type="number" name="n" class="input" step="any" required value="100" id="logarithm-form-n">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>

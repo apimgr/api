@@ -20,8 +20,8 @@
       <form id="phonetic-form" class="tool-form" data-endpoint="{{.APIBasePath}}/language/phonetic" method="post" action="{{path .BaseURL "/language/phonetic"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="phonetic-form-word">{{t .Lang "tool_pages.text.word.3a2860ece5"}}</label>
-          <input type="text" name="word" class="form-input" required value="Robert" id="phonetic-form-word">
+          <label class="form-group-label" for="phonetic-form-word">{{t .Lang "tool_pages.text.word.3a2860ece5"}}</label>
+          <input type="text" name="word" class="input" required value="Robert" id="phonetic-form-word">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.encode.23389a1f54"}}</button>

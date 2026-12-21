@@ -20,8 +20,8 @@
       <form id="compose-validate-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/docker/compose-validate" method="post" action="{{path .BaseURL "/docker/compose-validate"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="compose-validate-form-body">{{t .Lang "tool_pages.text.docker.compose.yml.e45e45baed"}}</label>
-          <textarea name="body" class="form-input" rows="10" required placeholder="{{t .Lang "tool_pages.text.services.web.image.nginx.latest.a5645819dc"}}" id="compose-validate-form-body"></textarea>
+          <label class="form-group-label" for="compose-validate-form-body">{{t .Lang "tool_pages.text.docker.compose.yml.e45e45baed"}}</label>
+          <textarea name="body" class="input" rows="10" required placeholder="{{t .Lang "tool_pages.text.services.web.image.nginx.latest.a5645819dc"}}" id="compose-validate-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

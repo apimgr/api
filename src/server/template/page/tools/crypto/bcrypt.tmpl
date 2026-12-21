@@ -20,14 +20,14 @@
       <form id="bcrypt-form" class="tool-form" data-template="{{.APIBasePath}}/crypto/bcrypt/{cost}/{password}" method="post" action="{{path .BaseURL "/crypto/bcrypt"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="bcrypt-form-password">{{t .Lang "users.registration.password"}}</label>
-          <input type="text" name="password" class="form-input" required placeholder="{{t .Lang "tool_pages.text.password.to.hash.ab2258aeea"}}" id="bcrypt-form-password">
+          <label class="form-group-label" for="bcrypt-form-password">{{t .Lang "users.registration.password"}}</label>
+          <input type="text" name="password" class="input" required placeholder="{{t .Lang "tool_pages.text.password.to.hash.ab2258aeea"}}" id="bcrypt-form-password">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="bcrypt-form-cost">{{t .Lang "tool_pages.text.cost.204a5eb2cd"}}</label>
-          <input type="number" name="cost" class="form-input" value="12" min="4" max="31" id="bcrypt-form-cost">
-          <span class="form-help">{{t .Lang "tool_pages.text.higher.cost.is.slower.but.more.secure.defaul.fce9022364"}}</span>
+          <label class="form-group-label" for="bcrypt-form-cost">{{t .Lang "tool_pages.text.cost.204a5eb2cd"}}</label>
+          <input type="number" name="cost" class="input" value="12" min="4" max="31" id="bcrypt-form-cost">
+          <span class="form-group-help">{{t .Lang "tool_pages.text.higher.cost.is.slower.but.more.secure.defaul.fce9022364"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.generate.hash.2011743a57"}}</button>

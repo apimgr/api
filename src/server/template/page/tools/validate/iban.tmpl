@@ -20,8 +20,8 @@
       <form id="validate-iban-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/iban" method="post" action="{{path .BaseURL "/validate/iban"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-iban-form-iban">{{t .Lang "tool_pages.text.validate.iban.804a65e052"}}</label>
-          <input type="text" name="iban" class="form-input" required placeholder="GB29NWBK60161331926819" id="validate-iban-form-iban">
+          <label class="form-group-label" for="validate-iban-form-iban">{{t .Lang "tool_pages.text.validate.iban.804a65e052"}}</label>
+          <input type="text" name="iban" class="input" required placeholder="GB29NWBK60161331926819" id="validate-iban-form-iban">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

@@ -680,6 +680,29 @@ Project-defined page and HTML form routes are listed here. Shared `/server/*`, d
 | `/generate/placeholder` | GET | Tool page: Placeholder Image | None | Generate placeholder images | N/A | N/A |
 | `/generate/placeholder` | POST | Tool form action: Placeholder Image | None | Submits the Placeholder Image form to its paired API operation. | `width`, `height`, `format`, `bg` | GET `/api/{api_version}/generate/placeholder/{width}/{height}` |
 
+### UI components
+
+Project-specific feature components use the shared primitives and utilities from AI.md. The classes below describe their block and owned elements; controls use the shared `.btn`, `.input`, `.form-group`, `.form-group-label`, and `.form-group-help` classes.
+
+| Component | Block and elements | Variants and states |
+|---|---|---|
+| Discovery hero | `.hero`, `.hero-title`, `.hero-subtitle` | One responsive hero; no component-specific state |
+| Category discovery | `.category-grid`, `.category-card`, `.category-icon`, `.category-title`, `.category-description`, `.category-count` | Responsive grid; link cards keep native focus and active states |
+| Tool discovery | `.tool-grid`, `.tool-card`, `.tool-card-link`, `.tool-header`, `.tool-title`, `.tool-description` | Responsive grid; cards retain native link states |
+| Tool interaction | `.tool-form`, `.tool-note`, `.tool-result`, `.tool-result-image`, `.tool-server-result`, `.tool-server-result-error` | Form, success result, image result, server result, and error result |
+| Header preferences | `.header-preferences`, `.header-preferences-menu`, `.site-header-container`, `.site-header-menu-link`, `.theme-toggle-form`, `.theme-button`, `.theme-icon`, `.site-logo` | Menu closed/open; theme control follows the shared button and form states |
+| Navigation | `.nav-panel-link` | Mobile navigation panel links retain native focus and active states |
+| Cookie consent | `.cookie-banner`, `.cookie-banner-content`, `.cookie-message`, `.policy-link`, `.cookie-preferences-link`, `.cookie-buttons` | Visible consent and preferences states; actions use shared button variants |
+| Contact review | `.contact-honeypot`, `.contact-review`, `.contact-review-card` | Hidden honeypot; pending and reviewed message states |
+| Code output | `.code-header`, `.code-lang`, `.code-content`, `.copy-value`, `.copy-icon`, `.copy-text` | Copy feedback state; code remains horizontally scrollable when required |
+| Health and status | `.health-header`, `.tagline`, `.status-text`, `.restart-reason`, `.status-active` | Healthy, warning, error, active, and inactive status states use shared status tokens |
+| Error page | `.error-section`, `.error-content`, `.error-code`, `.error-title`, `.error-message`, `.error-actions` | Error status and available navigation actions |
+| Help and installation | `.install-card`, `.install-steps`, `.feature-list`, `.geoip-attribution`, `.last-updated` | Responsive content; install prompt is hidden when the app is installed |
+| Long-form content | `.prose`, `.markdown-content` | Readable measure and safe wrapping for translated and rendered content |
+| Footer branding | `.footer-branding`, `.footer-build`, `.footer-status`, `.footer-links`, `.custom-footer-branding` | Responsive footer with optional configured branding and status details |
+| Token list | `.token-list`, `.token-list-item`, `.status-badge`, `.status-active` | Empty, populated, and active token states |
+| Site messages | `.banner-dock`, `.site-banner`, `.site-banner-icon`, `.site-banner-text`, `.site-banner-dismiss`, `.update-banner`, `.offline-indicator`, `.spinner` | Visible, dismissed, offline, and busy states follow the matching server state |
+
 ### JavaScript features
 
 JavaScript is optional enhancement. Core pages and tool form actions remain usable without it. The following project behaviors in `static/js/app.js` exceed AI.md's shared closed list and are tracked here; browser-only state remains local to the visitor's browser.

@@ -20,9 +20,9 @@
       <form id="regex-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/dev/regex" method="post" action="{{path .BaseURL "/dev/regex"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="regex-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
-          <textarea name="body" class="form-input" rows="6" required placeholder='{{t .Lang "tool_pages.text.pattern.a.z.text.hello.world.mode.match.3c9546da54"}}' id="regex-form-body"></textarea>
-          <span class="form-help">{{t .Lang "tool_pages.text.mode.is.one.of.match.replace.explain.replace.6252eaa0d5"}}</span>
+          <label class="form-group-label" for="regex-form-body">{{t .Lang "tool_pages.text.request.json.0e9d4c0115"}}</label>
+          <textarea name="body" class="input" rows="6" required placeholder='{{t .Lang "tool_pages.text.pattern.a.z.text.hello.world.mode.match.3c9546da54"}}' id="regex-form-body"></textarea>
+          <span class="form-group-help">{{t .Lang "tool_pages.text.mode.is.one.of.match.replace.explain.replace.6252eaa0d5"}}</span>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.test.532eaabd95"}}</button>

@@ -553,7 +553,7 @@ func preferencesPageHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		query := preferenceQuery(theme, lang)
 
 		data := newPageData(cfg, r, "preferences")
-		data.PageTitle = i18n.Translate(data.Lang, "nav.preferences")
+		data.PageTitle = i18n.Translate(data.Lang, "common.preferences")
 		data.PageDescription = i18n.Translate(data.Lang, "page_text.text.theme.and.language.preferences.are.stored.in.ed090ff2da")
 		data.PrefExportURL = requestBaseURL(r) + prefImportPath + "?" + query
 		data.PrefExportCode = preferenceCode(query)

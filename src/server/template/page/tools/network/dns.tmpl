@@ -20,13 +20,13 @@
       <form id="dns-form" class="tool-form" data-template="{{.APIBasePath}}/network/dns/{domain}/{type}" method="post" action="{{path .BaseURL "/network/dns"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="dns-form-domain">{{t .Lang "tool_pages.text.domain.79fa33618d"}}</label>
-          <input type="text" name="domain" class="form-input" required placeholder="example.com" id="dns-form-domain">
+          <label class="form-group-label" for="dns-form-domain">{{t .Lang "tool_pages.text.domain.79fa33618d"}}</label>
+          <input type="text" name="domain" class="input" required placeholder="example.com" id="dns-form-domain">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="dns-form-type">{{t .Lang "tool_pages.text.record.type.6989335a0c"}}</label>
-          <select name="type" class="form-input" id="dns-form-type">
+          <label class="form-group-label" for="dns-form-type">{{t .Lang "tool_pages.text.record.type.6989335a0c"}}</label>
+          <select name="type" class="input" id="dns-form-type">
             <option value="A" selected>A</option>
             <option value="AAAA">AAAA</option>
             <option value="CNAME">CNAME</option>

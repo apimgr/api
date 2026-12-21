@@ -18,8 +18,8 @@
       <form id="network-ip-form" class="tool-form" data-template="{{.APIBasePath}}/network/ip/{ip}" data-empty-template="{{.APIBasePath}}/network/ip" method="post" action="{{path .BaseURL "/network/ip"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="network-ip-form-ip">{{t .Lang "tool_pages.text.ip.address.3c3de0c91c"}}</label>
-          <input type="text" name="ip" class="form-input" placeholder="{{t .Lang "common.ip_example"}}" id="network-ip-form-ip">
+          <label class="form-group-label" for="network-ip-form-ip">{{t .Lang "tool_pages.text.ip.address.3c3de0c91c"}}</label>
+          <input type="text" name="ip" class="input" placeholder="{{t .Lang "common.ip_example"}}" id="network-ip-form-ip">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.lookup.ip.e791f0df6f"}}</button>

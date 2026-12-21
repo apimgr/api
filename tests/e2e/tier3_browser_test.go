@@ -721,7 +721,7 @@ func TestTier3UUIDToolInteraction(t *testing.T) {
 		t.Fatalf("/text/uuid: load the UUID form in the browser: %v", err)
 	}
 	if err := chromedp.Run(ctx,
-		chromedp.Click(".cookie-banner .btn-accept", chromedp.ByQuery),
+		chromedp.Click(".cookie-banner .btn-primary", chromedp.ByQuery),
 		chromedp.WaitNotPresent(".cookie-banner", chromedp.ByQuery),
 	); err != nil {
 		saveArtifacts(t, ctx, "tier3-uuid-consent")

@@ -21,8 +21,8 @@
       <form id="forecast-form" class="tool-form" data-template="{{.APIBasePath}}/weather/forecast/{location}" method="post" action="{{path .BaseURL "/weather/forecast"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="forecast-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="forecast-form-location">
+          <label class="form-group-label" for="forecast-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="forecast-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.forecast.b158280ad3"}}</button>

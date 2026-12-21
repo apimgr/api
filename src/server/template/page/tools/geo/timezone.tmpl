@@ -20,13 +20,13 @@
       <form id="timezone-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/timezone" method="post" action="{{path .BaseURL "/geo/timezone"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="timezone-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
-          <input type="text" name="lat" class="form-input" required value="40.7128" id="timezone-form-lat">
+          <label class="form-group-label" for="timezone-form-lat">{{t .Lang "tool_pages.text.latitude.238a676da4"}}</label>
+          <input type="text" name="lat" class="input" required value="40.7128" id="timezone-form-lat">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="timezone-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
-          <input type="text" name="lon" class="form-input" required value="-74.0060" id="timezone-form-lon">
+          <label class="form-group-label" for="timezone-form-lon">{{t .Lang "tool_pages.text.longitude.6d80458fd1"}}</label>
+          <input type="text" name="lon" class="input" required value="-74.0060" id="timezone-form-lon">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.lookup.b9beafcaf6"}}</button>

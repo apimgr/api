@@ -20,8 +20,8 @@
       <form id="barcode-form" class="tool-form" data-image-template="{{.APIBasePath}}/generate/barcode" method="post" action="{{path .BaseURL "/generate/barcode"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="barcode-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
-          <select name="format" class="form-input" id="barcode-form-format">
+          <label class="form-group-label" for="barcode-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
+          <select name="format" class="input" id="barcode-form-format">
             <option value="ean13">EAN-13</option>
             <option value="upca">UPC-A</option>
             <option value="code128">{{t .Lang "tool_pages.text.code128.96307f4b38"}}</option>
@@ -30,18 +30,18 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="barcode-form-data">{{t .Lang "tool_pages.text.data.cec3a9b89b"}}</label>
-          <input type="text" name="data" class="form-input" required placeholder="123456789012" id="barcode-form-data">
+          <label class="form-group-label" for="barcode-form-data">{{t .Lang "tool_pages.text.data.cec3a9b89b"}}</label>
+          <input type="text" name="data" class="input" required placeholder="123456789012" id="barcode-form-data">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="barcode-form-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
-          <input type="number" name="width" class="form-input" min="1" value="300" id="barcode-form-width">
+          <label class="form-group-label" for="barcode-form-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
+          <input type="number" name="width" class="input" min="1" value="300" id="barcode-form-width">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="barcode-form-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
-          <input type="number" name="height" class="form-input" min="1" value="100" id="barcode-form-height">
+          <label class="form-group-label" for="barcode-form-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
+          <input type="number" name="height" class="input" min="1" value="100" id="barcode-form-height">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

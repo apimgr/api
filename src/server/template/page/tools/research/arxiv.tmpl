@@ -20,8 +20,8 @@
       <form id="arxiv-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/research/arxiv" method="post" action="{{path .BaseURL "/research/arxiv"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="arxiv-form-id">{{t .Lang "tool_pages.text.arxiv.id.f189c7b854"}}</label>
-          <input type="text" name="id" class="form-input" required placeholder="2101.00001" id="arxiv-form-id">
+          <label class="form-group-label" for="arxiv-form-id">{{t .Lang "tool_pages.text.arxiv.id.f189c7b854"}}</label>
+          <input type="text" name="id" class="input" required placeholder="2101.00001" id="arxiv-form-id">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.look.up.1f435536d8"}}</button>

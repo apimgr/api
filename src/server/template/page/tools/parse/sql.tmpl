@@ -20,8 +20,8 @@
       <form id="sql-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/sql" method="post" action="{{path .BaseURL "/parse/sql"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="sql-form-body">{{t .Lang "tool_pages.text.sql.statement.47bb0c0705"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.select.id.name.from.users.where.id.1.ecca31e765"}}" id="sql-form-body"></textarea>
+          <label class="form-group-label" for="sql-form-body">{{t .Lang "tool_pages.text.sql.statement.47bb0c0705"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.select.id.name.from.users.where.id.1.ecca31e765"}}" id="sql-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

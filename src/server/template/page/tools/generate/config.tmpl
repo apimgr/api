@@ -20,8 +20,8 @@
       <form id="config-form" class="tool-form" data-template="{{.APIBasePath}}/generate/config?format={format}&host={host}&port={port}&name={name}&debug={debug}" method="post" action="{{path .BaseURL "/generate/config"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="config-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
-          <select name="format" class="form-input" id="config-form-format">
+          <label class="form-group-label" for="config-form-format">{{t .Lang "tool_pages.text.format.2f343666aa"}}</label>
+          <select name="format" class="input" id="config-form-format">
             <option value="yaml">YAML</option>
             <option value="json">JSON</option>
             <option value="env">ENV</option>
@@ -30,23 +30,23 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="config-form-host">{{t .Lang "tool_pages.text.host.4740ae6347"}}</label>
-          <input type="text" name="host" class="form-input" placeholder="0.0.0.0" id="config-form-host">
+          <label class="form-group-label" for="config-form-host">{{t .Lang "tool_pages.text.host.4740ae6347"}}</label>
+          <input type="text" name="host" class="input" placeholder="0.0.0.0" id="config-form-host">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="config-form-port">{{t .Lang "tool_pages.text.port.f8d397a33f"}}</label>
-          <input type="text" name="port" class="form-input" placeholder="8080" id="config-form-port">
+          <label class="form-group-label" for="config-form-port">{{t .Lang "tool_pages.text.port.f8d397a33f"}}</label>
+          <input type="text" name="port" class="input" placeholder="8080" id="config-form-port">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="config-form-name">{{t .Lang "tool_pages.text.name.82a3537ff0"}}</label>
-          <input type="text" name="name" class="form-input" placeholder="{{t .Lang "tool_pages.text.myapp.c1b7024794"}}" id="config-form-name">
+          <label class="form-group-label" for="config-form-name">{{t .Lang "tool_pages.text.name.82a3537ff0"}}</label>
+          <input type="text" name="name" class="input" placeholder="{{t .Lang "tool_pages.text.myapp.c1b7024794"}}" id="config-form-name">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="config-form-debug">{{t .Lang "tool_pages.text.debug.0b8e9e995d"}}</label>
-          <input type="text" name="debug" class="form-input" placeholder="{{t .Lang "tool_pages.text.false.fcbcf16590"}}" id="config-form-debug">
+          <label class="form-group-label" for="config-form-debug">{{t .Lang "tool_pages.text.debug.0b8e9e995d"}}</label>
+          <input type="text" name="debug" class="input" placeholder="{{t .Lang "tool_pages.text.false.fcbcf16590"}}" id="config-form-debug">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.generate"}}</button>

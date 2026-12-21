@@ -20,13 +20,13 @@
       <form id="speed-form" class="tool-form" data-template="{{.APIBasePath}}/convert/speed/{value}/{from}/{to}" method="post" action="{{path .BaseURL "/convert/speed"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="speed-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
-          <input type="number" name="value" class="form-input" step="any" required value="1" id="speed-form-value">
+          <label class="form-group-label" for="speed-form-value">{{t .Lang "tool_pages.text.value.8e37953d23"}}</label>
+          <input type="number" name="value" class="input" step="any" required value="1" id="speed-form-value">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="speed-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
-          <select name="from" class="form-input" id="speed-form-from">
+          <label class="form-group-label" for="speed-form-from">{{t .Lang "tool_pages.text.from.unit.21e7287c87"}}</label>
+          <select name="from" class="input" id="speed-form-from">
             <option value="mph">{{t .Lang "tool_pages.text.miles.per.hour.mph.7427d6e646"}}</option>
             <option value="kmh">{{t .Lang "tool_pages.text.kilometers.per.hour.kmh.5c9c7bfd1b"}}</option>
             <option value="ms">{{t .Lang "tool_pages.text.meters.per.second.ms.70192129b8"}}</option>
@@ -35,8 +35,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="speed-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
-          <select name="to" class="form-input" id="speed-form-to">
+          <label class="form-group-label" for="speed-form-to">{{t .Lang "tool_pages.text.to.unit.bb3aef52c0"}}</label>
+          <select name="to" class="input" id="speed-form-to">
             <option value="kmh">{{t .Lang "tool_pages.text.kilometers.per.hour.kmh.5c9c7bfd1b"}}</option>
             <option value="mph">{{t .Lang "tool_pages.text.miles.per.hour.mph.7427d6e646"}}</option>
             <option value="ms">{{t .Lang "tool_pages.text.meters.per.second.ms.70192129b8"}}</option>

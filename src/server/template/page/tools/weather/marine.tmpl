@@ -20,8 +20,8 @@
       <form id="marine-form" class="tool-form" data-template="{{.APIBasePath}}/weather/marine/{location}" method="post" action="{{path .BaseURL "/weather/marine"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="marine-form-location">{{t .Lang "common.location"}}</label>
-          <input type="text" name="location" class="form-input" required placeholder="{{t .Lang "common.location_example"}}" id="marine-form-location">
+          <label class="form-group-label" for="marine-form-location">{{t .Lang "common.location"}}</label>
+          <input type="text" name="location" class="input" required placeholder="{{t .Lang "common.location_example"}}" id="marine-form-location">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.get.marine.conditions.df72dc22e0"}}</button>

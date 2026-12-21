@@ -20,8 +20,8 @@
       <form id="xml-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/parse/xml" method="post" action="{{path .BaseURL "/parse/xml"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="xml-form-body">{{t .Lang "tool_pages.text.xml.document.0711bbfe1f"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.root.item.value.item.root.52e0079355"}}" id="xml-form-body"></textarea>
+          <label class="form-group-label" for="xml-form-body">{{t .Lang "tool_pages.text.xml.document.0711bbfe1f"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.root.item.value.item.root.52e0079355"}}" id="xml-form-body"></textarea>
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.parse.605537ca5d"}}</button>

@@ -436,8 +436,8 @@ func TestInteractiveDocsUseSharedShellAndLocalAssets(t *testing.T) {
 			srv.Handler.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code)
 			body := rec.Body.String()
-			assert.Contains(t, body, `class="site-header"`)
-			assert.Contains(t, body, `class="site-footer"`)
+			assert.Contains(t, body, `class="site-header`)
+			assert.Contains(t, body, `class="site-footer`)
 			assert.Contains(t, body, `class="page-title"`)
 			assert.Contains(t, body, tt.mountID)
 			assert.Contains(t, body, tt.localAsset)
@@ -474,8 +474,8 @@ func TestBrowserNotFoundUsesThemedSharedLayout(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
-	assert.Contains(t, rec.Body.String(), `class="site-header"`)
-	assert.Contains(t, rec.Body.String(), `class="site-footer"`)
+	assert.Contains(t, rec.Body.String(), `class="site-header`)
+	assert.Contains(t, rec.Body.String(), `class="site-footer`)
 	assert.Contains(t, rec.Body.String(), `class="error-title page-title"`)
 	assert.Contains(t, rec.Body.String(), "/static/css/common.css")
 }
@@ -1691,4 +1691,36 @@ func TestHealthPageDatasetLabelsAndDates(t *testing.T) {
 	assert.Equal(t, "Base de données de vulnérabilités Trivy", data.Checks[1].Label)
 	assert.Equal(t, "Source de liste de blocage : firehol_level1", data.Checks[2].Label)
 	assert.Equal(t, "Vérification de santé : geoip_country", data.Checks[3].Label)
+}
+
+func TestGeneratedStylesheetsUseConfigAndContentETags(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Server.Notifications.WebUI.Duration = 3
+	cfg.Server.Notifications.WebUI.WarningDuration = 5
+	cfg.Web.UI.Accent = "#111111"
+	handler := staticAssetHandler(cfg)
+	request := httptest.NewRequest(http.MethodGet, runtimeCSSURL(cfg), nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "--toast-duration-warning: 5s")
+	assert.Contains(t, recorder.Header().Get("ETag"), generatedStylesheetStamp("/static/css/runtime.css", recorder.Body.String()))
+
+	request = httptest.NewRequest(http.MethodGet, "/static/css/swagger-theme.css", nil)
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "--theme-background:")
+	assert.Equal(t, "text/css; charset=utf-8", recorder.Header().Get("Content-Type"))
+	stamp := generatedStylesheetStamp("/static/css/swagger-theme.css", recorder.Body.String())
+	recorder = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/static/css/swagger-theme.css", nil)
+	request.Header.Set("If-None-Match", `"other", W/"`+stamp+`"`)
+	handler.ServeHTTP(recorder, request)
+	assert.Equal(t, http.StatusNotModified, recorder.Code)
+	recorder = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/static/css/swagger-theme.css", nil)
+	request.Header.Set("If-None-Match", "*")
+	handler.ServeHTTP(recorder, request)
+	assert.Equal(t, http.StatusNotModified, recorder.Code)
 }

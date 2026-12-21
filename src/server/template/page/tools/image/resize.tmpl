@@ -20,23 +20,23 @@
       <form id="resize-form" class="tool-form" method="post" action="{{path .BaseURL "/image/resize"}}" enctype="multipart/form-data" data-api-endpoint="{{.APIBasePath}}/image/resize">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="resize-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
-          <input type="file" id="resize-image" name="image" class="form-input" accept="image/png,image/jpeg,image/gif" required>
+          <label class="form-group-label" for="resize-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
+          <input type="file" id="resize-image" name="image" class="input" accept="image/png,image/jpeg,image/gif" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="resize-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
-          <input type="number" id="resize-width" name="width" class="form-input" min="1" required value="200">
+          <label class="form-group-label" for="resize-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
+          <input type="number" id="resize-width" name="width" class="input" min="1" required value="200">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="resize-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
-          <input type="number" id="resize-height" name="height" class="form-input" min="1" required value="200">
+          <label class="form-group-label" for="resize-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
+          <input type="number" id="resize-height" name="height" class="input" min="1" required value="200">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="resize-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
-          <select id="resize-format" name="format" class="form-input">
+          <label class="form-group-label" for="resize-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
+          <select id="resize-format" name="format" class="input">
             <option value="png">PNG</option>
             <option value="jpeg">JPEG</option>
             <option value="gif">GIF</option>

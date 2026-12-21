@@ -20,12 +20,12 @@
       <form id="css-format-form" class="tool-form" data-body-endpoint="{{.APIBasePath}}/dev/format/css" method="post" action="{{path .BaseURL "/dev/css-format"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="css-format-form-body">{{t .Lang "tool_pages.text.raw.css.e8120af46a"}}</label>
-          <textarea name="body" class="form-input" rows="8" required placeholder="{{t .Lang "tool_pages.text.body.color.red.a861ee8ebb"}}" id="css-format-form-body"></textarea>
+          <label class="form-group-label" for="css-format-form-body">{{t .Lang "tool_pages.text.raw.css.e8120af46a"}}</label>
+          <textarea name="body" class="input" rows="8" required placeholder="{{t .Lang "tool_pages.text.body.color.red.a861ee8ebb"}}" id="css-format-form-body"></textarea>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="css-format-form-minify">
+          <label class="form-group-label" for="css-format-form-minify">
             <input type="checkbox" name="minify" value="true" id="css-format-form-minify">
             {{t .Lang "tool_pages.text.minify.instead.of.format.a2c1d87143"}}
           </label>

@@ -20,33 +20,33 @@
       <form id="crop-form" class="tool-form" method="post" action="{{path .BaseURL "/image/crop"}}" enctype="multipart/form-data" data-api-endpoint="{{.APIBasePath}}/image/crop">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="crop-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
-          <input type="file" id="crop-image" name="image" class="form-input" accept="image/png,image/jpeg,image/gif" required>
+          <label class="form-group-label" for="crop-image">{{t .Lang "tool_pages.text.image.file.93d41abc35"}}</label>
+          <input type="file" id="crop-image" name="image" class="input" accept="image/png,image/jpeg,image/gif" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="crop-x">X</label>
-          <input type="number" id="crop-x" name="x" class="form-input" required value="0">
+          <label class="form-group-label" for="crop-x">X</label>
+          <input type="number" id="crop-x" name="x" class="input" required value="0">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="crop-y">Y</label>
-          <input type="number" id="crop-y" name="y" class="form-input" required value="0">
+          <label class="form-group-label" for="crop-y">Y</label>
+          <input type="number" id="crop-y" name="y" class="input" required value="0">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="crop-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
-          <input type="number" id="crop-width" name="width" class="form-input" min="1" required value="100">
+          <label class="form-group-label" for="crop-width">{{t .Lang "tool_pages.text.width.3019947b6d"}}</label>
+          <input type="number" id="crop-width" name="width" class="input" min="1" required value="100">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="crop-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
-          <input type="number" id="crop-height" name="height" class="form-input" min="1" required value="100">
+          <label class="form-group-label" for="crop-height">{{t .Lang "tool_pages.text.height.bfe2eca401"}}</label>
+          <input type="number" id="crop-height" name="height" class="input" min="1" required value="100">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="crop-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
-          <select id="crop-format" name="format" class="form-input">
+          <label class="form-group-label" for="crop-format">{{t .Lang "tool_pages.text.output.format.ef22a51c86"}}</label>
+          <select id="crop-format" name="format" class="input">
             <option value="png">PNG</option>
             <option value="jpeg">JPEG</option>
             <option value="gif">GIF</option>

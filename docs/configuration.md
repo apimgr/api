@@ -533,7 +533,7 @@ Defaults with installation-dependent values are shown symbolically or described 
 | `web.llms.include_schemas` | `false` | Include request/response schemas (verbose) |
 | `web.llms.custom_sections` | `[]` | Sections appended after the generated ones, in this order |
 | `web.ui.theme` | `dark` | Default theme for visitors without a theme cookie |
-| `web.ui.accent` | `""` | Brand color `#RRGGBB`; empty = built-in |
+| `web.ui.accent` | `""` | Six-digit `#RRGGBB` brand color; invalid values are ignored with a warning, and the server derives per-theme shades that meet text contrast requirements |
 | `web.announcements.enabled` | `true` | Show announcement banners |
 | `web.announcements.messages` | `[]` | List of announcement messages |
 | `web.csrf.enabled` | `true` | CSRF protection; disable only for an API-only deployment with no browser forms |

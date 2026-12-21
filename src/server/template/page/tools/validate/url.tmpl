@@ -20,8 +20,8 @@
       <form id="validate-url-form" class="tool-form" data-query-post-endpoint="{{.APIBasePath}}/validate/url" method="post" action="{{path .BaseURL "/validate/url"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="validate-url-form-url">{{t .Lang "tool_pages.text.validate.url.2f6a7af7b3"}}</label>
-          <input type="text" name="url" class="form-input" required placeholder="https://example.com" id="validate-url-form-url">
+          <label class="form-group-label" for="validate-url-form-url">{{t .Lang "tool_pages.text.validate.url.2f6a7af7b3"}}</label>
+          <input type="text" name="url" class="input" required placeholder="https://example.com" id="validate-url-form-url">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "common.validate"}}</button>

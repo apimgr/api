@@ -20,23 +20,23 @@
       <form id="bbox-form" class="tool-form" data-endpoint="{{.APIBasePath}}/geo/bbox" method="post" action="{{path .BaseURL "/geo/bbox"}}">
         {{csrfField .CSRFToken}}
         <div class="form-group">
-          <label class="form-label" for="bbox-form-lat">{{t .Lang "tool_pages.text.center.latitude.beb9661a67"}}</label>
-          <input type="text" name="lat" class="form-input" value="40.7128" id="bbox-form-lat">
+          <label class="form-group-label" for="bbox-form-lat">{{t .Lang "tool_pages.text.center.latitude.beb9661a67"}}</label>
+          <input type="text" name="lat" class="input" value="40.7128" id="bbox-form-lat">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="bbox-form-lon">{{t .Lang "tool_pages.text.center.longitude.574a8e4ee4"}}</label>
-          <input type="text" name="lon" class="form-input" value="-74.0060" id="bbox-form-lon">
+          <label class="form-group-label" for="bbox-form-lon">{{t .Lang "tool_pages.text.center.longitude.574a8e4ee4"}}</label>
+          <input type="text" name="lon" class="input" value="-74.0060" id="bbox-form-lon">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="bbox-form-radius">{{t .Lang "tool_pages.text.radius.km.1cb5a699c5"}}</label>
-          <input type="text" name="radius" class="form-input" value="10" id="bbox-form-radius">
+          <label class="form-group-label" for="bbox-form-radius">{{t .Lang "tool_pages.text.radius.km.1cb5a699c5"}}</label>
+          <input type="text" name="radius" class="input" value="10" id="bbox-form-radius">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="bbox-form-coords">{{t .Lang "tool_pages.text.coordinates.to.use.a.list.instead.b246f3fa60"}}</label>
-          <input type="text" name="coords" class="form-input" placeholder="40.7128,-74.0060|34.0522,-118.2437" id="bbox-form-coords">
+          <label class="form-group-label" for="bbox-form-coords">{{t .Lang "tool_pages.text.coordinates.to.use.a.list.instead.b246f3fa60"}}</label>
+          <input type="text" name="coords" class="input" placeholder="40.7128,-74.0060|34.0522,-118.2437" id="bbox-form-coords">
         </div>
 
         <button type="submit" class="btn btn-primary">{{t .Lang "tool_pages.text.calculate.2121cc15af"}}</button>
