@@ -138,7 +138,7 @@ func TestRFC9111Section52CacheControlUsesRouteMetadata(t *testing.T) {
 	}
 }
 
-func TestRFC9111Sections5225And5227And5229RecognizeExactCacheControlDirectives(t *testing.T) {
+func TestRFC9111Sections5224And5225And5227RecognizeExactCacheControlDirectives(t *testing.T) {
 	routes := []swagger.Route{{Method: http.MethodGet, Path: "/api/v1/items/{id}"}}
 	cacheControls := []struct {
 		name       string
