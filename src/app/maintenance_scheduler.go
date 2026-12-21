@@ -28,25 +28,25 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 
 	cfg, err := config.Load(nil)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to load configuration")
+		schedulerDiagnostic("scheduler_config_load_failed", map[string]string{"error": err.Error()})
 		return exConfig
 	}
 	if _, err := authorizeSensitiveOperationWithWriter(cfg, os.Stderr); err != nil {
-		fmt.Fprintf(os.Stderr, "Authorization failed: %v\n", err)
-		return 77
+		schedulerDiagnostic("scheduler_authorization_failed", map[string]string{"error": err.Error()})
+		return exNoPerm
 	}
 	if err := database.InitDatabase(cfg.Server.Database, paths.DataDir()); err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to initialize the database")
+		schedulerDiagnostic("scheduler_database_unavailable", map[string]string{"error": err.Error()})
 		return exUnavailable
 	}
 	defer func() { _ = database.Close() }()
 	if err := database.ConfigureAuditFile(cfg.Server.Logs.Audit); err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to configure the audit log")
-		return exUnavailable
+		schedulerDiagnostic("scheduler_audit_setup_failed", map[string]string{"error": err.Error()})
+		return ioFailureExitCode(err)
 	}
 	if err := server.InitLoggerForConfig(cfg); err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to configure logging")
-		return exUnavailable
+		schedulerDiagnostic("scheduler_logging_setup_failed", map[string]string{"error": err.Error()})
+		return ioFailureExitCode(err)
 	}
 	config.Set(cfg)
 
@@ -69,7 +69,7 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 			return schedulerUsage(binaryName)
 		}
 		if _, err := fmt.Fprintf(os.Stdout, "%-22s %-22s %-24s %-10s %-12s %-20s\n", "TASK", "SCHEDULE", "LAST RUN", "STATUS", "NEXT RUN", "RUNS/FAILURES"); err != nil {
-			return exUnavailable
+			return schedulerOutputFailure(err)
 		}
 		for _, task := range sched.ListTasks() {
 			lastRun, nextRun := "-", "-"
@@ -87,7 +87,7 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 				status = "disabled"
 			}
 			if _, err := fmt.Fprintf(os.Stdout, "%-22s %-22s %-24s %-10s %-20s %d/%d\n", task.ID, task.Schedule, lastRun, status, nextRun, task.RunCount, task.FailCount); err != nil {
-				return exUnavailable
+				return schedulerOutputFailure(err)
 			}
 		}
 		return 0
@@ -98,8 +98,7 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		}
 		task, err := sched.ShowTask(args[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return exUnavailable
+			return schedulerTaskFailure(args[1], err)
 		}
 		lastRun, nextRun := "-", "-"
 		if !task.LastRun.IsZero() {
@@ -110,7 +109,7 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		}
 		if _, err := fmt.Fprintf(os.Stdout, "Task: %s\nName: %s\nEnabled: %t\nSkippable: %t\nSchedule: %s\nLast run: %s\nLast status: %s\nLast error: %s\nNext run: %s\nSuccessful runs: %d\nFailed runs: %d\nRunning: %t\n",
 			task.ID, task.Name, task.Enabled, task.Skippable, task.Schedule, lastRun, task.LastStatus, task.LastError, nextRun, task.RunCount, task.FailCount, task.Running); err != nil {
-			return exUnavailable
+			return schedulerOutputFailure(err)
 		}
 		return 0
 
@@ -118,17 +117,20 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		if len(args) != 2 {
 			return schedulerUsage(binaryName)
 		}
+		if _, err := sched.ShowTask(args[1]); err != nil {
+			return schedulerTaskFailure(args[1], err)
+		}
 		entries, err := sched.TaskHistory(args[1], 50)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			schedulerDiagnostic("scheduler_history_failed", map[string]string{"error": err.Error()})
 			return exUnavailable
 		}
 		if _, err := fmt.Fprintf(os.Stdout, "%-22s %-22s %-10s %-12s %s\n", "STARTED", "FINISHED", "STATUS", "DURATION", "ERROR"); err != nil {
-			return exUnavailable
+			return schedulerOutputFailure(err)
 		}
 		for _, entry := range entries {
 			if _, err := fmt.Fprintf(os.Stdout, "%-22s %-22s %-10s %-12s %s\n", entry.StartedAt.Local().Format("2006-01-02 15:04:05"), entry.FinishedAt.Local().Format("2006-01-02 15:04:05"), entry.Status, time.Duration(entry.DurationMS)*time.Millisecond, entry.Error); err != nil {
-				return exUnavailable
+				return schedulerOutputFailure(err)
 			}
 		}
 		return 0
@@ -139,19 +141,21 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		}
 		task, err := sched.ShowTask(args[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return exUnavailable
+			return schedulerTaskFailure(args[1], err)
 		}
 		if err := database.WriteAuditEventWithSource(ctx, "scheduler.task_manual_run", "operator", "", "cli", map[string]any{"task_name": task.Name, "task_id": task.ID, "source": "cli"}); err != nil {
-			fmt.Fprintln(os.Stderr, "Failed to audit manual task run")
+			schedulerDiagnostic("scheduler_audit_failed", map[string]string{"error": err.Error()})
 			return exUnavailable
 		}
 		if err := sched.RunTaskByID(task.ID); err != nil {
-			fmt.Fprintf(os.Stderr, "Task %s failed: %v\n", task.ID, err)
-			return exUnavailable
+			schedulerDiagnostic("scheduler_task_run_failed", map[string]string{"task": task.ID, "error": err.Error()})
+			if errors.Is(err, scheduler.ErrUnknownTask) {
+				return exNoInput
+			}
+			return 1
 		}
 		if _, err := fmt.Fprintf(os.Stdout, "Task %s completed successfully\n", task.ID); err != nil {
-			return exUnavailable
+			return schedulerOutputFailure(err)
 		}
 		return 0
 
@@ -161,8 +165,7 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		}
 		task, err := sched.ShowTask(args[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return exUnavailable
+			return schedulerTaskFailure(args[1], err)
 		}
 		enabled := strings.EqualFold(args[0], "enable")
 		if task.Enabled == enabled {
@@ -171,13 +174,13 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 				state = "enabled"
 			}
 			if _, err := fmt.Fprintf(os.Stdout, "Task %s is already %s\n", task.ID, state); err != nil {
-				return exUnavailable
+				return schedulerOutputFailure(err)
 			}
 			return 0
 		}
 		if !enabled && !task.Skippable {
-			fmt.Fprintf(os.Stderr, "Task %s is required and cannot be disabled\n", task.ID)
-			return exUsage
+			schedulerDiagnostic("scheduler_task_required", map[string]string{"task": task.ID})
+			return exNoPerm
 		}
 		if cfg.Server.Scheduler.Tasks == nil {
 			cfg.Server.Scheduler.Tasks = make(map[string]config.SchedulerTaskConfig)
@@ -186,15 +189,18 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		taskConfig.Enabled = config.NewOptionalBool(enabled)
 		cfg.Server.Scheduler.Tasks[task.ID] = taskConfig
 		if err := config.Save(cfg); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to save scheduler configuration: %v\n", err)
-			return exUnavailable
+			schedulerDiagnostic("scheduler_config_save_failed", map[string]string{"error": err.Error()})
+			return ioFailureExitCode(err)
 		}
 		if err := sched.SetTaskEnabled(task.ID, enabled); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			if errors.Is(err, scheduler.ErrTaskRequired) {
-				return exUsage
+			schedulerDiagnostic("scheduler_task_update_failed", map[string]string{"error": err.Error()})
+			if errors.Is(err, scheduler.ErrUnknownTask) {
+				return exNoInput
 			}
-			return exUnavailable
+			if errors.Is(err, scheduler.ErrTaskRequired) {
+				return exNoPerm
+			}
+			return 1
 		}
 		event := "scheduler.task_disabled"
 		if enabled {
@@ -203,11 +209,11 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 		if err := database.WriteAuditEventWithSource(ctx, event, "operator", "", "cli", map[string]any{
 			"task_name": task.Name, "task_id": task.ID, "source": "cli", "old_enabled": task.Enabled, "new_enabled": enabled,
 		}); err != nil {
-			fmt.Fprintln(os.Stderr, "Task state changed, but its audit event failed")
+			schedulerDiagnostic("scheduler_audit_failed", map[string]string{"error": err.Error()})
 			return exUnavailable
 		}
 		if _, err := fmt.Fprintf(os.Stdout, "Task %s %s\n", task.ID, args[0]); err != nil {
-			return exUnavailable
+			return schedulerOutputFailure(err)
 		}
 		return 0
 
@@ -217,13 +223,31 @@ func handleSchedulerMaintenance(args []string, binaryName string) int {
 }
 
 func schedulerUsage(binaryName string) int {
-	fmt.Fprintf(os.Stderr, "Usage: %s --maintenance scheduler {list|show <id>|run <id>|enable <id>|disable <id>|history <id>}\n", binaryName)
+	schedulerDiagnostic("scheduler_usage", map[string]string{"binary_name": binaryName})
 	return exUsage
+}
+
+func schedulerDiagnostic(key string, values map[string]string) {
+	fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli."+key, values))
+}
+
+func schedulerTaskFailure(taskID string, err error) int {
+	if errors.Is(err, scheduler.ErrUnknownTask) {
+		schedulerDiagnostic("scheduler_task_not_found", map[string]string{"task": taskID})
+		return exNoInput
+	}
+	schedulerDiagnostic("scheduler_task_lookup_failed", map[string]string{"task": taskID, "error": err.Error()})
+	return 1
+}
+
+func schedulerOutputFailure(err error) int {
+	schedulerDiagnostic("scheduler_output_failed", map[string]string{"error": err.Error()})
+	return ioFailureExitCode(err)
 }
 
 func printSchedulerHelp(binaryName string) int {
 	if _, err := fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.scheduler_help", map[string]string{"binary_name": binaryName})); err != nil {
-		return exUnavailable
+		return schedulerOutputFailure(err)
 	}
 	return 0
 }

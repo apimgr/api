@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -61,6 +62,51 @@ func TestIOFailureExitCodeDistinguishesPermission(t *testing.T) {
 	require.Equal(t, 1, startupPIDFailureExitCode(fmt.Errorf("already running: %w", pidfile.ErrAlreadyRunning)))
 	require.Equal(t, exNoPerm, startupPIDFailureExitCode(os.ErrPermission))
 	require.Equal(t, exIOErr, startupPIDFailureExitCode(errors.New("disk full")))
+}
+
+func TestStatusResponseKeepsErrorsOnStderr(t *testing.T) {
+	previousLang := mode.GetLang()
+	mode.SetLang("en")
+	t.Cleanup(func() { mode.SetLang(previousLang) })
+
+	t.Run("healthy status is stdout only", func(t *testing.T) {
+		response := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"status":"healthy"}`))}
+		var stdout, stderr bytes.Buffer
+		require.Zero(t, statusResponseExitCode(response, "64580", "/etc/api/server.yml", &stdout, &stderr))
+		require.Contains(t, stdout.String(), "Service is running")
+		require.Empty(t, stderr.String())
+	})
+
+	t.Run("unhealthy report stays on stdout and reason on stderr", func(t *testing.T) {
+		response := &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(`{"status":"unhealthy"}`))}
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 1, statusResponseExitCode(response, "64580", "/etc/api/server.yml", &stdout, &stderr))
+		require.Contains(t, stdout.String(), "Service is degraded or unhealthy")
+		require.Contains(t, stderr.String(), "health endpoint reports unhealthy")
+	})
+
+	t.Run("unexpected HTTP status is a failed query", func(t *testing.T) {
+		response := &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(""))}
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 1, statusResponseExitCode(response, "64580", "/etc/api/server.yml", &stdout, &stderr))
+		require.Contains(t, stdout.String(), "Service status: unknown")
+		require.Contains(t, stderr.String(), "health endpoint returned HTTP 404")
+	})
+}
+
+func TestRestoredBackupPasswordUsesRequiredEnvironmentVariable(t *testing.T) {
+	key := strings.ToUpper(paths.ProjectName) + "_BACKUP_PASSWORD_NEW"
+	t.Setenv(key, "new-scheduled-backup-secret")
+
+	password, err := restoredBackupPassword()
+	require.NoError(t, err)
+	require.Equal(t, "new-scheduled-backup-secret", password)
+
+	t.Setenv(key, "")
+	password, err = restoredBackupPassword()
+	require.Error(t, err)
+	require.Empty(t, password)
+	require.Equal(t, exDataErr, backupFailureExitCode(err))
 }
 
 func captureHelpOutput(t *testing.T, write func()) string {

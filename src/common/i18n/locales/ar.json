@@ -1165,6 +1165,21 @@
     "update_help": "{binary_name} إدارة التحديثات\n\nالاستخدام:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (اسم مستعار)\n  {binary_name} --update --help\n\nالأمر الافتراضي: yes\nالإصدار: {version}\nالفرع: stable (الافتراضي؛ يقرأ --update check الفرع المضبوط)\nالأحدث: لم يتم التحقق\n",
     "tor_help": "إدارة Tor\n\n  {binary_name} --maintenance tor status                 عرض حالة الخدمة المخفية\n  {binary_name} --maintenance tor validate               التحقق من إعداد Tor\n  {binary_name} --maintenance tor restart                إعادة تشغيل Tor\n  {binary_name} --maintenance tor regenerate             إنشاء عنوان .onion جديد\n  {binary_name} --maintenance tor vanity start <prefix>  البحث عن عنوان مخصص\n  {binary_name} --maintenance tor vanity apply           تطبيق آخر عنوان تم العثور عليه\n  {binary_name} --maintenance tor import-keys <path>     استيراد مفتاح خدمة مخفية\n  {binary_name} --maintenance tor --help                 عرض هذه المساعدة\n\nتتطلب أوامر التعديل تشغيل الخادم.\n",
     "shell_help": "{binary_name} تكامل الصدفة\n\nالاستخدام:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nالصدفات: bash وzsh وfish وsh وdash وksh وpowershell وpwsh\nإذا لم يحدد SHELL، فيتم اكتشافه من $SHELL.\n",
+    "service_state_unknown": "غير معروفة",
+    "status_service_state": "حالة مدير الخدمة: {state}\n",
+    "status_process_unknown": "حالة العملية: غير معروفة\n",
+    "status_pid_file_error": "تحذير: تعذّر فحص ملف PID: {error}\n",
+    "status_pid_running": "{binary_name} قيد التشغيل (PID {pid})\n",
+    "status_pid_not_running": "{binary_name} غير قيد التشغيل\n",
+    "status_unknown": "حالة الخدمة: غير معروفة\n",
+    "status_config_error": "خطأ: تعذّر تحميل إعدادات الخادم: {error}\n",
+    "status_not_running": "الخدمة غير قيد التشغيل\n",
+    "status_query_failed": "خطأ: فشل استعلام الصحة: {error}\n",
+    "status_invalid_response": "خطأ: أعاد مسار الصحة استجابة غير صالحة: {error}\n",
+    "status_degraded": "الخدمة متدهورة أو غير سليمة (الحالة: {status})\n",
+    "status_not_healthy": "خطأ: يشير مسار الصحة إلى {status}.\n",
+    "status_running": "الخدمة قيد التشغيل\n",
+    "status_unexpected_http": "خطأ: أعاد مسار الصحة HTTP {status}.\n",
     "unknown_service_command": "خطأ: أمر خدمة غير معروف {command}. شغّل --service --help.\n",
     "service_action_failed": "خطأ: فشلت عملية الخدمة: {error}\n",
     "unknown_maintenance_command": "خطأ: أمر صيانة غير معروف {command}. شغّل --maintenance --help.\n",
@@ -1173,7 +1188,40 @@
     "unknown_update_command": "خطأ: أمر تحديث غير معروف {command}. الاستخدام: {usage}\n",
     "server_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا البرنامج):\n69 الخدمة غير متاحة  74 خطأ إدخال/إخراج\n75 فشل مؤقت، أعد المحاولة  77 الإذن مرفوض\n78 تعذّر استخدام الإعدادات\n",
     "service_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا الأمر):\n69 الخدمة أو المورد المطلوب غير متاح\n77 الإذن مرفوض أو فشلت المصادقة\n",
-    "maintenance_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا الأمر):\n69 الخدمة المطلوبة غير متاحة  74 خطأ إدخال/إخراج\n77 الإذن مرفوض\n78 تعذّر استخدام الإعدادات\n"
+    "maintenance_exit_codes": "رموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى التي قد يعيدها هذا الأمر):\n69 الخدمة المطلوبة غير متاحة  74 خطأ إدخال/إخراج\n77 الإذن مرفوض\n78 تعذّر استخدام الإعدادات\n",
+    "maintenance_usage": "خطأ: استخدام غير صالح. الاستخدام: {usage}\n",
+    "maintenance_error": "خطأ: فشل {operation}: {error}\n",
+    "maintenance_not_found": "خطأ: المورد المطلوب غير موجود: {resource}\n",
+    "maintenance_authorization_failed": "خطأ: فشل التفويض: {error}\n",
+    "maintenance_warning": "تحذير: فشل {operation}: {error}\n",
+    "backup_password_unreadable": "خطأ: تعذر فك تشفير كلمة مرور النسخ الاحتياطي؛ استعد server.security.encryption_key قبل إنشاء النسخ\n",
+    "backup_encryption_required": "خطأ: وضع الامتثال يتطلب نسخة احتياطية مشفرة؛ عيّن server.backup.encryption_password أولاً\n",
+    "backup_archive_password_prompt": "كلمة مرور النسخة الاحتياطية: ",
+    "backup_new_password_prompt": "كلمة مرور جديدة للنسخ الاحتياطية المجدولة: ",
+    "backup_confirm_password_prompt": "أكد كلمة المرور الجديدة للنسخ الاحتياطية: ",
+    "secret_help": "تدوير الأسرار\n\n  {binary_name} --maintenance secret rotate installation_secret\n  {binary_name} --maintenance secret rotate encryption_key\n\nيتطلب root أو رمز المشغّل (server.token).\nيتم تدوير cookie_signing_key و csrf_token_secret تلقائياً ولا يمكن تدويرهما يدوياً.\n",
+    "secret_operator_token_prompt": "رمز المشغّل: ",
+    "secret_confirmation_prompt": "تدوير {name} لا يمكن التراجع عنه. اكتب اسم السر للتأكيد: ",
+    "pgp_help": "إدارة مفاتيح PGP\n\n  {binary_name} --maintenance pgp generate\n  {binary_name} --maintenance pgp export public [path]\n  {binary_name} --maintenance pgp export private <path>\n  {binary_name} --maintenance pgp verify <file>\n\nتصدير المفتاح الخاص مقيد ومسجل في سجل التدقيق.\n",
+    "pgp_unknown_command": "خطأ: أمر PGP غير معروف {command}. الاستخدام: {usage}\n",
+    "pgp_confirmation_prompt": "اكتب {action} للتأكيد: ",
+    "pgp_export_reason_prompt": "سبب تصدير المفتاح الخاص: ",
+    "scheduler_config_load_failed": "خطأ: تعذر تحميل إعدادات المجدول: {error}\n",
+    "scheduler_authorization_failed": "خطأ: فشل تفويض المجدول: {error}\n",
+    "scheduler_database_unavailable": "خطأ: قاعدة بيانات المجدول غير متاحة: {error}\n",
+    "scheduler_audit_setup_failed": "خطأ: تعذر إعداد سجل تدقيق المجدول: {error}\n",
+    "scheduler_logging_setup_failed": "خطأ: تعذر إعداد سجل المجدول: {error}\n",
+    "scheduler_history_failed": "خطأ: فشل استعلام سجل المجدول: {error}\n",
+    "scheduler_audit_failed": "خطأ: تعذر كتابة حدث تدقيق المجدول: {error}\n",
+    "scheduler_task_run_failed": "خطأ: فشلت المهمة {task}: {error}\n",
+    "scheduler_task_required": "خطأ: لا يمكن تعطيل المهمة المطلوبة {task}.\n",
+    "scheduler_config_save_failed": "خطأ: تعذر حفظ إعدادات المجدول: {error}\n",
+    "scheduler_task_update_failed": "خطأ: تعذر تحديث مهمة المجدول: {error}\n",
+    "scheduler_task_not_found": "خطأ: مهمة المجدول {task} غير موجودة.\n",
+    "scheduler_task_lookup_failed": "خطأ: تعذرت قراءة مهمة المجدول {task}: {error}\n",
+    "scheduler_output_failed": "خطأ: تعذرت كتابة مخرجات المجدول: {error}\n",
+    "scheduler_usage": "الاستخدام: {binary_name} --maintenance scheduler {list|show <id>|run <id>|enable <id>|disable <id>|history <id>}\n",
+    "backup_unencrypted_warning": "تحذير: ستكون النسخة الاحتياطية الأولى غير مشفرة. عيّن backup.encryption.password في secrets.yml لحماية محتواها.\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",
@@ -2998,11 +3046,26 @@
         "title": "فئات الأدوات",
         "description": "اختر فئة لاستكشاف أدواتها.",
         "items": {
-          "text": {"label": "أدوات النصوص", "description": "رمّز النصوص وفك ترميزها وأنشئ بصماتها وقارنها وحوّلها."},
-          "convert": {"label": "أدوات التحويل", "description": "حوّل الوحدات والعملات والألوان وتنسيقات البيانات."},
-          "datetime": {"label": "التاريخ والوقت", "description": "استكشف المناطق الزمنية والطوابع الزمنية والتقاويم وحسابات التواريخ."},
-          "network": {"label": "أدوات الشبكة", "description": "افحص عناوين IP وDNS وWHOIS وشهادات TLS وتفاصيل الشبكة."},
-          "developer": {"label": "أدوات المطورين", "description": "استخدم أدوات التنسيق وHTTP وأدوات مساعدة للتطوير."}
+          "text": {
+            "label": "أدوات النصوص",
+            "description": "رمّز النصوص وفك ترميزها وأنشئ بصماتها وقارنها وحوّلها."
+          },
+          "convert": {
+            "label": "أدوات التحويل",
+            "description": "حوّل الوحدات والعملات والألوان وتنسيقات البيانات."
+          },
+          "datetime": {
+            "label": "التاريخ والوقت",
+            "description": "استكشف المناطق الزمنية والطوابع الزمنية والتقاويم وحسابات التواريخ."
+          },
+          "network": {
+            "label": "أدوات الشبكة",
+            "description": "افحص عناوين IP وDNS وWHOIS وشهادات TLS وتفاصيل الشبكة."
+          },
+          "developer": {
+            "label": "أدوات المطورين",
+            "description": "استخدم أدوات التنسيق وHTTP وأدوات مساعدة للتطوير."
+          }
         }
       }
     }

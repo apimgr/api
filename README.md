@@ -81,6 +81,10 @@ The server reads `server.yml` from its platform-specific configuration directory
 
 The client has a separate `cli.yml` file. See the [server configuration reference](docs/configuration.md) and [CLI reference](docs/cli.md).
 
+### Backups
+
+Set `backup.encryption.password` in `secrets.yml` to encrypt scheduled and manual backups. Without it, backups are unencrypted; compliance mode requires encryption. Restoring an encrypted archive prompts for its archive password and a new scheduled-backup password. For non-interactive restore, set `API_BACKUP_PASSWORD` and `API_BACKUP_PASSWORD_NEW`; these values are never accepted as command-line arguments.
+
 ## API
 
 The REST API base path is `/api/{api_version}/`; the default version is `v1`. Utility operations are public. Credentials are used for owner-linked and operator-protected features according to the server's credential model.

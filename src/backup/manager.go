@@ -76,6 +76,9 @@ type BackupManagerOptions struct {
 	// RollbackAppSecrets restores external database availability after a failed
 	// coordinated filesystem/app_secrets restore.
 	RollbackAppSecrets func(context.Context) error
+	// RestoreBackupPassword persists the new scheduled-backup password after
+	// restored files and app secrets are installed, before the restore commits.
+	RestoreBackupPassword func(context.Context) error
 	// RestoreRoots are the exact config/data destinations this manager may
 	// overwrite during restore.
 	RestoreRoots []string
@@ -115,6 +118,7 @@ type Manager struct {
 	exportSnapshotSecrets func(context.Context, string) ([]byte, error)
 	restoreAppSecrets     func(context.Context, []byte) error
 	rollbackAppSecrets    func(context.Context) error
+	restoreBackupPassword func(context.Context) error
 	restoreRoots          []string
 	password              string
 	retention             config.BackupRetentionConfig
@@ -150,6 +154,7 @@ func NewManager(opts BackupManagerOptions) *Manager {
 		exportSnapshotSecrets: opts.ExportAppSecretsFromSQLiteSnapshot,
 		restoreAppSecrets:     opts.RestoreAppSecrets,
 		rollbackAppSecrets:    opts.RollbackAppSecrets,
+		restoreBackupPassword: opts.RestoreBackupPassword,
 		restoreRoots:          opts.RestoreRoots,
 		password:              opts.Password,
 		retention:             retention,
@@ -200,6 +205,11 @@ func (m *Manager) RunDaily(now time.Time) error {
 	if err := m.checkEncryptionPolicy(); err != nil {
 		m.emit(EventFailed, map[string]interface{}{"error": err.Error()})
 		return err
+	}
+	if m.password == "" {
+		if files, err := ListBackups(m.dir); err == nil && len(files) == 0 {
+			log.Printf("Backup: [WARN] first backup will be unencrypted; set backup.encryption.password to protect backup contents")
+		}
 	}
 
 	// Step 1: sweep before writing, so the disk check sees the real headroom.
@@ -750,23 +760,31 @@ func (m *Manager) Restore(caller Caller, path, password string) error {
 			return err
 		}
 	}
-	var commitAppSecrets func() error
-	if appSecrets != nil {
-		commitAppSecrets = func() error {
+	var commitRestoreState func() error
+	if appSecrets != nil || m.restoreBackupPassword != nil {
+		commitRestoreState = func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			return m.restoreAppSecrets(ctx, appSecrets)
+			if appSecrets != nil {
+				if err := m.restoreAppSecrets(ctx, appSecrets); err != nil {
+					return err
+				}
+			}
+			if m.restoreBackupPassword != nil {
+				return m.restoreBackupPassword(ctx)
+			}
+			return nil
 		}
 	}
 	var rollbackAppSecrets func() error
-	if commitAppSecrets != nil && m.rollbackAppSecrets != nil {
+	if commitRestoreState != nil && m.rollbackAppSecrets != nil {
 		rollbackAppSecrets = func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			return m.rollbackAppSecrets(ctx)
 		}
 	}
-	if err := restoreWithLimitsTransaction(path, password, m.restoreLimits, commitAppSecrets, rollbackAppSecrets, roots...); err != nil {
+	if err := restoreWithLimitsTransaction(path, password, m.restoreLimits, commitRestoreState, rollbackAppSecrets, roots...); err != nil {
 		m.emit(EventFailed, map[string]interface{}{
 			"filename": filepath.Base(path),
 			"error":    err.Error(),

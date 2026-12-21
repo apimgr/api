@@ -1141,6 +1141,21 @@
     "update_help": "{binary_name} update management\n\nUsage:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (alias)\n  {binary_name} --update --help\n\nDefault command: yes\nVersion: {version}\nBranch: stable (default; --update check reads configured branch)\nLatest: not checked\n",
     "tor_help": "Tor management\n\n  {binary_name} --maintenance tor status                 Show hidden service status\n  {binary_name} --maintenance tor validate               Validate Tor configuration\n  {binary_name} --maintenance tor restart                Restart Tor\n  {binary_name} --maintenance tor regenerate             Regenerate the .onion address\n  {binary_name} --maintenance tor vanity start <prefix>  Search for a vanity address\n  {binary_name} --maintenance tor vanity apply           Apply the last found address\n  {binary_name} --maintenance tor import-keys <path>     Import a hidden service key\n  {binary_name} --maintenance tor --help                 Show this help\n\nMutating commands require the server to be running.\n",
     "shell_help": "{binary_name} shell integration\n\nUsage:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nIf omitted, SHELL is detected from $SHELL.\n",
+    "service_state_unknown": "unknown",
+    "status_service_state": "Service manager state: {state}\n",
+    "status_process_unknown": "Process state: unknown\n",
+    "status_pid_file_error": "Warning: PID file query failed: {error}\n",
+    "status_pid_running": "{binary_name} is running (PID {pid})\n",
+    "status_pid_not_running": "{binary_name} is not running\n",
+    "status_unknown": "Service status: unknown\n",
+    "status_config_error": "Error: could not load server configuration: {error}\n",
+    "status_not_running": "Service is not running\n",
+    "status_query_failed": "Error: health query failed: {error}\n",
+    "status_invalid_response": "Error: health endpoint returned an invalid response: {error}\n",
+    "status_degraded": "Service is degraded or unhealthy (status: {status})\n",
+    "status_not_healthy": "Error: health endpoint reports {status}.\n",
+    "status_running": "Service is running\n",
+    "status_unexpected_http": "Error: health endpoint returned HTTP {status}.\n",
     "unknown_service_command": "Error: unknown service command {command}. Run --service --help for usage.\n",
     "service_action_failed": "Error: service operation failed: {error}\n",
     "unknown_maintenance_command": "Error: unknown maintenance command {command}. Run --maintenance --help for usage.\n",
@@ -1149,7 +1164,40 @@
     "unknown_update_command": "Error: unknown update command {command}. Usage: {usage}\n",
     "server_exit_codes": "Exit Codes (0 success, 1 error, 2 usage; codes above 2 this binary can return):\n69 service unavailable  74 I/O error\n75 temporary failure, retry  77 permission denied\n78 configuration cannot be used\n",
     "service_exit_codes": "Exit Codes (0 success, 1 error, 2 usage; codes above 2 this command can return):\n69 required service or resource unavailable\n77 permission denied or authentication failed\n",
-    "maintenance_exit_codes": "Exit Codes (0 success, 1 error, 2 usage; codes above 2 this command can return):\n69 required service unavailable  74 I/O error\n77 permission denied\n78 configuration cannot be used\n"
+    "maintenance_exit_codes": "Exit Codes (0 success, 1 error, 2 usage; codes above 2 this command can return):\n69 required service unavailable  74 I/O error\n77 permission denied\n78 configuration cannot be used\n",
+    "maintenance_usage": "Error: invalid usage. Usage: {usage}\n",
+    "maintenance_error": "Error: {operation} failed: {error}\n",
+    "maintenance_not_found": "Error: requested resource was not found: {resource}\n",
+    "maintenance_authorization_failed": "Error: authorization failed: {error}\n",
+    "maintenance_warning": "Warning: {operation} failed: {error}\n",
+    "backup_password_unreadable": "Error: configured backup encryption password cannot be decrypted; restore server.security.encryption_key before creating backups\n",
+    "backup_encryption_required": "Error: compliance mode requires an encrypted backup; set server.backup.encryption_password first\n",
+    "backup_archive_password_prompt": "Enter backup password: ",
+    "backup_new_password_prompt": "Enter new scheduled-backup password: ",
+    "backup_confirm_password_prompt": "Confirm new scheduled-backup password: ",
+    "secret_help": "Secret Rotation\n\n  {binary_name} --maintenance secret rotate installation_secret\n  {binary_name} --maintenance secret rotate encryption_key\n\nRequires root or the operator token (server.token).\ncookie_signing_key and csrf_token_secret rotate automatically and cannot be rotated by hand.\n",
+    "secret_operator_token_prompt": "Operator token: ",
+    "secret_confirmation_prompt": "Rotating {name} is irreversible. Type the secret name to confirm: ",
+    "pgp_help": "PGP key management\n\n  {binary_name} --maintenance pgp generate\n  {binary_name} --maintenance pgp export public [path]\n  {binary_name} --maintenance pgp export private <path>\n  {binary_name} --maintenance pgp verify <file>\n\nPrivate key export is restricted and audited.\n",
+    "pgp_unknown_command": "Error: unknown PGP command {command}. Usage: {usage}\n",
+    "pgp_confirmation_prompt": "Type {action} to confirm: ",
+    "pgp_export_reason_prompt": "Reason for exporting the private key: ",
+    "scheduler_config_load_failed": "Error: could not load scheduler configuration: {error}\n",
+    "scheduler_authorization_failed": "Error: scheduler authorization failed: {error}\n",
+    "scheduler_database_unavailable": "Error: scheduler database is unavailable: {error}\n",
+    "scheduler_audit_setup_failed": "Error: could not configure scheduler audit logging: {error}\n",
+    "scheduler_logging_setup_failed": "Error: could not configure scheduler logging: {error}\n",
+    "scheduler_history_failed": "Error: scheduler history query failed: {error}\n",
+    "scheduler_audit_failed": "Error: scheduler operation failed to write its audit event: {error}\n",
+    "scheduler_task_run_failed": "Error: task {task} failed: {error}\n",
+    "scheduler_task_required": "Error: required task {task} cannot be disabled.\n",
+    "scheduler_config_save_failed": "Error: could not save scheduler configuration: {error}\n",
+    "scheduler_task_update_failed": "Error: could not update scheduler task: {error}\n",
+    "scheduler_task_not_found": "Error: scheduler task {task} was not found.\n",
+    "scheduler_task_lookup_failed": "Error: could not read scheduler task {task}: {error}\n",
+    "scheduler_output_failed": "Error: could not write scheduler output: {error}\n",
+    "scheduler_usage": "Usage: {binary_name} --maintenance scheduler {list|show <id>|run <id>|enable <id>|disable <id>|history <id>}\n",
+    "backup_unencrypted_warning": "Warning: the first backup will be unencrypted. Set backup.encryption.password in secrets.yml to protect backup contents.\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",
@@ -2974,11 +3022,26 @@
         "title": "Tool categories",
         "description": "Choose a category to explore its tools.",
         "items": {
-          "text": {"label": "Text tools", "description": "Encode, decode, hash, compare, and transform text."},
-          "convert": {"label": "Conversion tools", "description": "Convert units, currencies, colors, and data formats."},
-          "datetime": {"label": "Date and time", "description": "Explore timezones, timestamps, calendars, and date calculations."},
-          "network": {"label": "Network tools", "description": "Inspect IP addresses, DNS, WHOIS, TLS certificates, and network details."},
-          "developer": {"label": "Developer tools", "description": "Use formatters, HTTP utilities, and development helpers."}
+          "text": {
+            "label": "Text tools",
+            "description": "Encode, decode, hash, compare, and transform text."
+          },
+          "convert": {
+            "label": "Conversion tools",
+            "description": "Convert units, currencies, colors, and data formats."
+          },
+          "datetime": {
+            "label": "Date and time",
+            "description": "Explore timezones, timestamps, calendars, and date calculations."
+          },
+          "network": {
+            "label": "Network tools",
+            "description": "Inspect IP addresses, DNS, WHOIS, TLS certificates, and network details."
+          },
+          "developer": {
+            "label": "Developer tools",
+            "description": "Use formatters, HTTP utilities, and development helpers."
+          }
         }
       }
     }

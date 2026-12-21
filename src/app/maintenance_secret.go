@@ -9,10 +9,13 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
+	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
 	"github.com/apimgr/api/src/pgp"
 	"golang.org/x/term"
@@ -26,39 +29,60 @@ var manualRotationSecrets = map[string]string{
 	"encryption_key":                  "security.encryption_key_rotated",
 }
 
+var errSensitiveOperationUnauthorized = errors.New("sensitive operation authorization failed")
+var errSensitiveOperationIO = errors.New("sensitive operation authorization I/O failed")
+
+func maintenanceDiagnostic(key string, values map[string]string) {
+	fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli."+key, values))
+}
+
+func maintenanceDiagnosticCode(err error) int {
+	if errors.Is(err, errSensitiveOperationUnauthorized) {
+		return exNoPerm
+	}
+	if errors.Is(err, errSensitiveOperationIO) || errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
+		return ioFailureExitCode(err)
+	}
+	return 1
+}
+
 // handleSecretCommand implements `--maintenance secret rotate <name>`, the
 // only supported path for manual secret rotation (AI.md PART 11: there is no
 // web UI and no admin API route). Authorization follows PART 5's sensitive
 // operations flow: root, or a re-prompt for the operator token.
 func handleSecretCommand(args []string, binaryName string) {
-	if len(args) < 2 || strings.ToLower(args[0]) != "rotate" {
+	if len(args) == 1 && (strings.EqualFold(args[0], "help") || strings.EqualFold(args[0], "--help")) {
 		printSecretHelp(binaryName)
+		return
+	}
+	if len(args) < 2 || strings.ToLower(args[0]) != "rotate" {
+		maintenanceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance secret rotate <name>"})
 		os.Exit(exUsage)
 	}
 
 	name := strings.ToLower(args[1])
 	event, ok := manualRotationSecrets[name]
 	if !ok {
+		usage := binaryName + " --maintenance secret rotate {installation_secret|encryption_key}"
 		switch name {
 		case database.SecretCookieSigningKey, database.SecretCSRFTokenSecret:
-			cprintf("❌ %s is rotated automatically and cannot be rotated by hand\n", name)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "rotate secret", "error": name + " is rotated automatically and cannot be rotated by hand; usage: " + usage})
 		default:
-			cprintf("❌ Unknown secret: %s\n", name)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "rotate secret", "error": "unknown secret: " + name + "; usage: " + usage})
 		}
-		printSecretHelp(binaryName)
 		os.Exit(exUsage)
 	}
 
 	cfg, err := config.Load(nil)
 	if err != nil {
-		cprintf("❌ Failed to load configuration: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "load configuration", "error": err.Error()})
 		os.Exit(exConfig)
 	}
 
 	actor, err := authorizeSensitiveOperation(cfg)
 	if err != nil {
-		cprintf("❌ %v\n", err)
-		os.Exit(exUsage)
+		maintenanceDiagnostic("maintenance_authorization_failed", map[string]string{"error": err.Error()})
+		os.Exit(maintenanceDiagnosticCode(err))
 	}
 
 	if !confirmSecretRotation(name) {
@@ -67,37 +91,37 @@ func handleSecretCommand(args []string, binaryName string) {
 	}
 
 	if err := database.InitDatabase(cfg.Server.Database, paths.DataDir()); err != nil {
-		cprintf("❌ Failed to initialize database: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "initialize database", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	defer func() { _ = database.Close() }()
 
 	ctx := context.Background()
 	if err := database.EnsureAppSecrets(ctx); err != nil {
-		cprintf("❌ Failed to initialize project secrets: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "initialize project secrets", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	if err := resumeEncryptionKeyRotation(ctx, cfg); err != nil {
-		cprintf("❌ Failed to finish encryption-key rotation before maintenance: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "resume encryption-key rotation", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	if name == database.SecretInstallationSecret {
 		if err := pgp.RotateInstallationSecret(ctx); err != nil {
-			cprintf("❌ Failed to rotate %s: %v\n", name, err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "rotate " + name, "error": err.Error()})
 			os.Exit(1)
 		}
 		cprintln("✅ installation_secret rotated; the previous value stays valid for 7 days")
 	} else {
 		currentKey, err := decodeAtRestKey(cfg.Server.Security.EncryptionKey)
 		if err != nil {
-			cprintf("❌ Failed to read current encryption key: %v\n", err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "read encryption key", "error": err.Error()})
 			os.Exit(exConfig)
 		}
 		if _, err := database.LoadPreviousEncryptionKey(ctx, currentKey, time.Now().UTC()); err == nil {
-			cprintln("❌ An encryption-key grace period is still active; retry after it expires.")
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "rotate encryption key", "error": "the previous-key grace period is active; retry after it expires"})
 			os.Exit(exUnavailable)
 		} else if !errors.Is(err, database.ErrSecretNotFound) {
-			cprintf("❌ Failed to check encryption-key rotation state: %v\n", err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "check encryption-key rotation state", "error": err.Error()})
 			os.Exit(exUnavailable)
 		}
 		if err := config.RotateEncryptionKey(cfg, func(previousKey, nextKey []byte, until time.Time) error {
@@ -106,15 +130,15 @@ func handleSecretCommand(args []string, binaryName string) {
 			}
 			return database.StorePreviousEncryptionKey(ctx, previousKey, nextKey, until)
 		}); err != nil {
-			cprintf("❌ Failed to rotate %s: %v\n", name, err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "rotate " + name, "error": err.Error()})
 			os.Exit(1)
 		}
 		if err := database.DeletePendingEncryptionKey(ctx); err != nil {
-			cprintf("❌ Encryption key changed, but pending rotation state could not be cleared: %v\n", err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "clear pending encryption-key rotation state", "error": err.Error()})
 			os.Exit(exUnavailable)
 		}
 		if err := resumeEncryptionKeyRotation(ctx, cfg); err != nil {
-			cprintf("❌ Encryption key changed, but dependent data migration is incomplete: %v\n", err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "finish dependent data migration", "error": err.Error()})
 			os.Exit(exUnavailable)
 		}
 		cprintln("✅ encryption_key rotated; the previous key stays valid for 30 days")
@@ -123,7 +147,7 @@ func handleSecretCommand(args []string, binaryName string) {
 	if err := database.WriteAuditEventWithSource(ctx, event, actor, "", "cli", map[string]any{
 		"secret": name,
 	}); err != nil {
-		cprintf("⚠️ Rotation succeeded but the audit entry failed: %v\n", err)
+		maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record secret rotation audit entry", "error": err.Error()})
 	}
 }
 
@@ -139,24 +163,24 @@ func authorizeSensitiveOperationWithWriter(cfg *config.ServerConfig, writer io.W
 		return "root", nil
 	}
 	if cfg.Server.Token == "" {
-		return "", fmt.Errorf("server.token is not set; run this command as root")
+		return "", fmt.Errorf("%w: server.token is not set; run this command as root", errSensitiveOperationUnauthorized)
 	}
 
-	if _, err := fmt.Fprint(writer, "Operator token: "); err != nil {
-		return "", fmt.Errorf("failed to write the operator token prompt: %w", err)
+	if _, err := fmt.Fprint(writer, i18n.Translate(appmode.GetLang(), "cli.secret_operator_token_prompt")); err != nil {
+		return "", fmt.Errorf("%w: failed to write the operator token prompt: %w", errSensitiveOperationIO, err)
 	}
 	entered, err := term.ReadPassword(int(os.Stdin.Fd()))
 	if _, writeErr := fmt.Fprintln(writer); writeErr != nil {
-		return "", fmt.Errorf("failed to finish the operator token prompt: %w", writeErr)
+		return "", fmt.Errorf("%w: failed to finish the operator token prompt: %w", errSensitiveOperationIO, writeErr)
 	}
 	if err != nil {
-		return "", fmt.Errorf("failed to read the operator token: %w", err)
+		return "", fmt.Errorf("%w: failed to read the operator token: %w", errSensitiveOperationIO, err)
 	}
 
 	supplied := sha256.Sum256([]byte(strings.TrimSpace(string(entered))))
 	expected := sha256.Sum256([]byte(cfg.Server.Token))
 	if subtle.ConstantTimeCompare(supplied[:], expected[:]) != 1 {
-		return "", fmt.Errorf("operator token rejected")
+		return "", fmt.Errorf("%w: operator token rejected", errSensitiveOperationUnauthorized)
 	}
 	return "operator", nil
 }
@@ -164,7 +188,7 @@ func authorizeSensitiveOperationWithWriter(cfg *config.ServerConfig, writer io.W
 // confirmSecretRotation requires the operator to type the secret name back,
 // since rotation is irreversible for anything already past its grace window.
 func confirmSecretRotation(name string) bool {
-	cprintf("Rotating %s is irreversible. Type the secret name to confirm: ", name)
+	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.secret_confirmation_prompt", map[string]string{"name": name}))
 	var typed string
 	if _, err := fmt.Scanln(&typed); err != nil {
 		return false
@@ -174,13 +198,6 @@ func confirmSecretRotation(name string) bool {
 
 // printSecretHelp documents the secret subcommand surface.
 func printSecretHelp(binaryName string) {
-	cprintf(`Secret Rotation
-
-  %s --maintenance secret rotate installation_secret
-  %s --maintenance secret rotate encryption_key
-
-Requires root or the operator token (server.token).
-cookie_signing_key and csrf_token_secret rotate automatically and cannot be
-rotated by hand.
-`, binaryName, binaryName)
+	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.secret_help", map[string]string{"binary_name": binaryName}))
+	fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
 }

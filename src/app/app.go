@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -95,12 +96,14 @@ func listenTCP(address, port string) (net.Listener, string, error) {
 // operational failures retaining their sysexits-compatible values.
 const (
 	exUsage       = 2
+	exDataErr     = 65
+	exNoInput     = 66
 	exUnavailable = 69 // Required service or resource unavailable
 	// File or device I/O failure.
 	exIOErr = 74
 	// Permission denied.
 	exNoPerm = 77
-	exConfig      = 78 // Configuration error
+	exConfig = 78 // Configuration error
 )
 
 // ExitError carries the process exit status for startup and CLI failures.
@@ -380,6 +383,9 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	if err != nil {
 		log.Printf("Failed to load full configuration: %v", err)
 		return &ExitError{Code: exConfig, Err: err}
+	}
+	if cfg.Server.Backup.EncryptionPassword == "" && !cfg.Server.Backup.EncryptionPasswordUnreadable && !cfg.Server.Compliance.AnyEnabled() {
+		log.Printf("Warning: backup encryption is not configured; scheduled backups will be unencrypted. Set backup.encryption.password in secrets.yml.")
 	}
 	auditConfig := cfg.Server.Logs.Audit
 	auditConfig.Keep = cfg.Server.Compliance.EffectiveAuditRetention(auditConfig.Keep)
@@ -1370,69 +1376,98 @@ func portNumber(value string) int {
 }
 
 func checkStatus() {
-	// Try to connect to the server
 	cfg, err := config.Load(nil)
 	if err != nil {
-		cprintf("❌ Failed to load config: %v\n", err)
-		os.Exit(2)
+		fmt.Fprintln(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"))
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_config_error", map[string]string{"error": err.Error()}))
+		os.Exit(1)
 	}
 	addr := fmt.Sprintf("http://localhost:%s/healthz", cfg.Server.Port)
 
 	client := &http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(addr)
 	if err != nil {
-		cprintln("❌ Service is not running")
+		fmt.Fprintln(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.status_not_running"))
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_query_failed", map[string]string{"error": err.Error()}))
 		os.Exit(1)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusServiceUnavailable {
-		cprintln("⚠️ Service is degraded or unhealthy")
+	if statusResponseExitCode(resp, cfg.Server.Port, config.GetConfigPath(), os.Stdout, os.Stderr) != 0 {
 		os.Exit(1)
 	}
+	printStatusProcess(cfg, os.Stdout, os.Stderr)
+	os.Exit(0)
+}
 
+func printStatusProcess(cfg *config.ServerConfig, stdout, stderr io.Writer) {
+	if runtime.GOOS == "windows" {
+		status := sysservice.GetStatus()
+		state := i18n.Translate(appmode.GetLang(), "cli.service_state_unknown")
+		if status.Installed {
+			state = i18n.Translate(appmode.GetLang(), "cli.service_state_stopped")
+			if status.Running {
+				state = i18n.Translate(appmode.GetLang(), "cli.service_state_running")
+			}
+		}
+		fmt.Fprint(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_service_state", map[string]string{"state": state}))
+		return
+	}
+	if paths.IsRunningInContainer() || !cfg.Server.PIDFile {
+		return
+	}
+	pidPath := cfg.Runtime.PIDFile
+	if pidPath == "" {
+		pidPath = paths.DefaultPIDPath()
+	}
+	running, pid, err := pidfile.CheckPIDFile(pidPath)
+	if err != nil {
+		fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_process_unknown"))
+		fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_file_error", map[string]string{"error": err.Error()}))
+		return
+	}
+	if running {
+		fmt.Fprint(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_running", map[string]string{"binary_name": filepath.Base(os.Args[0]), "pid": strconv.Itoa(pid)}))
+		return
+	}
+	fmt.Fprintln(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_pid_not_running", map[string]string{"binary_name": filepath.Base(os.Args[0])}))
+}
+
+func statusResponseExitCode(resp *http.Response, port, configPath string, stdout, stderr io.Writer) int {
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		var health struct {
+			Status string `json:"status"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&health)
+		if health.Status == "" {
+			health.Status = "unhealthy"
+		}
+		fmt.Fprintln(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_degraded", map[string]string{"status": health.Status}))
+		fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_not_healthy", map[string]string{"status": health.Status}))
+		return 1
+	}
 	if resp.StatusCode == http.StatusOK {
 		var health struct {
 			Status string `json:"status"`
 		}
-		if json.NewDecoder(resp.Body).Decode(&health) != nil || health.Status != "healthy" {
-			cprintf("⚠️ Service is degraded or unhealthy (status: %s)\n", health.Status)
-			os.Exit(1)
+		if err := json.NewDecoder(resp.Body).Decode(&health); err != nil {
+			fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"))
+			fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_invalid_response", map[string]string{"error": err.Error()}))
+			return 1
 		}
-		cprintln("✅ Service is running")
-		cprintf("   Port: %s\n", cfg.Server.Port)
-		cprintf("   Config: %s\n", config.GetConfigPath())
-		if statusResp, statusErr := client.Get("http://localhost:" + cfg.Server.Port + "/server/i2p/status"); statusErr == nil {
-			defer func() { _ = statusResp.Body.Close() }()
-			var payload struct {
-				Data struct {
-					State    string `json:"state"`
-					Provider string `json:"provider"`
-					Address  string `json:"address"`
-				} `json:"data"`
-			}
-			if json.NewDecoder(statusResp.Body).Decode(&payload) == nil {
-				switch payload.Data.State {
-				case "running":
-					cprintf("   I2P Eepsite: Running (%s)\n", payload.Data.Provider)
-				case "no_provider":
-					cprintln("   I2P Eepsite: No Provider")
-				case "error":
-					cprintln("   I2P Eepsite: Error")
-				case "starting", "building":
-					cprintf("   I2P Eepsite: %s\n", payload.Data.State)
-				default:
-					cprintln("   I2P Eepsite: Disabled")
-				}
-				if payload.Data.Address != "" {
-					cprintf("     Address: %s\n", payload.Data.Address)
-				}
-			}
+		if health.Status != "healthy" {
+			fmt.Fprintln(stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.status_degraded", map[string]string{"status": health.Status}))
+			fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_not_healthy", map[string]string{"status": health.Status}))
+			return 1
 		}
-		os.Exit(0)
+		fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_running"))
+		fmt.Fprintf(stdout, "   Port: %s\n", port)
+		fmt.Fprintf(stdout, "   Config: %s\n", configPath)
+		return 0
 	}
 
-	cprintln("⚠️ Service returned unexpected status")
-	os.Exit(2)
+	fmt.Fprintln(stdout, i18n.Translate(appmode.GetLang(), "cli.status_unknown"))
+	fmt.Fprint(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.status_unexpected_http", map[string]string{"status": strconv.Itoa(resp.StatusCode)}))
+	return 1
 }
 
 // Service management commands
@@ -1475,6 +1510,13 @@ func ioFailureExitCode(err error) int {
 		return exNoPerm
 	}
 	return exIOErr
+}
+
+func inputFailureExitCode(err error) int {
+	if errors.Is(err, os.ErrNotExist) {
+		return exNoInput
+	}
+	return ioFailureExitCode(err)
 }
 
 func startupPIDFailureExitCode(err error) int {
@@ -1583,9 +1625,8 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 
 	case "restore":
 		if optionalArg == "" {
-			cprintln("❌ Restore requires a backup file path")
-			cprintf("   Usage: %s --maintenance restore /path/to/api_backup_YYYY-MM-DD.tar.gz[.enc]\n", binaryName)
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance restore /path/to/api_backup_YYYY-MM-DD.tar.gz[.enc]"}))
+			os.Exit(exUsage)
 		}
 		handleRestore(optionalArg, binaryName)
 
@@ -1602,9 +1643,8 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 
 	case "mode":
 		if optionalArg == "" {
-			cprintln("❌ Mode change requires a mode value")
-			cprintf("   Usage: %s --maintenance mode {production|development|debug}\n", binaryName)
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance mode {production|development|debug}"}))
+			os.Exit(exUsage)
 		}
 		handleModeChange(optionalArg, binaryName)
 
@@ -1613,17 +1653,17 @@ func handleMaintenanceCommand(cmd string, optionalArg string, args []string, bin
 
 	case "config":
 		if len(args) != 1 || !strings.EqualFold(args[0], "show") {
-			cprintf("Usage: %s --maintenance config show\n", binaryName)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance config show"}))
 			os.Exit(exUsage)
 		}
 		runtimeOptions, err := config.ParseRuntimeOptions(os.Args[1:])
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: failed to parse configuration display options: %v\n", err)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "configuration display argument parsing", "error": err.Error()}))
 			os.Exit(exUsage)
 		}
 		output, err := config.ShowConfigurationWithOptions(runtimeOptions)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: failed to show configuration: %v\n", err)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "configuration display", "error": err.Error()}))
 			os.Exit(exConfig)
 		}
 		fmt.Print(output)
@@ -1841,17 +1881,15 @@ func handleTorCommand(cmd string, args []string, binaryName string) {
 		torVanity(args, binaryName)
 	case "import-keys":
 		if len(args) == 0 {
-			cprintln("❌ import-keys requires a key file path")
-			cprintf("   Usage: %s --maintenance tor import-keys <path>\n", binaryName)
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor import-keys <path>"}))
+			os.Exit(exUsage)
 		}
 		torImportKeys(args[0], binaryName)
 	case "--help", "help":
 		printTorHelp(binaryName)
 	default:
-		cprintf("Unknown tor command: %s\n", cmd)
-		cprintln("Valid commands: status, validate, restart, regenerate, vanity, import-keys, --help")
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor {status|validate|restart|regenerate|vanity|import-keys <path>}"}))
+		os.Exit(exUsage)
 	}
 }
 
@@ -1919,17 +1957,21 @@ func torRequest(method, path string, body interface{}) (map[string]interface{}, 
 // a mutating tor subcommand cannot reach the running server.
 func requireRunningServer(serverSeen bool) {
 	if !serverSeen {
-		cprintln("Error: no running server detected — start the server first")
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "Tor command", "error": "no running server detected; start the server first"}))
+		os.Exit(exUnavailable)
 	}
+}
+
+func torCommandFailure(operation string, err error, code int) {
+	fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": operation, "error": err.Error()}))
+	os.Exit(code)
 }
 
 func torStatus(binaryName string) {
 	data, seen, err := torRequest(http.MethodGet, "/server/tor/status", nil)
 	if seen {
 		if err != nil {
-			cprintf("❌ Failed to get Tor status: %v\n", err)
-			os.Exit(1)
+			torCommandFailure("Tor status", err, 1)
 		}
 		running, _ := data["running"].(bool)
 		address, _ := data["address"].(string)
@@ -1947,9 +1989,12 @@ func torStatus(binaryName string) {
 	hostnamePath := filepath.Join(paths.DataDir(), "tor", "site", "hostname")
 	hostBytes, err := os.ReadFile(hostnamePath)
 	if err != nil {
-		cprintln("⚠️ No running server detected and no saved Tor address found")
-		cprintf("   Checked: %s\n", hostnamePath)
-		os.Exit(1)
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_not_found", map[string]string{"resource": "saved Tor address at " + hostnamePath}))
+		} else {
+			torCommandFailure("saved Tor address read", err, ioFailureExitCode(err))
+		}
+		os.Exit(inputFailureExitCode(err))
 	}
 	cprintln("⚠️ No running server detected - showing saved on-disk state")
 	cprintf("   Address: %s\n", strings.TrimSpace(string(hostBytes)))
@@ -1959,29 +2004,31 @@ func torValidate(binaryName string) {
 	data, seen, err := torRequest(http.MethodPost, "/server/tor/validate", nil)
 	if seen {
 		if err != nil {
-			cprintf("❌ Failed to validate Tor configuration: %v\n", err)
-			os.Exit(1)
+			torCommandFailure("Tor configuration validation", err, 1)
 		}
 		valid, _ := data["valid"].(bool)
 		if valid {
 			cprintln("✅ Tor configuration is valid")
 			return
 		}
-		cprintln("❌ Tor configuration has issues:")
+		fmt.Fprintln(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "Tor configuration validation", "error": "configuration has issues"}))
 		if issues, ok := data["issues"].([]interface{}); ok {
 			for _, issue := range issues {
-				cprintf("   - %v\n", issue)
+				fmt.Fprintf(os.Stderr, "   - %v\n", issue)
 			}
 		}
-		os.Exit(1)
+		os.Exit(exDataErr)
 	}
 
 	// No running server - fall back to checking the torrc exists on disk.
 	torrcPath := filepath.Join(paths.ConfigDir(), "tor", "torrc")
 	if _, err := os.Stat(torrcPath); err != nil {
-		cprintln("⚠️ No running server detected and no torrc found")
-		cprintf("   Checked: %s\n", torrcPath)
-		os.Exit(1)
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_not_found", map[string]string{"resource": "Tor configuration at " + torrcPath}))
+		} else {
+			torCommandFailure("Tor configuration check", err, ioFailureExitCode(err))
+		}
+		os.Exit(exNoInput)
 	}
 	cprintln("⚠️ No running server detected - torrc exists on disk")
 	cprintf("   Path: %s\n", torrcPath)
@@ -1991,8 +2038,7 @@ func torRestart(binaryName string) {
 	data, seen, err := torRequest(http.MethodPost, "/server/tor/restart", nil)
 	requireRunningServer(seen)
 	if err != nil {
-		cprintf("❌ Failed to restart Tor: %v\n", err)
-		os.Exit(1)
+		torCommandFailure("Tor restart", err, 1)
 	}
 	address, _ := data["address"].(string)
 	cprintln("✅ Tor restarted")
@@ -2003,8 +2049,7 @@ func torRegenerate(binaryName string) {
 	data, seen, err := torRequest(http.MethodPost, "/server/tor/regenerate", nil)
 	requireRunningServer(seen)
 	if err != nil {
-		cprintf("❌ Failed to regenerate Tor address: %v\n", err)
-		os.Exit(1)
+		torCommandFailure("Tor address regeneration", err, 1)
 	}
 	address, _ := data["address"].(string)
 	cprintln("✅ New .onion address generated")
@@ -2013,17 +2058,15 @@ func torRegenerate(binaryName string) {
 
 func torVanity(args []string, binaryName string) {
 	if len(args) == 0 {
-		cprintln("❌ vanity requires a subcommand: start, apply")
-		cprintf("   Usage: %s --maintenance tor vanity {start <prefix>|apply}\n", binaryName)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity {start <prefix>|apply}"}))
+		os.Exit(exUsage)
 	}
 
 	switch strings.ToLower(args[0]) {
 	case "start":
 		if len(args) < 2 {
-			cprintln("❌ vanity start requires a prefix")
-			cprintf("   Usage: %s --maintenance tor vanity start <prefix>\n", binaryName)
-			os.Exit(1)
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity start <prefix>"}))
+			os.Exit(exUsage)
 		}
 		prefix := args[1]
 		cprintf("🔍 Searching for a vanity address starting with %q (this may take a while)...\n", prefix)
@@ -2032,8 +2075,7 @@ func torVanity(args []string, binaryName string) {
 		})
 		requireRunningServer(seen)
 		if err != nil {
-			cprintf("❌ Vanity search failed: %v\n", err)
-			os.Exit(1)
+			torCommandFailure("Tor vanity search", err, 1)
 		}
 		address, _ := data["address"].(string)
 		attempts, _ := data["attempts"].(float64)
@@ -2046,25 +2088,25 @@ func torVanity(args []string, binaryName string) {
 		data, seen, err := torRequest(http.MethodPost, "/server/tor/vanity/apply", nil)
 		requireRunningServer(seen)
 		if err != nil {
-			cprintf("❌ Failed to apply vanity address: %v\n", err)
-			os.Exit(1)
+			torCommandFailure("Tor vanity address application", err, 1)
 		}
 		address, _ := data["address"].(string)
 		cprintln("✅ Vanity address applied")
 		cprintf("   Address: %s\n", address)
 
 	default:
-		cprintf("Unknown vanity command: %s\n", args[0])
-		cprintln("Valid commands: start, apply")
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity {start <prefix>|apply}"}))
+		os.Exit(exUsage)
 	}
 }
 
 func torImportKeys(path string, binaryName string) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		cprintf("❌ Failed to read key file: %v\n", err)
-		os.Exit(1)
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_not_found", map[string]string{"resource": "Tor key file " + path}))
+		}
+		torCommandFailure("Tor key file read", err, inputFailureExitCode(err))
 	}
 
 	data, seen, err := torRequest(http.MethodPost, "/server/tor/import-keys", map[string]interface{}{
@@ -2072,8 +2114,7 @@ func torImportKeys(path string, binaryName string) {
 	})
 	requireRunningServer(seen)
 	if err != nil {
-		cprintf("❌ Failed to import Tor keys: %v\n", err)
-		os.Exit(1)
+		torCommandFailure("Tor key import", err, 1)
 	}
 	address, _ := data["address"].(string)
 	cprintln("✅ Tor keys imported")
@@ -2090,21 +2131,20 @@ func handleModeChange(newMode string, binaryName string) {
 	// shortcuts and normalizes them; "debug" is a first-class mode
 	parsed, err := appmode.ParseMode(newMode)
 	if err != nil {
-		cprintf("❌ Unknown mode: %s\n", newMode)
-		cprintln("   Valid modes: production, development, debug (shortcuts: prod, dev, devel)")
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance mode {production|development|debug}"}))
+		os.Exit(exUsage)
 	}
 
 	cfg, err := config.Load(nil)
 	if err != nil {
-		cprintf("❌ Failed to load config: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "configuration load", "error": err.Error()}))
+		os.Exit(exConfig)
 	}
 
 	cfg.Server.Mode = parsed.String()
 	if err := config.Save(cfg); err != nil {
-		cprintf("❌ Failed to save config: %v\n", err)
-		os.Exit(1)
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "configuration save", "error": err.Error()}))
+		os.Exit(ioFailureExitCode(err))
 	}
 
 	cprintf("✅ Mode will be set to: %s\n", parsed.String())

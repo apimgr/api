@@ -1130,6 +1130,21 @@
     "update_help": "{binary_name} 更新管理\n\n使用方法：\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd]（別名）\n  {binary_name} --update --help\n\n既定のコマンド：yes\nバージョン：{version}\nブランチ：stable（既定；--update check で設定値を確認）\n最新：未確認\n",
     "tor_help": "Tor 管理\n\n  {binary_name} --maintenance tor status                 隠しサービスの状態を表示\n  {binary_name} --maintenance tor validate               Tor 設定を検証\n  {binary_name} --maintenance tor restart                Tor を再起動\n  {binary_name} --maintenance tor regenerate             .onion アドレスを再生成\n  {binary_name} --maintenance tor vanity start <prefix>  Vanity アドレスを検索\n  {binary_name} --maintenance tor vanity apply           最後に見つかったアドレスを適用\n  {binary_name} --maintenance tor import-keys <path>     隠しサービス鍵をインポート\n  {binary_name} --maintenance tor --help                 このヘルプを表示\n\n変更コマンドにはサーバーの実行が必要です。\n",
     "shell_help": "{binary_name} シェル統合\n\n使用方法：\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nシェル：bash、zsh、fish、sh、dash、ksh、powershell、pwsh\n省略時は $SHELL から検出します。\n",
+    "service_state_unknown": "不明",
+    "status_service_state": "サービスマネージャーの状態: {state}\n",
+    "status_process_unknown": "プロセス状態: 不明\n",
+    "status_pid_file_error": "警告: PID ファイルの確認に失敗しました: {error}\n",
+    "status_pid_running": "{binary_name} は実行中です (PID {pid})\n",
+    "status_pid_not_running": "{binary_name} は実行されていません\n",
+    "status_unknown": "サービス状態: 不明\n",
+    "status_config_error": "エラー: サーバー設定を読み込めませんでした: {error}\n",
+    "status_not_running": "サービスは実行されていません\n",
+    "status_query_failed": "エラー: ヘルスチェックに失敗しました: {error}\n",
+    "status_invalid_response": "エラー: ヘルスエンドポイントが無効な応答を返しました: {error}\n",
+    "status_degraded": "サービスは劣化または異常な状態です (状態: {status})\n",
+    "status_not_healthy": "エラー: ヘルスエンドポイントの状態は {status} です。\n",
+    "status_running": "サービスは実行中です\n",
+    "status_unexpected_http": "エラー: ヘルスエンドポイントが HTTP {status} を返しました。\n",
     "unknown_service_command": "エラー: 不明なサービスコマンド {command}。--service --help を参照してください。\n",
     "service_action_failed": "エラー: サービス操作に失敗しました: {error}\n",
     "unknown_maintenance_command": "エラー: 不明なメンテナンスコマンド {command}。--maintenance --help を参照してください。\n",
@@ -1138,7 +1153,40 @@
     "unknown_update_command": "エラー: 不明な更新コマンド {command}。使用法: {usage}\n",
     "server_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このバイナリが返す 2 を超えるコード）：\n69 サービス利用不可  74 I/O エラー\n75 一時的な失敗、再試行  77 権限拒否\n78 設定を使用できない\n",
     "service_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このコマンドが返す 2 を超えるコード）：\n69 必要なサービスまたはリソースを利用できない\n77 権限拒否または認証失敗\n",
-    "maintenance_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このコマンドが返す 2 を超えるコード）：\n69 必要なサービスを利用できない  74 I/O エラー\n77 権限拒否\n78 設定を使用できない\n"
+    "maintenance_exit_codes": "終了コード（0 成功、1 エラー、2 使用方法。このコマンドが返す 2 を超えるコード）：\n69 必要なサービスを利用できない  74 I/O エラー\n77 権限拒否\n78 設定を使用できない\n",
+    "maintenance_usage": "エラー：使い方が正しくありません。使い方：{usage}\n",
+    "maintenance_error": "エラー：{operation}に失敗しました：{error}\n",
+    "maintenance_not_found": "エラー：要求されたリソースが見つかりません：{resource}\n",
+    "maintenance_authorization_failed": "エラー：認証に失敗しました：{error}\n",
+    "maintenance_warning": "警告：{operation}に失敗しました：{error}\n",
+    "backup_password_unreadable": "エラー：設定されたバックアップ暗号化パスワードを復号できません。バックアップ作成前に server.security.encryption_key を復元してください\n",
+    "backup_encryption_required": "エラー：コンプライアンスモードでは暗号化バックアップが必要です。先に server.backup.encryption_password を設定してください\n",
+    "backup_archive_password_prompt": "バックアップのパスワード：",
+    "backup_new_password_prompt": "スケジュールバックアップ用の新しいパスワード：",
+    "backup_confirm_password_prompt": "新しいバックアップパスワードを確認：",
+    "secret_help": "シークレットのローテーション\n\n  {binary_name} --maintenance secret rotate installation_secret\n  {binary_name} --maintenance secret rotate encryption_key\n\nroot またはオペレータートークン（server.token）が必要です。\ncookie_signing_key と csrf_token_secret は自動でローテーションされ、手動では変更できません。\n",
+    "secret_operator_token_prompt": "オペレータートークン：",
+    "secret_confirmation_prompt": "{name} のローテーションは取り消せません。確認のためシークレット名を入力してください：",
+    "pgp_help": "PGP キー管理\n\n  {binary_name} --maintenance pgp generate\n  {binary_name} --maintenance pgp export public [path]\n  {binary_name} --maintenance pgp export private <path>\n  {binary_name} --maintenance pgp verify <file>\n\n秘密鍵のエクスポートは制限され、監査ログに記録されます。\n",
+    "pgp_unknown_command": "エラー：不明な PGP コマンド {command}。使い方：{usage}\n",
+    "pgp_confirmation_prompt": "確認のため {action} と入力してください：",
+    "pgp_export_reason_prompt": "秘密鍵をエクスポートする理由：",
+    "scheduler_config_load_failed": "エラー：スケジューラー設定を読み込めません：{error}\n",
+    "scheduler_authorization_failed": "エラー：スケジューラーの認証に失敗しました：{error}\n",
+    "scheduler_database_unavailable": "エラー：スケジューラーデータベースを利用できません：{error}\n",
+    "scheduler_audit_setup_failed": "エラー：スケジューラー監査ログを設定できません：{error}\n",
+    "scheduler_logging_setup_failed": "エラー：スケジューラーログを設定できません：{error}\n",
+    "scheduler_history_failed": "エラー：スケジューラー履歴の取得に失敗しました：{error}\n",
+    "scheduler_audit_failed": "エラー：スケジューラー監査イベントを書き込めません：{error}\n",
+    "scheduler_task_run_failed": "エラー：タスク {task} に失敗しました：{error}\n",
+    "scheduler_task_required": "エラー：必須タスク {task} は無効にできません。\n",
+    "scheduler_config_save_failed": "エラー：スケジューラー設定を保存できません：{error}\n",
+    "scheduler_task_update_failed": "エラー：スケジューラータスクを更新できません：{error}\n",
+    "scheduler_task_not_found": "エラー：スケジューラータスク {task} が見つかりません。\n",
+    "scheduler_task_lookup_failed": "エラー：スケジューラータスク {task} を読み込めません：{error}\n",
+    "scheduler_output_failed": "エラー：スケジューラー出力を書き込めません：{error}\n",
+    "scheduler_usage": "使い方：{binary_name} --maintenance scheduler {list|show <id>|run <id>|enable <id>|disable <id>|history <id>}\n",
+    "backup_unencrypted_warning": "警告：最初のバックアップは暗号化されません。内容を保護するには secrets.yml の backup.encryption.password を設定してください。\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",
@@ -2963,11 +3011,26 @@
         "title": "ツールのカテゴリ",
         "description": "カテゴリを選んでツールをご覧ください。",
         "items": {
-          "text": {"label": "テキストツール", "description": "テキストのエンコード、デコード、ハッシュ化、比較、変換ができます。"},
-          "convert": {"label": "変換ツール", "description": "単位、通貨、色、データ形式を変換できます。"},
-          "datetime": {"label": "日付と時刻", "description": "タイムゾーン、タイムスタンプ、カレンダー、日付計算を利用できます。"},
-          "network": {"label": "ネットワークツール", "description": "IPアドレス、DNS、WHOIS、TLS証明書、ネットワーク情報を調べます。"},
-          "developer": {"label": "開発者ツール", "description": "フォーマッター、HTTPユーティリティ、開発支援ツールを利用できます。"}
+          "text": {
+            "label": "テキストツール",
+            "description": "テキストのエンコード、デコード、ハッシュ化、比較、変換ができます。"
+          },
+          "convert": {
+            "label": "変換ツール",
+            "description": "単位、通貨、色、データ形式を変換できます。"
+          },
+          "datetime": {
+            "label": "日付と時刻",
+            "description": "タイムゾーン、タイムスタンプ、カレンダー、日付計算を利用できます。"
+          },
+          "network": {
+            "label": "ネットワークツール",
+            "description": "IPアドレス、DNS、WHOIS、TLS証明書、ネットワーク情報を調べます。"
+          },
+          "developer": {
+            "label": "開発者ツール",
+            "description": "フォーマッター、HTTPユーティリティ、開発支援ツールを利用できます。"
+          }
         }
       }
     }

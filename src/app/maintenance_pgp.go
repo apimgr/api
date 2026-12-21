@@ -3,15 +3,19 @@ package app
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
+	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
 	"github.com/apimgr/api/src/pgp"
 	"github.com/apimgr/api/src/server"
@@ -20,30 +24,36 @@ import (
 
 func handlePGPCommand(args []string, binaryName string) {
 	if len(args) == 0 {
-		printPGPHelp(binaryName)
-		os.Exit(exUsage)
+		pgpUsageError(binaryName + " --maintenance pgp {generate|rotate|publish|export|import|delete|metadata}")
+	}
+	if strings.EqualFold(args[0], "help") || strings.EqualFold(args[0], "--help") {
+		if len(args) == 1 {
+			printPGPHelp(binaryName)
+			return
+		}
+		pgpUsageError(binaryName + " --maintenance pgp --help")
 	}
 	cfg, err := config.Load(nil)
 	if err != nil {
-		cprintf("❌ Failed to load configuration: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "load configuration", "error": err.Error()})
 		os.Exit(exConfig)
 	}
 	actor, err := authorizeSensitiveOperation(cfg)
 	if err != nil {
-		cprintf("❌ %v\n", err)
-		os.Exit(exUsage)
+		maintenanceDiagnostic("maintenance_authorization_failed", map[string]string{"error": err.Error()})
+		os.Exit(maintenanceDiagnosticCode(err))
 	}
 	if err := database.InitDatabase(cfg.Server.Database, paths.DataDir()); err != nil {
-		cprintf("❌ Failed to initialize database: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "initialize database", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	defer func() { _ = database.Close() }()
 	if err := database.EnsureAppSecrets(context.Background()); err != nil {
-		cprintf("❌ Failed to initialize application secrets: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "initialize application secrets", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	if err := server.InitLoggerForConfig(cfg); err != nil {
-		cprintf("❌ Failed to initialize audit log: %v\n", err)
+		maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "initialize audit log", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 
@@ -51,24 +61,22 @@ func handlePGPCommand(args []string, binaryName string) {
 	switch strings.ToLower(args[0]) {
 	case "generate":
 		if len(args) != 1 {
-			printPGPHelp(binaryName)
-			os.Exit(exUsage)
+			pgpUsageError(binaryName + " --maintenance pgp generate")
 		}
 		metadata, err := pgp.Generate(ctx, cfg)
 		if err != nil {
 			pgpFail("generate keypair", err)
 		}
 		if err := database.WriteAuditEventWithSource(ctx, "security.pgp_generated", actor, "", "cli", map[string]any{"fingerprint": metadata.Fingerprint}); err != nil {
-			cprintf("⚠️ Key generated but audit entry failed: %v\n", err)
+			maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record PGP audit entry", "error": err.Error()})
 		}
 		if err := pgp.Publish(ctx, cfg); err != nil {
-			cprintf("⚠️ Key generated; keyserver publishing will retry: %v\n", err)
+			maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "publish PGP key", "error": err.Error()})
 		}
 		cprintf("✅ Security key generated: %s (expires %s)\n", metadata.Fingerprint, metadata.ExpiresAt.Format(time.RFC3339))
 	case "rotate":
 		if len(args) != 1 {
-			printPGPHelp(binaryName)
-			os.Exit(exUsage)
+			pgpUsageError(binaryName + " --maintenance pgp rotate")
 		}
 		if !confirmPGPAction("rotate") {
 			cprintln("Aborted; no key was rotated.")
@@ -79,22 +87,21 @@ func handlePGPCommand(args []string, binaryName string) {
 			pgpFail("rotate keypair", err)
 		}
 		if err := database.WriteAuditEventWithSource(ctx, "security.pgp_rotated", actor, "", "cli", map[string]any{"fingerprint": metadata.Fingerprint}); err != nil {
-			cprintf("⚠️ Key rotated but audit entry failed: %v\n", err)
+			maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record PGP audit entry", "error": err.Error()})
 		}
 		if err := pgp.Publish(ctx, cfg); err != nil {
-			cprintf("⚠️ Key rotated; keyserver publishing will retry: %v\n", err)
+			maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "publish PGP key", "error": err.Error()})
 		}
 		cprintf("✅ Security key rotated: %s (expires %s)\n", metadata.Fingerprint, metadata.ExpiresAt.Format(time.RFC3339))
 	case "publish":
 		if len(args) != 1 {
-			printPGPHelp(binaryName)
-			os.Exit(exUsage)
+			pgpUsageError(binaryName + " --maintenance pgp publish")
 		}
 		if err := pgp.Publish(ctx, cfg); err != nil {
 			pgpFail("publish public key", err)
 		}
 		if err := database.WriteAuditEventWithSource(ctx, "security.pgp_published", actor, "", "cli", nil); err != nil {
-			cprintf("⚠️ Publish succeeded but audit entry failed: %v\n", err)
+			maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record PGP audit entry", "error": err.Error()})
 		}
 		cprintln("✅ Public key submitted to configured keyservers")
 	case "export":
@@ -103,8 +110,7 @@ func handlePGPCommand(args []string, binaryName string) {
 		handlePGPImport(ctx, args[1:], cfg, actor, binaryName)
 	case "delete":
 		if len(args) != 1 {
-			printPGPHelp(binaryName)
-			os.Exit(exUsage)
+			pgpUsageError(binaryName + " --maintenance pgp delete")
 		}
 		cprintln("Deleting the key makes PGP-encrypted reports permanently unreadable.")
 		if !confirmPGPAction("delete") {
@@ -117,14 +123,13 @@ func handlePGPCommand(args []string, binaryName string) {
 		}
 		if metadataErr == nil {
 			if err := database.WriteAuditEventWithSource(ctx, "security.pgp_deleted", actor, "", "cli", map[string]any{"fingerprint": metadata.Fingerprint}); err != nil {
-				cprintf("⚠️ Key deleted but audit entry failed: %v\n", err)
+				maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record PGP audit entry", "error": err.Error()})
 			}
 		}
 		cprintln("✅ Security key deleted; public-key publishing disabled")
 	case "metadata":
 		if len(args) != 1 {
-			printPGPHelp(binaryName)
-			os.Exit(exUsage)
+			pgpUsageError(binaryName + " --maintenance pgp metadata")
 		}
 		metadata, err := database.GetSecurityPGPMetadata(ctx)
 		if err != nil {
@@ -139,16 +144,17 @@ func handlePGPCommand(args []string, binaryName string) {
 			cprintf("Published to %s: %s\n", keyserver, published)
 		}
 	default:
-		cprintf("❌ Unknown PGP command: %s\n", args[0])
-		printPGPHelp(binaryName)
+		maintenanceDiagnostic("pgp_unknown_command", map[string]string{
+			"command": args[0],
+			"usage":   binaryName + " --maintenance pgp --help",
+		})
 		os.Exit(exUsage)
 	}
 }
 
 func handlePGPExport(ctx context.Context, args []string, cfg *config.ServerConfig, actor, binaryName string) {
 	if len(args) < 1 || len(args) > 2 {
-		printPGPHelp(binaryName)
-		os.Exit(exUsage)
+		pgpUsageError(binaryName + " --maintenance pgp export {public [path]|private <path>}")
 	}
 	switch strings.ToLower(args[0]) {
 	case "public":
@@ -168,24 +174,24 @@ func handlePGPExport(ctx context.Context, args []string, cfg *config.ServerConfi
 		cprintf("✅ Public key exported to %s\n", args[1])
 	case "private":
 		if len(args) != 2 || strings.TrimSpace(args[1]) == "" || args[1] == "-" {
-			cprintf("❌ Usage: %s --maintenance pgp export private <path>\n", binaryName)
+			maintenanceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance pgp export private <path>"})
 			os.Exit(exUsage)
 		}
 		confirmedActor, err := authorizeSensitiveOperation(cfg)
 		if err != nil {
-			cprintf("❌ Second operator authorization failed: %v\n", err)
-			os.Exit(exUsage)
+			maintenanceDiagnostic("maintenance_authorization_failed", map[string]string{"error": err.Error()})
+			os.Exit(maintenanceDiagnosticCode(err))
 		}
 		if confirmedActor != actor {
-			cprintln("❌ Operator identity changed during private-key export confirmation")
-			os.Exit(exUsage)
+			maintenanceDiagnostic("maintenance_authorization_failed", map[string]string{"error": "operator identity changed during private-key export confirmation"})
+			os.Exit(exNoPerm)
 		}
 		if !confirmPGPAction("export-private") {
 			cprintln("Aborted; no private key was exported.")
 			return
 		}
 		if err := enforcePGPExportRateLimit(ctx, actor); err != nil {
-			cprintf("❌ %v\n", err)
+			maintenanceDiagnostic("maintenance_error", map[string]string{"operation": "enforce private-key export rate limit", "error": err.Error()})
 			os.Exit(exUnavailable)
 		}
 		reason, err := readPGPReason()
@@ -200,11 +206,11 @@ func handlePGPExport(ctx context.Context, args []string, cfg *config.ServerConfi
 			pgpFail("write private key", err)
 		}
 		if err := database.WriteAuditEventWithSource(ctx, "security.private_key_exported", actor, localOperatorIP(), "cli", map[string]any{"reason": reason, "path": args[1]}); err != nil {
-			cprintf("⚠️ Private key exported but audit entry failed: %v\n", err)
+			maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record private-key export audit entry", "error": err.Error()})
 		}
 		cprintf("✅ Private key exported to %s\n", args[1])
 	default:
-		printPGPHelp(binaryName)
+		maintenanceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance pgp export {public [path]|private <path>}"})
 		os.Exit(exUsage)
 	}
 }
@@ -224,8 +230,7 @@ func localOperatorIP() string {
 
 func handlePGPImport(ctx context.Context, args []string, cfg *config.ServerConfig, actor, binaryName string) {
 	if len(args) < 1 || len(args) > 2 || strings.TrimSpace(args[0]) == "" || (len(args) == 2 && args[1] != "--allow-identity-mismatch") {
-		printPGPHelp(binaryName)
-		os.Exit(exUsage)
+		pgpUsageError(binaryName + " --maintenance pgp import <file> [--allow-identity-mismatch]")
 	}
 	if !confirmPGPAction("import") {
 		cprintln("Aborted; no key was imported.")
@@ -248,10 +253,10 @@ func handlePGPImport(ctx context.Context, args []string, cfg *config.ServerConfi
 		pgpFail("import private key", err)
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "security.pgp_imported", actor, "", "cli", map[string]any{"fingerprint": metadata.Fingerprint, "identity_override": allowMismatch}); err != nil {
-		cprintf("⚠️ Key imported but audit entry failed: %v\n", err)
+		maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "record PGP audit entry", "error": err.Error()})
 	}
 	if err := pgp.Publish(ctx, cfg); err != nil {
-		cprintf("⚠️ Key imported; keyserver publishing will retry: %v\n", err)
+		maintenanceDiagnostic("maintenance_warning", map[string]string{"operation": "publish PGP key", "error": err.Error()})
 	}
 	cprintf("✅ Security key imported: %s\n", metadata.Fingerprint)
 }
@@ -271,7 +276,7 @@ func readPGPReason() (string, error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return "", fmt.Errorf("private-key export requires an interactive terminal for the required reason")
 	}
-	cprintf("Reason for exporting the private key: ")
+	fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.pgp_export_reason_prompt"))
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return "", err
@@ -307,7 +312,7 @@ func writePGPExport(path string, data []byte, mode os.FileMode) error {
 }
 
 func confirmPGPAction(action string) bool {
-	cprintf("Type %q to confirm: ", action)
+	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.pgp_confirmation_prompt", map[string]string{"action": action}))
 	var typed string
 	if _, err := fmt.Scanln(&typed); err != nil {
 		return false
@@ -316,22 +321,27 @@ func confirmPGPAction(action string) bool {
 }
 
 func pgpFail(action string, err error) {
-	cprintf("❌ Failed to %s: %v\n", action, err)
-	os.Exit(exUnavailable)
+	maintenanceDiagnostic("maintenance_error", map[string]string{"operation": action, "error": err.Error()})
+	code := 1
+	if errors.Is(err, database.ErrSecurityPGPMetadataNotFound) {
+		code = exNoInput
+	} else if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
+		code = exNoPerm
+	} else if strings.HasPrefix(action, "read ") || strings.HasPrefix(action, "write ") {
+		code = ioFailureExitCode(err)
+		if errors.Is(err, os.ErrNotExist) && strings.HasPrefix(action, "read ") {
+			code = exNoInput
+		}
+	}
+	os.Exit(code)
+}
+
+func pgpUsageError(usage string) {
+	maintenanceDiagnostic("maintenance_usage", map[string]string{"usage": usage})
+	os.Exit(exUsage)
 }
 
 func printPGPHelp(binaryName string) {
-	cprintf(`Security PGP key management
-
-  %s --maintenance pgp generate
-  %s --maintenance pgp rotate
-  %s --maintenance pgp publish
-  %s --maintenance pgp export public [path]
-  %s --maintenance pgp export private <path>
-  %s --maintenance pgp import <file> [--allow-identity-mismatch]
-  %s --maintenance pgp delete
-  %s --maintenance pgp metadata
-
-Requires root or the operator token (server.token).
-`, binaryName, binaryName, binaryName, binaryName, binaryName, binaryName, binaryName, binaryName)
+	fmt.Fprint(os.Stdout, i18n.TranslateFormat(appmode.GetLang(), "cli.pgp_help", map[string]string{"binary_name": binaryName}))
+	fmt.Fprint(os.Stdout, i18n.Translate(appmode.GetLang(), "cli.maintenance_exit_codes"))
 }

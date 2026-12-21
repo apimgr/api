@@ -13,15 +13,17 @@ import (
 	"time"
 
 	"github.com/apimgr/api/src/backup"
+	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
+	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
 	"github.com/apimgr/api/src/server"
 )
 
 func handleComplianceMaintenance(command string, args []string, binaryName string) int {
 	if len(args) == 0 {
-		printDataComplianceHelp(binaryName)
+		complianceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance {data export|data delete|compliance report} ..."})
 		return exUsage
 	}
 	if strings.EqualFold(args[0], "help") || args[0] == "--help" {
@@ -34,27 +36,27 @@ func handleComplianceMaintenance(command string, args []string, binaryName strin
 	}
 	cfg, err := config.Load(nil)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to load configuration")
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "configuration load", "error": err.Error()})
 		return exConfig
 	}
 	if _, err := authorizeSensitiveOperationWithWriter(cfg, os.Stderr); err != nil {
-		fmt.Fprintf(os.Stderr, "Authorization failed: %v\n", err)
-		return 77
+		complianceDiagnostic("maintenance_authorization_failed", map[string]string{"error": err.Error()})
+		return exNoPerm
 	}
 	if err := database.InitDatabase(cfg.Server.Database, paths.DataDir()); err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to initialize the database")
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "database initialization", "error": err.Error()})
 		return exUnavailable
 	}
 	defer func() { _ = database.Close() }()
 	auditConfig := cfg.Server.Logs.Audit
 	auditConfig.Keep = cfg.Server.Compliance.EffectiveAuditRetention(auditConfig.Keep)
 	if err := database.ConfigureAuditFile(auditConfig); err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to configure the audit log")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "audit log configuration", "error": err.Error()})
+		return ioFailureExitCode(err)
 	}
 	if err := server.InitLoggerForConfig(cfg); err != nil {
-		fmt.Fprintln(os.Stderr, "Failed to configure logging")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "logging configuration", "error": err.Error()})
+		return ioFailureExitCode(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -78,7 +80,7 @@ func handleComplianceMaintenance(command string, args []string, binaryName strin
 			}
 			return handleDataDelete(ctx, args[1:], binaryName)
 		default:
-			printDataComplianceHelp(binaryName)
+			complianceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance data {export|delete} --owner <prefix>"})
 			return exUsage
 		}
 	case "compliance":
@@ -91,12 +93,16 @@ func handleComplianceMaintenance(command string, args []string, binaryName strin
 			return 0
 		}
 		if strings.ToLower(args[0]) != "report" || len(args) != 1 {
-			printDataComplianceHelp(binaryName)
+			complianceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance compliance report"})
 			return exUsage
 		}
 		return printComplianceReport(ctx, cfg)
 	}
 	return 0
+}
+
+func complianceDiagnostic(key string, values map[string]string) {
+	fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli."+key, values))
 }
 
 func parseOwnerCommandArgs(args []string, allowOutput, allowYes bool) (string, string, bool, error) {
@@ -134,32 +140,31 @@ func parseOwnerCommandArgs(args []string, allowOutput, allowYes bool) (string, s
 func handleDataExport(ctx context.Context, args []string, binaryName string) int {
 	prefix, output, _, err := parseOwnerCommandArgs(args, true, false)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Usage: %s --maintenance data export --owner <prefix> [--output FILE]\n", binaryName)
+		complianceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance data export --owner <prefix> [--output FILE]"})
 		return exUsage
 	}
 	db := database.GetServerDB()
 	data, err := database.ExportOwnerData(ctx, db, prefix)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Owner token prefix was not found or could not be resolved")
-		return exUnavailable
+		return complianceOwnerFailure(prefix, err)
 	}
 	requestID, err := newComplianceRequestID()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Could not create request identifier")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "request ID generation", "error": err.Error()})
+		return 1
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "compliance.data_export_requested", "operator", "", "cli", map[string]any{"owner_id": data.Owner.ID, "request_id": requestID}); err != nil {
-		fmt.Fprintln(os.Stderr, "Could not record the export request")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "export audit recording", "error": err.Error()})
+		return 1
 	}
 	encoded, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Could not encode export data")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "export encoding", "error": err.Error()})
+		return 1
 	}
 	if output == "-" {
 		if _, err := os.Stdout.Write(append(encoded, '\n')); err != nil {
-			fmt.Fprintln(os.Stderr, "Could not write export data")
+			complianceDiagnostic("maintenance_error", map[string]string{"operation": "export output", "error": err.Error()})
 			return ioFailureExitCode(err)
 		}
 	} else {
@@ -168,7 +173,7 @@ func handleDataExport(ctx context.Context, args []string, binaryName string) int
 		}
 		file, err := os.OpenFile(filepath.Clean(output), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Could not create export file")
+			complianceDiagnostic("maintenance_error", map[string]string{"operation": "export file creation", "error": err.Error()})
 			return ioFailureExitCode(err)
 		}
 		if _, err = file.Write(append(encoded, '\n')); err == nil {
@@ -180,13 +185,13 @@ func handleDataExport(ctx context.Context, args []string, binaryName string) int
 		}
 		if err != nil {
 			_ = os.Remove(output)
-			fmt.Fprintln(os.Stderr, "Could not write export file")
+			complianceDiagnostic("maintenance_error", map[string]string{"operation": "export file write", "error": err.Error()})
 			return ioFailureExitCode(err)
 		}
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "compliance.data_export_completed", "operator", "", "cli", map[string]any{"owner_id": data.Owner.ID, "request_id": requestID, "file_size": len(encoded) + 1}); err != nil {
-		fmt.Fprintln(os.Stderr, "Export completed, but the completion event could not be recorded")
-		return ioFailureExitCode(err)
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "export completion audit recording", "error": err.Error()})
+		return 1
 	}
 	if output != "-" {
 		cprintf("Export written: %s\n", output)
@@ -197,13 +202,12 @@ func handleDataExport(ctx context.Context, args []string, binaryName string) int
 func handleDataDelete(ctx context.Context, args []string, binaryName string) int {
 	prefix, _, yes, err := parseOwnerCommandArgs(args, false, true)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Usage: %s --maintenance data delete --owner <prefix> [--yes]\n", binaryName)
+		complianceDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance data delete --owner <prefix> [--yes]"})
 		return exUsage
 	}
 	data, err := database.ExportOwnerData(ctx, database.GetServerDB(), prefix)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Owner token prefix was not found or could not be resolved")
-		return exUnavailable
+		return complianceOwnerFailure(prefix, err)
 	}
 	if !yes && !confirmOwnerDeletion(data.Owner.ID) {
 		cprintln("Deletion cancelled; no data was changed")
@@ -211,26 +215,45 @@ func handleDataDelete(ctx context.Context, args []string, binaryName string) int
 	}
 	requestID, err := newComplianceRequestID()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Could not create request identifier")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "request ID generation", "error": err.Error()})
+		return 1
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "compliance.data_deletion_requested", "operator", "", "cli", map[string]any{"owner_id": data.Owner.ID, "request_id": requestID}); err != nil {
-		fmt.Fprintln(os.Stderr, "Could not record the deletion request")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "deletion audit recording", "error": err.Error()})
+		return 1
 	}
 	ownerID, deletedTokens, deletedResources, err := database.DeleteOwnerByTokenPrefix(ctx, database.GetServerDB(), prefix)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Owner data could not be deleted")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "owner data deletion", "error": err.Error()})
+		if errors.Is(err, database.ErrOwnerPrefixNotFound) {
+			return exNoInput
+		}
+		if errors.Is(err, database.ErrOwnerPrefixAmbiguous) {
+			return exDataErr
+		}
+		return 1
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "compliance.data_deletion_completed", "operator", "", "cli", map[string]any{
 		"owner_id": ownerID, "request_id": requestID, "deleted_count": deletedTokens + deletedResources + 1, "anonymized_count": 0,
 	}); err != nil {
-		fmt.Fprintln(os.Stderr, "Deletion completed, but the completion event could not be recorded")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "deletion completion audit recording", "error": err.Error()})
+		return 1
 	}
 	cprintf("Deleted %d items; anonymized 0 items\n", deletedTokens+deletedResources+1)
 	return 0
+}
+
+func complianceOwnerFailure(prefix string, err error) int {
+	if errors.Is(err, database.ErrOwnerPrefixNotFound) {
+		complianceDiagnostic("maintenance_not_found", map[string]string{"resource": "owner token prefix " + prefix})
+		return exNoInput
+	}
+	if errors.Is(err, database.ErrOwnerPrefixAmbiguous) {
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "owner token prefix lookup", "error": err.Error()})
+		return exDataErr
+	}
+	complianceDiagnostic("maintenance_error", map[string]string{"operation": "owner data lookup", "error": err.Error()})
+	return 1
 }
 
 func confirmOwnerDeletion(ownerID string) bool {
@@ -254,18 +277,18 @@ func printComplianceReport(ctx context.Context, cfg *config.ServerConfig) int {
 	db := database.GetServerDB()
 	summary, err := database.GetComplianceSummary(ctx, db, time.Now().UTC())
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Could not collect compliance summary")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "compliance summary collection", "error": err.Error()})
+		return 1
 	}
 	integrity, auditEntries, err := database.AuditIntegritySummary()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Could not verify audit log integrity")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "audit integrity verification", "error": err.Error()})
+		return 1
 	}
 	backups, backupErr := backup.ListBackups(paths.BackupDir())
 	if backupErr != nil {
-		fmt.Fprintln(os.Stderr, "Could not list backup archives")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "backup archive listing", "error": backupErr.Error()})
+		return ioFailureExitCode(backupErr)
 	}
 	lastBackup := "none"
 	for _, item := range backups {
@@ -289,8 +312,8 @@ func printComplianceReport(ctx context.Context, cfg *config.ServerConfig) int {
 		cprintf("Audit integrity: intact (%d entries)\n", auditEntries)
 	}
 	if err := database.WriteAuditEventWithSource(ctx, "compliance.report_generated", "operator", "", "cli", map[string]any{"report_type": "compliance", "generated_by": "operator"}); err != nil {
-		fmt.Fprintln(os.Stderr, "Could not record report generation")
-		return exUnavailable
+		complianceDiagnostic("maintenance_error", map[string]string{"operation": "report audit recording", "error": err.Error()})
+		return 1
 	}
 	return 0
 }

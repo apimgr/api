@@ -1141,6 +1141,21 @@
     "update_help": "{binary_name} administración de actualizaciones\n\nUso:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (alias)\n  {binary_name} --update --help\n\nComando predeterminado: yes\nVersión: {version}\nRama: stable (predeterminada; --update check lee la configurada)\nÚltima: no consultada\n",
     "tor_help": "Administración de Tor\n\n  {binary_name} --maintenance tor status                 Mostrar estado del servicio oculto\n  {binary_name} --maintenance tor validate               Validar configuración de Tor\n  {binary_name} --maintenance tor restart                Reiniciar Tor\n  {binary_name} --maintenance tor regenerate             Regenerar dirección .onion\n  {binary_name} --maintenance tor vanity start <prefix>  Buscar una dirección personalizada\n  {binary_name} --maintenance tor vanity apply           Aplicar la última dirección encontrada\n  {binary_name} --maintenance tor import-keys <path>     Importar una clave de servicio oculto\n  {binary_name} --maintenance tor --help                 Mostrar esta ayuda\n\nLos comandos que modifican Tor requieren que el servidor esté en ejecución.\n",
     "shell_help": "{binary_name} integración de shell\n\nUso:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSi se omite, SHELL se detecta desde $SHELL.\n",
+    "service_state_unknown": "desconocido",
+    "status_service_state": "Estado del gestor de servicios: {state}\n",
+    "status_process_unknown": "Estado del proceso: desconocido\n",
+    "status_pid_file_error": "Aviso: falló la consulta del archivo PID: {error}\n",
+    "status_pid_running": "{binary_name} está en ejecución (PID {pid})\n",
+    "status_pid_not_running": "{binary_name} no está en ejecución\n",
+    "status_unknown": "Estado del servicio: desconocido\n",
+    "status_config_error": "Error: no se pudo cargar la configuración del servidor: {error}\n",
+    "status_not_running": "El servicio no está en ejecución\n",
+    "status_query_failed": "Error: falló la consulta de salud: {error}\n",
+    "status_invalid_response": "Error: el endpoint de salud devolvió una respuesta no válida: {error}\n",
+    "status_degraded": "El servicio está degradado o no está saludable (estado: {status})\n",
+    "status_not_healthy": "Error: el endpoint de salud informa {status}.\n",
+    "status_running": "El servicio está en ejecución\n",
+    "status_unexpected_http": "Error: el endpoint de salud devolvió HTTP {status}.\n",
     "unknown_service_command": "Error: comando de servicio desconocido {command}. Ejecuta --service --help.\n",
     "service_action_failed": "Error: falló la operación del servicio: {error}\n",
     "unknown_maintenance_command": "Error: comando de mantenimiento desconocido {command}. Ejecuta --maintenance --help.\n",
@@ -1149,7 +1164,40 @@
     "unknown_update_command": "Error: comando de actualización desconocido {command}. Uso: {usage}\n",
     "server_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este binario):\n69 servicio no disponible  74 error de E/S\n75 fallo temporal, reintentar  77 permiso denegado\n78 no se puede usar la configuración\n",
     "service_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este comando):\n69 servicio o recurso necesario no disponible\n77 permiso denegado o autenticación fallida\n",
-    "maintenance_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este comando):\n69 servicio necesario no disponible  74 error de E/S\n77 permiso denegado\n78 no se puede usar la configuración\n"
+    "maintenance_exit_codes": "Códigos de salida (0 éxito, 1 error, 2 uso; códigos superiores que puede devolver este comando):\n69 servicio necesario no disponible  74 error de E/S\n77 permiso denegado\n78 no se puede usar la configuración\n",
+    "maintenance_usage": "Error: uso no válido. Uso: {usage}\n",
+    "maintenance_error": "Error: {operation} falló: {error}\n",
+    "maintenance_not_found": "Error: no se encontró el recurso solicitado: {resource}\n",
+    "maintenance_authorization_failed": "Error: autorización fallida: {error}\n",
+    "maintenance_warning": "Aviso: {operation} falló: {error}\n",
+    "backup_password_unreadable": "Error: no se puede descifrar la contraseña configurada para cifrar copias; restaure server.security.encryption_key antes de crear copias\n",
+    "backup_encryption_required": "Error: el modo de cumplimiento requiere una copia cifrada; configure primero server.backup.encryption_password\n",
+    "backup_archive_password_prompt": "Contraseña de la copia: ",
+    "backup_new_password_prompt": "Nueva contraseña para copias programadas: ",
+    "backup_confirm_password_prompt": "Confirme la nueva contraseña de copias programadas: ",
+    "secret_help": "Rotación de secretos\n\n  {binary_name} --maintenance secret rotate installation_secret\n  {binary_name} --maintenance secret rotate encryption_key\n\nRequiere root o el token del operador (server.token).\ncookie_signing_key y csrf_token_secret se rotan automáticamente y no pueden rotarse manualmente.\n",
+    "secret_operator_token_prompt": "Token del operador: ",
+    "secret_confirmation_prompt": "La rotación de {name} es irreversible. Escriba el nombre del secreto para confirmar: ",
+    "pgp_help": "Administración de claves PGP\n\n  {binary_name} --maintenance pgp generate\n  {binary_name} --maintenance pgp export public [path]\n  {binary_name} --maintenance pgp export private <path>\n  {binary_name} --maintenance pgp verify <file>\n\nLa exportación de claves privadas está restringida y se registra.\n",
+    "pgp_unknown_command": "Error: comando PGP desconocido {command}. Uso: {usage}\n",
+    "pgp_confirmation_prompt": "Escriba {action} para confirmar: ",
+    "pgp_export_reason_prompt": "Motivo para exportar la clave privada: ",
+    "scheduler_config_load_failed": "Error: no se pudo cargar la configuración del planificador: {error}\n",
+    "scheduler_authorization_failed": "Error: autorización del planificador fallida: {error}\n",
+    "scheduler_database_unavailable": "Error: la base de datos del planificador no está disponible: {error}\n",
+    "scheduler_audit_setup_failed": "Error: no se pudo configurar el registro de auditoría del planificador: {error}\n",
+    "scheduler_logging_setup_failed": "Error: no se pudo configurar el registro del planificador: {error}\n",
+    "scheduler_history_failed": "Error: falló la consulta del historial del planificador: {error}\n",
+    "scheduler_audit_failed": "Error: no se pudo escribir el evento de auditoría del planificador: {error}\n",
+    "scheduler_task_run_failed": "Error: la tarea {task} falló: {error}\n",
+    "scheduler_task_required": "Error: la tarea obligatoria {task} no se puede desactivar.\n",
+    "scheduler_config_save_failed": "Error: no se pudo guardar la configuración del planificador: {error}\n",
+    "scheduler_task_update_failed": "Error: no se pudo actualizar la tarea del planificador: {error}\n",
+    "scheduler_task_not_found": "Error: no se encontró la tarea del planificador {task}.\n",
+    "scheduler_task_lookup_failed": "Error: no se pudo leer la tarea del planificador {task}: {error}\n",
+    "scheduler_output_failed": "Error: no se pudo escribir la salida del planificador: {error}\n",
+    "scheduler_usage": "Uso: {binary_name} --maintenance scheduler {list|show <id>|run <id>|enable <id>|disable <id>|history <id>}\n",
+    "backup_unencrypted_warning": "Aviso: la primera copia no estará cifrada. Configure backup.encryption.password en secrets.yml para proteger su contenido.\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",
@@ -2974,11 +3022,26 @@
         "title": "Categorías de herramientas",
         "description": "Elige una categoría para explorar sus herramientas.",
         "items": {
-          "text": {"label": "Herramientas de texto", "description": "Codifica, decodifica, calcula hashes, compara y transforma texto."},
-          "convert": {"label": "Herramientas de conversión", "description": "Convierte unidades, monedas, colores y formatos de datos."},
-          "datetime": {"label": "Fecha y hora", "description": "Explora zonas horarias, marcas de tiempo, calendarios y cálculos de fechas."},
-          "network": {"label": "Herramientas de red", "description": "Inspecciona direcciones IP, DNS, WHOIS, certificados TLS y detalles de red."},
-          "developer": {"label": "Herramientas para desarrolladores", "description": "Usa formateadores, utilidades HTTP y herramientas de desarrollo."}
+          "text": {
+            "label": "Herramientas de texto",
+            "description": "Codifica, decodifica, calcula hashes, compara y transforma texto."
+          },
+          "convert": {
+            "label": "Herramientas de conversión",
+            "description": "Convierte unidades, monedas, colores y formatos de datos."
+          },
+          "datetime": {
+            "label": "Fecha y hora",
+            "description": "Explora zonas horarias, marcas de tiempo, calendarios y cálculos de fechas."
+          },
+          "network": {
+            "label": "Herramientas de red",
+            "description": "Inspecciona direcciones IP, DNS, WHOIS, certificados TLS y detalles de red."
+          },
+          "developer": {
+            "label": "Herramientas para desarrolladores",
+            "description": "Usa formateadores, utilidades HTTP y herramientas de desarrollo."
+          }
         }
       }
     }

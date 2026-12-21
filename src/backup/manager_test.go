@@ -167,6 +167,84 @@ func TestManagerRestoreAppliesAppSecretsPayloadAfterVerification(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(output, "app_secrets.json"))
 }
 
+func TestManagerRestorePersistsBackupPasswordAfterAppSecrets(t *testing.T) {
+	root := t.TempDir()
+	serverYAML := filepath.Join(root, "server.yml")
+	secretsJSON := filepath.Join(root, "app_secrets.json")
+	require.NoError(t, os.WriteFile(serverYAML, []byte("server: restored\n"), 0600))
+	require.NoError(t, os.WriteFile(secretsJSON, []byte("[]\n"), 0600))
+	archive := filepath.Join(t.TempDir(), "restore.tar.gz")
+	_, err := CreateWithOptions(archive, CreateOptions{Kind: KindFull, SnapshotFiles: []SnapshotFile{
+		{ArchivePath: "server.yml", Path: serverYAML},
+		{ArchivePath: "app_secrets.json", Path: secretsJSON},
+	}})
+	require.NoError(t, err)
+	output := t.TempDir()
+	order := []string{}
+	manager := NewManager(BackupManagerOptions{
+		RestoreRoots: []string{output},
+		RestoreAppSecrets: func(context.Context, []byte) error {
+			order = append(order, "app-secrets")
+			return nil
+		},
+		RestoreBackupPassword: func(context.Context) error {
+			order = append(order, "backup-password")
+			data, readErr := os.ReadFile(filepath.Join(output, "server.yml"))
+			if readErr != nil {
+				return readErr
+			}
+			if string(data) != "server: restored\n" {
+				return errors.New("restored file is not installed")
+			}
+			return nil
+		},
+	})
+
+	require.NoError(t, manager.Restore(Caller{FirstRun: true}, archive, ""))
+	assert.Equal(t, []string{"app-secrets", "backup-password"}, order)
+}
+
+func TestManagerRestoreBackupPasswordFailureRollsBackFilesAndAppSecrets(t *testing.T) {
+	root := t.TempDir()
+	serverYAML := filepath.Join(root, "server.yml")
+	secretsJSON := filepath.Join(root, "app_secrets.json")
+	require.NoError(t, os.WriteFile(serverYAML, []byte("server: restored\n"), 0600))
+	require.NoError(t, os.WriteFile(secretsJSON, []byte("[]\n"), 0600))
+	archive := filepath.Join(t.TempDir(), "restore.tar.gz")
+	_, err := CreateWithOptions(archive, CreateOptions{Kind: KindFull, SnapshotFiles: []SnapshotFile{
+		{ArchivePath: "server.yml", Path: serverYAML},
+		{ArchivePath: "app_secrets.json", Path: secretsJSON},
+	}})
+	require.NoError(t, err)
+	output := t.TempDir()
+	serverPath := filepath.Join(output, "server.yml")
+	require.NoError(t, os.WriteFile(serverPath, []byte("server: original\n"), 0600))
+	rollbackCalled := false
+	passwordCallbackCalled := false
+	passwordErr := errors.New("password persistence failed")
+	manager := NewManager(BackupManagerOptions{
+		RestoreRoots: []string{output},
+		RestoreAppSecrets: func(context.Context, []byte) error {
+			return nil
+		},
+		RollbackAppSecrets: func(context.Context) error {
+			rollbackCalled = true
+			return nil
+		},
+		RestoreBackupPassword: func(context.Context) error {
+			passwordCallbackCalled = true
+			return passwordErr
+		},
+	})
+
+	require.ErrorIs(t, manager.Restore(Caller{FirstRun: true}, archive, ""), passwordErr)
+	assert.True(t, passwordCallbackCalled)
+	assert.True(t, rollbackCalled)
+	restored, readErr := os.ReadFile(serverPath)
+	require.NoError(t, readErr)
+	assert.Equal(t, "server: original\n", string(restored))
+}
+
 // Encrypted runs must produce .enc archives that verify with the password.
 func TestManagerRunDailyEncrypted(t *testing.T) {
 	manager, _, _ := newTestManager(t, "correct-horse", config.BackupRetentionConfig{MaxBackups: 1, MaxTotalSize: "0"})

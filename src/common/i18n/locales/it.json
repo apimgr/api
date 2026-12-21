@@ -1148,6 +1148,21 @@
     "update_help": "{binary_name} gestione aggiornamenti\n\nUso:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (alias)\n  {binary_name} --update --help\n\nComando predefinito: yes\nVersione: {version}\nRamo: stable (predefinito; --update check legge quello configurato)\nUltimo: non verificato\n",
     "tor_help": "Gestione Tor\n\n  {binary_name} --maintenance tor status                 Mostra stato servizio nascosto\n  {binary_name} --maintenance tor validate               Convalida configurazione Tor\n  {binary_name} --maintenance tor restart                Riavvia Tor\n  {binary_name} --maintenance tor regenerate             Rigenera indirizzo .onion\n  {binary_name} --maintenance tor vanity start <prefix>  Cerca un indirizzo personalizzato\n  {binary_name} --maintenance tor vanity apply           Applica ultimo indirizzo trovato\n  {binary_name} --maintenance tor import-keys <path>     Importa chiave servizio nascosto\n  {binary_name} --maintenance tor --help                 Mostra questo aiuto\n\nI comandi che modificano Tor richiedono server attivo.\n",
     "shell_help": "{binary_name} integrazione shell\n\nUso:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShell: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSe omessa, SHELL viene rilevata da $SHELL.\n",
+    "service_state_unknown": "sconosciuto",
+    "status_service_state": "Stato del gestore dei servizi: {state}\n",
+    "status_process_unknown": "Stato del processo: sconosciuto\n",
+    "status_pid_file_error": "Avviso: controllo del file PID non riuscito: {error}\n",
+    "status_pid_running": "{binary_name} è in esecuzione (PID {pid})\n",
+    "status_pid_not_running": "{binary_name} non è in esecuzione\n",
+    "status_unknown": "Stato del servizio: sconosciuto\n",
+    "status_config_error": "Errore: impossibile caricare la configurazione del server: {error}\n",
+    "status_not_running": "Il servizio non è in esecuzione\n",
+    "status_query_failed": "Errore: richiesta di stato non riuscita: {error}\n",
+    "status_invalid_response": "Errore: il controllo dello stato ha restituito una risposta non valida: {error}\n",
+    "status_degraded": "Il servizio è degradato o non integro (stato: {status})\n",
+    "status_not_healthy": "Errore: il controllo dello stato segnala {status}.\n",
+    "status_running": "Il servizio è in esecuzione\n",
+    "status_unexpected_http": "Errore: il controllo dello stato ha restituito HTTP {status}.\n",
     "unknown_service_command": "Errore: comando di servizio sconosciuto {command}. Esegui --service --help.\n",
     "service_action_failed": "Errore: operazione del servizio non riuscita: {error}\n",
     "unknown_maintenance_command": "Errore: comando di manutenzione sconosciuto {command}. Esegui --maintenance --help.\n",
@@ -1156,7 +1171,40 @@
     "unknown_update_command": "Errore: comando di aggiornamento sconosciuto {command}. Uso: {usage}\n",
     "server_exit_codes": "Codici di uscita (0 successo, 1 errore, 2 uso; codici superiori restituibili da questo binario):\n69 servizio non disponibile  74 errore I/O\n75 errore temporaneo, riprovare  77 permesso negato\n78 configurazione inutilizzabile\n",
     "service_exit_codes": "Codici di uscita (0 successo, 1 errore, 2 uso; codici superiori restituibili da questo comando):\n69 servizio o risorsa necessaria non disponibile\n77 permesso negato o autenticazione non riuscita\n",
-    "maintenance_exit_codes": "Codici di uscita (0 successo, 1 errore, 2 uso; codici superiori restituibili da questo comando):\n69 servizio necessario non disponibile  74 errore I/O\n77 permesso negato\n78 configurazione inutilizzabile\n"
+    "maintenance_exit_codes": "Codici di uscita (0 successo, 1 errore, 2 uso; codici superiori restituibili da questo comando):\n69 servizio necessario non disponibile  74 errore I/O\n77 permesso negato\n78 configurazione inutilizzabile\n",
+    "maintenance_usage": "Errore: utilizzo non valido. Uso: {usage}\n",
+    "maintenance_error": "Errore: {operation} non riuscita: {error}\n",
+    "maintenance_not_found": "Errore: risorsa richiesta non trovata: {resource}\n",
+    "maintenance_authorization_failed": "Errore: autorizzazione non riuscita: {error}\n",
+    "maintenance_warning": "Avviso: {operation} non riuscita: {error}\n",
+    "backup_password_unreadable": "Errore: impossibile decifrare la password di cifratura dei backup; ripristinare server.security.encryption_key prima di creare backup\n",
+    "backup_encryption_required": "Errore: la modalità di conformità richiede un backup cifrato; impostare prima server.backup.encryption_password\n",
+    "backup_archive_password_prompt": "Password del backup: ",
+    "backup_new_password_prompt": "Nuova password per i backup pianificati: ",
+    "backup_confirm_password_prompt": "Confermare la nuova password dei backup: ",
+    "secret_help": "Rotazione dei segreti\n\n  {binary_name} --maintenance secret rotate installation_secret\n  {binary_name} --maintenance secret rotate encryption_key\n\nRichiede root o il token operatore (server.token).\ncookie_signing_key e csrf_token_secret ruotano automaticamente e non possono essere ruotati manualmente.\n",
+    "secret_operator_token_prompt": "Token operatore: ",
+    "secret_confirmation_prompt": "La rotazione di {name} è irreversibile. Digitare il nome del segreto per confermare: ",
+    "pgp_help": "Gestione delle chiavi PGP\n\n  {binary_name} --maintenance pgp generate\n  {binary_name} --maintenance pgp export public [path]\n  {binary_name} --maintenance pgp export private <path>\n  {binary_name} --maintenance pgp verify <file>\n\nL’esportazione delle chiavi private è limitata e registrata.\n",
+    "pgp_unknown_command": "Errore: comando PGP sconosciuto {command}. Uso: {usage}\n",
+    "pgp_confirmation_prompt": "Digitare {action} per confermare: ",
+    "pgp_export_reason_prompt": "Motivo dell’esportazione della chiave privata: ",
+    "scheduler_config_load_failed": "Errore: impossibile caricare la configurazione dello scheduler: {error}\n",
+    "scheduler_authorization_failed": "Errore: autorizzazione dello scheduler non riuscita: {error}\n",
+    "scheduler_database_unavailable": "Errore: database dello scheduler non disponibile: {error}\n",
+    "scheduler_audit_setup_failed": "Errore: impossibile configurare il registro di audit dello scheduler: {error}\n",
+    "scheduler_logging_setup_failed": "Errore: impossibile configurare i log dello scheduler: {error}\n",
+    "scheduler_history_failed": "Errore: query della cronologia dello scheduler non riuscita: {error}\n",
+    "scheduler_audit_failed": "Errore: impossibile scrivere l’evento di audit dello scheduler: {error}\n",
+    "scheduler_task_run_failed": "Errore: attività {task} non riuscita: {error}\n",
+    "scheduler_task_required": "Errore: l’attività obbligatoria {task} non può essere disabilitata.\n",
+    "scheduler_config_save_failed": "Errore: impossibile salvare la configurazione dello scheduler: {error}\n",
+    "scheduler_task_update_failed": "Errore: impossibile aggiornare l’attività dello scheduler: {error}\n",
+    "scheduler_task_not_found": "Errore: attività dello scheduler {task} non trovata.\n",
+    "scheduler_task_lookup_failed": "Errore: impossibile leggere l’attività dello scheduler {task}: {error}\n",
+    "scheduler_output_failed": "Errore: impossibile scrivere l’output dello scheduler: {error}\n",
+    "scheduler_usage": "Uso: {binary_name} --maintenance scheduler {list|show <id>|run <id>|enable <id>|disable <id>|history <id>}\n",
+    "backup_unencrypted_warning": "Avviso: il primo backup non sarà cifrato. Impostare backup.encryption.password in secrets.yml per proteggere i dati.\n"
   },
   "version": {
     "name_version": "{project_name} {project_version}",
@@ -2981,11 +3029,26 @@
         "title": "Categorie di strumenti",
         "description": "Scegli una categoria per esplorare i relativi strumenti.",
         "items": {
-          "text": {"label": "Strumenti di testo", "description": "Codifica, decodifica, crea hash, confronta e trasforma il testo."},
-          "convert": {"label": "Strumenti di conversione", "description": "Converti unità, valute, colori e formati di dati."},
-          "datetime": {"label": "Data e ora", "description": "Esplora fusi orari, timestamp, calendari e calcoli delle date."},
-          "network": {"label": "Strumenti di rete", "description": "Esamina indirizzi IP, DNS, WHOIS, certificati TLS e dettagli di rete."},
-          "developer": {"label": "Strumenti per sviluppatori", "description": "Usa formattatori, utilità HTTP e strumenti di sviluppo."}
+          "text": {
+            "label": "Strumenti di testo",
+            "description": "Codifica, decodifica, crea hash, confronta e trasforma il testo."
+          },
+          "convert": {
+            "label": "Strumenti di conversione",
+            "description": "Converti unità, valute, colori e formati di dati."
+          },
+          "datetime": {
+            "label": "Data e ora",
+            "description": "Esplora fusi orari, timestamp, calendari e calcoli delle date."
+          },
+          "network": {
+            "label": "Strumenti di rete",
+            "description": "Esamina indirizzi IP, DNS, WHOIS, certificati TLS e dettagli di rete."
+          },
+          "developer": {
+            "label": "Strumenti per sviluppatori",
+            "description": "Usa formattatori, utilità HTTP e strumenti di sviluppo."
+          }
         }
       }
     }

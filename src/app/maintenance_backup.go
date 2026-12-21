@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"os"
@@ -11,12 +12,16 @@ import (
 	"time"
 
 	"github.com/apimgr/api/src/backup"
+	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
+	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
 	"github.com/apimgr/api/src/sysservice"
 	"golang.org/x/term"
 )
+
+var errInvalidBackupPassword = errors.New("backup password is empty or does not match confirmation")
 
 // handleBackup implements `--maintenance backup [filename]` per AI.md PART 21.
 // It drives backup.Manager so the archive format, manifest, SHA-256 checksum,
@@ -25,30 +30,35 @@ import (
 func handleBackup(name string, binaryName string, includeSSL, includeData bool) {
 	cfg, err := config.Load(nil)
 	if err != nil {
-		cprintf("❌ Failed to load configuration: %v\n", err)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "load configuration", "error": err.Error()})
 		os.Exit(exConfig)
 	}
 	if cfg.Server.Backup.EncryptionPasswordUnreadable {
-		cprintln("❌ Configured backup encryption password cannot be decrypted; restore server.security.encryption_key before creating backups")
-		os.Exit(1)
+		backupDiagnostic("backup_password_unreadable", nil)
+		os.Exit(exConfig)
 	}
 
 	if err := database.InitDatabase(cfg.Server.Database, paths.DataDir()); err != nil {
-		cprintf("❌ Failed to initialize database: %v\n", err)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "initialize database", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	defer func() { _ = database.Close() }()
 
-	password, err := resolveBackupPassword(cfg, "Enter backup password: ")
+	password, err := resolveBackupPassword(cfg)
 	if err != nil {
-		cprintf("❌ %v\n", err)
-		os.Exit(1)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "read backup password", "error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
 	}
 
 	manager, err := cliBackupManager(cfg, password, includeSSL, includeData)
 	if err != nil {
-		cprintf("❌ %v\n", err)
-		os.Exit(1)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "prepare backup manager", "error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
+	}
+	if password == "" && !cfg.Server.Compliance.AnyEnabled() {
+		if existing, listErr := backup.ListBackups(manager.Dir()); listErr == nil && len(existing) == 0 {
+			backupDiagnostic("backup_unencrypted_warning", nil)
+		}
 	}
 
 	cprintf("📦 Creating backup in: %s\n", manager.Dir())
@@ -56,11 +66,11 @@ func handleBackup(name string, binaryName string, includeSSL, includeData bool) 
 	path, err := manager.CreateManual(name, time.Now())
 	if err != nil {
 		if errors.Is(err, backup.ErrEncryptionRequired) {
-			cprintln("❌ Compliance mode requires an encrypted backup; set server.backup.encryption_password first")
-			os.Exit(1)
+			backupDiagnostic("backup_encryption_required", nil)
+			os.Exit(exConfig)
 		}
-		cprintf("❌ Backup failed: %v\n", err)
-		os.Exit(1)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "create backup", "error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
 	}
 
 	cprintln("✅ Backup created and verified")
@@ -68,7 +78,7 @@ func handleBackup(name string, binaryName string, includeSSL, includeData bool) 
 	cprintf("   Encrypted: %t\n", manager.Encrypted())
 
 	if _, err := manager.Cleanup(); err != nil {
-		cprintf("⚠️ Retention sweep failed: %v\n", err)
+		backupDiagnostic("maintenance_warning", map[string]string{"operation": "run backup retention", "error": err.Error()})
 	}
 }
 
@@ -79,39 +89,53 @@ func handleBackup(name string, binaryName string, includeSSL, includeData bool) 
 func handleRestore(restorePath string, binaryName string) {
 	cfg, err := config.Load(nil)
 	if err != nil {
-		cprintf("❌ Failed to load configuration: %v\n", err)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "load configuration", "error": err.Error()})
 		os.Exit(exConfig)
+	}
+	if _, err := os.Stat(restorePath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			backupDiagnostic("maintenance_not_found", map[string]string{"resource": "backup archive"})
+		} else {
+			backupDiagnostic("maintenance_error", map[string]string{"operation": "read backup archive", "error": err.Error()})
+		}
+		os.Exit(backupFailureExitCode(err))
 	}
 
 	// The first-run check reads the database location before Init, since Init
 	// itself creates an empty server.db and would erase the distinction.
 	firstRun := databaseIsEmpty(cfg)
 
+	caller, err := restoreCaller(cfg, restorePath, firstRun)
+	if err != nil {
+		backupDiagnostic("maintenance_authorization_failed", map[string]string{"error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
+	}
+
+	password := ""
+	newBackupPassword := ""
+	if backup.RequiresPassword(restorePath) {
+		password, err = archivePassword()
+		if err != nil {
+			backupDiagnostic("maintenance_error", map[string]string{"operation": "read backup password", "error": err.Error()})
+			os.Exit(backupFailureExitCode(err))
+		}
+		newBackupPassword, err = restoredBackupPassword()
+		if err != nil {
+			backupDiagnostic("maintenance_error", map[string]string{"operation": "read new scheduled-backup password", "error": err.Error()})
+			os.Exit(backupFailureExitCode(err))
+		}
+	}
+
 	if err := database.InitDatabase(cfg.Server.Database, paths.DataDir()); err != nil {
-		cprintf("❌ Failed to initialize database: %v\n", err)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "initialize database", "error": err.Error()})
 		os.Exit(exUnavailable)
 	}
 	defer func() { _ = database.Close() }()
 
-	caller, err := restoreCaller(cfg, restorePath, firstRun)
+	manager, err := cliBackupManager(cfg, password, false, false, newBackupPassword)
 	if err != nil {
-		cprintf("❌ %v\n", err)
-		os.Exit(1)
-	}
-
-	password := ""
-	if backup.RequiresPassword(restorePath) {
-		password, err = promptPassword("Enter backup password: ")
-		if err != nil {
-			cprintf("❌ %v\n", err)
-			os.Exit(1)
-		}
-	}
-
-	manager, err := cliBackupManager(cfg, password, false, false)
-	if err != nil {
-		cprintf("❌ %v\n", err)
-		os.Exit(1)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "prepare backup manager", "error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
 	}
 
 	cprintf("📥 Restoring from: %s\n", restorePath)
@@ -120,14 +144,14 @@ func handleRestore(restorePath string, binaryName string) {
 	if err := manager.Restore(caller, restorePath, password); err != nil {
 		switch {
 		case errors.Is(err, backup.ErrRestoreDenied), errors.Is(err, backup.ErrOperatorTokenUnset):
-			cprintf("❌ %v\n", err)
-			os.Exit(exUsage)
+			backupDiagnostic("maintenance_authorization_failed", map[string]string{"error": err.Error()})
+			os.Exit(exNoPerm)
 		case errors.Is(err, backup.ErrRestoreNotConfirmed):
 			cprintln("Aborted; nothing was restored.")
 			os.Exit(0)
 		default:
-			cprintf("❌ Restore failed: %v\n", err)
-			os.Exit(1)
+			backupDiagnostic("maintenance_error", map[string]string{"operation": "restore backup", "error": err.Error()})
+			os.Exit(backupFailureExitCode(err))
 		}
 	}
 
@@ -139,41 +163,41 @@ func handleRestore(restorePath string, binaryName string) {
 // configuration data, including the backed-up security PGP keypair.
 func handleBackupTest(args []string, binaryName string) {
 	if len(args) > 1 {
-		cprintf("❌ Usage: %s --maintenance backup test [file]\n", binaryName)
+		backupDiagnostic("maintenance_usage", map[string]string{"usage": binaryName + " --maintenance backup test [file]"})
 		os.Exit(exUsage)
 	}
 	backupDir := paths.BackupDir()
 	files, err := backup.ListBackups(backupDir)
 	if err != nil {
-		cprintf("❌ Failed to list backups: %v\n", err)
-		os.Exit(exUnavailable)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "list backup archives", "error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
 	}
 	password := ""
 	if len(args) == 1 {
 		if backup.IsEncryptedName(args[0]) {
-			password, err = promptPassword("Enter backup password: ")
+			password, err = archivePassword()
 			if err != nil {
-				cprintf("❌ %v\n", err)
-				os.Exit(exUsage)
+				backupDiagnostic("maintenance_error", map[string]string{"operation": "read backup password", "error": err.Error()})
+				os.Exit(backupFailureExitCode(err))
 			}
 		}
 		if err := verifyBackupWithBase(args[0], files, password); err != nil {
-			cprintf("❌ Backup test failed: %v\n", err)
-			os.Exit(1)
+			backupDiagnostic("maintenance_error", map[string]string{"operation": "verify backup", "error": err.Error()})
+			os.Exit(backupFailureExitCode(err))
 		}
 		cprintln("✅ Backup verified: archive integrity, checksum, database, and PGP keypair (when present)")
 		return
 	}
 	if len(files) == 0 {
-		cprintln("❌ No backup archives were found")
-		os.Exit(exUnavailable)
+		backupDiagnostic("maintenance_not_found", map[string]string{"resource": "backup archive"})
+		os.Exit(exNoInput)
 	}
 	for _, file := range files {
 		if file.Encrypted {
-			password, err = promptPassword("Enter backup password: ")
+			password, err = archivePassword()
 			if err != nil {
-				cprintf("❌ %v\n", err)
-				os.Exit(exUsage)
+				backupDiagnostic("maintenance_error", map[string]string{"operation": "read backup password", "error": err.Error()})
+				os.Exit(backupFailureExitCode(err))
 			}
 			break
 		}
@@ -183,8 +207,8 @@ func handleBackupTest(args []string, binaryName string) {
 	for _, candidate := range files {
 		manifest, verifyErr := backup.Verify(candidate.Path, password)
 		if verifyErr != nil {
-			cprintf("❌ Cannot select newest backup; %s failed verification: %v\n", candidate.Name, verifyErr)
-			os.Exit(1)
+			backupDiagnostic("maintenance_error", map[string]string{"operation": "verify backup " + candidate.Name, "error": verifyErr.Error()})
+			os.Exit(backupFailureExitCode(verifyErr))
 		}
 		if newestManifest == nil || manifest.CreatedAt.After(newestManifest.CreatedAt) {
 			newest = candidate
@@ -192,8 +216,8 @@ func handleBackupTest(args []string, binaryName string) {
 		}
 	}
 	if err := verifyBackupWithBase(newest.Path, files, password); err != nil {
-		cprintf("❌ Backup test failed for %s: %v\n", newest.Name, err)
-		os.Exit(1)
+		backupDiagnostic("maintenance_error", map[string]string{"operation": "verify backup " + newest.Name, "error": err.Error()})
+		os.Exit(backupFailureExitCode(err))
 	}
 	cprintf("✅ Newest backup verified (%s, snapshot %s): archive integrity, checksum, database, and PGP keypair (when present)\n",
 		newest.Name, newestManifest.CreatedAt.UTC().Format(time.RFC3339))
@@ -215,7 +239,39 @@ func verifyBackupWithBase(path string, files []backup.File, password string) err
 			return nil
 		}
 	}
-	return fmt.Errorf("incremental base %s is missing from the backup directory", manifest.BaseBackup)
+	return fmt.Errorf("incremental base %s is missing from the backup directory: %w", manifest.BaseBackup, os.ErrNotExist)
+}
+
+func backupDiagnostic(key string, values map[string]string) {
+	fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli."+key, values))
+}
+
+func backupFailureExitCode(err error) int {
+	switch {
+	case errors.Is(err, backup.ErrRestoreDenied), errors.Is(err, backup.ErrOperatorTokenUnset), errors.Is(err, os.ErrPermission):
+		return exNoPerm
+	case errors.Is(err, config.ErrBackupPasswordUnreadable), errors.Is(err, backup.ErrEncryptionRequired):
+		return exConfig
+	case errors.Is(err, errInvalidBackupPassword):
+		return exDataErr
+	case errors.Is(err, os.ErrNotExist):
+		return exNoInput
+	}
+	if strings.Contains(err.Error(), "invalid server.restore configuration") {
+		return exConfig
+	}
+	var verificationErr *backup.VerificationError
+	if errors.As(err, &verificationErr) {
+		if verificationErr.Check == backup.CheckDecrypt {
+			return exNoPerm
+		}
+		return exDataErr
+	}
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return exIOErr
+	}
+	return 1
 }
 
 // restoreCaller assembles the identity evidence PART 21's authorization matrix
@@ -277,7 +333,7 @@ func confirmRestore(restorePath string) bool {
 // cliBackupManager builds the Manager the maintenance commands drive. The
 // backup directory is resolved once here and cached by the Manager, matching
 // the scheduler's wiring so both paths write and prune the same directory.
-func cliBackupManager(cfg *config.ServerConfig, password string, includeSSL, includeData bool) (*backup.Manager, error) {
+func cliBackupManager(cfg *config.ServerConfig, password string, includeSSL, includeData bool, restoredPassword ...string) (*backup.Manager, error) {
 	sources, supplementalSources, err := backup.SourcesWithConfig(cfg, paths.ConfigDir(), paths.DataDir(), includeSSL, includeData)
 	if err != nil {
 		return nil, fmt.Errorf("resolve backup sources: %w", err)
@@ -326,6 +382,21 @@ func cliBackupManager(cfg *config.ServerConfig, password string, includeSSL, inc
 			_ = database.Close()
 			return database.InitDatabase(cfg.Server.Database, paths.DataDir())
 		},
+		RestoreBackupPassword: func(context.Context) error {
+			if len(restoredPassword) == 0 || restoredPassword[0] == "" {
+				return nil
+			}
+			restored, err := config.Load(nil)
+			if err != nil {
+				return fmt.Errorf("load restored configuration: %w", err)
+			}
+			restored.Server.Backup.EncryptionPassword = restoredPassword[0]
+			restored.Server.Backup.EncryptionPasswordUnreadable = false
+			if err := config.Save(restored); err != nil {
+				return fmt.Errorf("save restored scheduled-backup password: %w", err)
+			}
+			return nil
+		},
 		RestoreRoots:      backup.RestoreRoots(paths.ConfigDir(), paths.DataDir(), includeSSL, includeData),
 		Password:          password,
 		Retention:         cfg.Server.Backup.Retention,
@@ -369,7 +440,7 @@ func cliBackupAudit() backup.AuditFunc {
 		}
 		payload["source"] = "maintenance_cli"
 		if err := database.WriteAuditEvent(context.Background(), event, actor, "", payload); err != nil {
-			cprintf("⚠️ Audit entry for %s failed: %v\n", event, err)
+			backupDiagnostic("maintenance_warning", map[string]string{"operation": "record backup audit event " + event, "error": err.Error()})
 		}
 	}
 }
@@ -385,20 +456,53 @@ func cliActor() string {
 	return "unknown"
 }
 
-// resolveBackupPassword returns the configured encryption password, prompting
-// interactively when encryption is required but no password is stored. PART 21
-// forbids a password CLI flag, so the prompt is the only interactive source.
-func resolveBackupPassword(cfg *config.ServerConfig, prompt string) (string, error) {
+// resolveBackupPassword returns the configured password for backup creation.
+// PART 21 forbids prompting during backup; missing passwords leave backups
+// unencrypted unless compliance mode rejects the operation.
+func resolveBackupPassword(cfg *config.ServerConfig) (string, error) {
 	if cfg != nil && cfg.Server.Backup.EncryptionPasswordUnreadable {
 		return "", config.ErrBackupPasswordUnreadable
 	}
 	if cfg.Server.Backup.EncryptionPassword != "" {
 		return cfg.Server.Backup.EncryptionPassword, nil
 	}
-	if !cfg.Server.Backup.Encryption.Enabled && !cfg.Server.Compliance.AnyEnabled() {
-		return "", nil
+	return "", nil
+}
+
+// archivePassword uses the command-scoped environment value when present;
+// otherwise, PART 21 permits an interactive prompt for encrypted archives.
+func archivePassword() (string, error) {
+	if password, ok := os.LookupEnv(strings.ToUpper(paths.ProjectName) + "_BACKUP_PASSWORD"); ok {
+		if password == "" {
+			return "", errInvalidBackupPassword
+		}
+		return password, nil
 	}
-	return promptPassword(prompt)
+	return promptPassword(i18n.Translate(appmode.GetLang(), "cli.backup_archive_password_prompt"))
+}
+
+func restoredBackupPassword() (string, error) {
+	if password, ok := os.LookupEnv(strings.ToUpper(paths.ProjectName) + "_BACKUP_PASSWORD_NEW"); ok {
+		if password == "" {
+			return "", errInvalidBackupPassword
+		}
+		return password, nil
+	}
+	password, err := promptPassword(i18n.Translate(appmode.GetLang(), "cli.backup_new_password_prompt"))
+	if err != nil {
+		return "", err
+	}
+	if password == "" {
+		return "", errInvalidBackupPassword
+	}
+	confirmation, err := promptPassword(i18n.Translate(appmode.GetLang(), "cli.backup_confirm_password_prompt"))
+	if err != nil {
+		return "", err
+	}
+	if len(password) != len(confirmation) || subtle.ConstantTimeCompare([]byte(password), []byte(confirmation)) != 1 {
+		return "", errInvalidBackupPassword
+	}
+	return password, nil
 }
 
 // promptPassword reads a secret from the terminal without echoing it.
