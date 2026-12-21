@@ -383,20 +383,60 @@ func httpConditionalStatus(r *http.Request, etag string, lastModified time.Time)
 }
 
 func entityTagListMatches(header, current string, weakComparison bool) bool {
-	for _, candidate := range strings.Split(header, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "*" {
-			return true
+	index := skipEntityTagWhitespace(header, 0)
+	if index < len(header) && header[index] == '*' {
+		return skipEntityTagWhitespace(header, index+1) == len(header)
+	}
+
+	matched := false
+	for index < len(header) {
+		index = skipEntityTagWhitespace(header, index)
+		for index < len(header) && header[index] == ',' {
+			index = skipEntityTagWhitespace(header, index+1)
 		}
-		weak := strings.HasPrefix(candidate, "W/")
+		if index == len(header) {
+			return matched
+		}
+
+		weak := strings.HasPrefix(header[index:], "W/")
 		if weak {
-			candidate = strings.TrimPrefix(candidate, "W/")
+			index += len("W/")
 		}
+		if index == len(header) || header[index] != '"' {
+			return false
+		}
+		start := index
+		index++
+		for index < len(header) && header[index] != '"' {
+			if !validEntityTagCharacter(header[index]) {
+				return false
+			}
+			index++
+		}
+		if index == len(header) {
+			return false
+		}
+		candidate := header[start : index+1]
 		if candidate == current && (weakComparison || !weak) {
-			return true
+			matched = true
+		}
+		index = skipEntityTagWhitespace(header, index+1)
+		if index < len(header) && header[index] != ',' {
+			return false
 		}
 	}
-	return false
+	return matched
+}
+
+func skipEntityTagWhitespace(value string, index int) int {
+	for index < len(value) && (value[index] == ' ' || value[index] == '\t') {
+		index++
+	}
+	return index
+}
+
+func validEntityTagCharacter(value byte) bool {
+	return value == 0x21 || value >= 0x23 && value <= 0x7e || value >= 0x80
 }
 
 func cleanXMLValues(document any) any {

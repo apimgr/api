@@ -185,6 +185,33 @@ func TestRFC9110Section1311IfMatchUsesStrongComparisonAndTagLists(t *testing.T) 
 	}
 }
 
+func TestRFC9110Sections5612And8832And1311And1312EntityTagsAllowOpaqueCommas(t *testing.T) {
+	modified := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
+	entityTag := `"opaque,tag"`
+	tests := []struct {
+		name   string
+		method string
+		header string
+		value  string
+		status int
+	}{
+		{name: "If-Match compares comma in opaque tag strongly", method: http.MethodGet, header: "If-Match", value: entityTag, status: 0},
+		{name: "If-Match finds comma tag inside list", method: http.MethodGet, header: "If-Match", value: `"other",` + entityTag, status: 0},
+		{name: "If-Match tolerates empty list members", method: http.MethodGet, header: "If-Match", value: `,,` + entityTag + `,,,`, status: 0},
+		{name: "If-Match retains strong comparison", method: http.MethodGet, header: "If-Match", value: `W/` + entityTag, status: http.StatusPreconditionFailed},
+		{name: "If-None-Match compares comma tag weakly", method: http.MethodGet, header: "If-None-Match", value: `W/` + entityTag, status: http.StatusNotModified},
+		{name: "If-None-Match finds comma tag inside list", method: http.MethodGet, header: "If-None-Match", value: `"other",` + entityTag, status: http.StatusNotModified},
+		{name: "If-None-Match tolerates empty list members", method: http.MethodGet, header: "If-None-Match", value: `,,` + entityTag + `,,,`, status: http.StatusNotModified},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/resource", nil)
+			request.Header.Set(test.header, test.value)
+			require.Equal(t, test.status, httpConditionalStatus(request, entityTag, modified))
+		})
+	}
+}
+
 func TestRFC9110Section1314IfUnmodifiedSincePreconditionFailure(t *testing.T) {
 	modified := time.Date(2026, time.December, 19, 12, 0, 0, 500_000_000, time.UTC)
 	document := atomDocument{
