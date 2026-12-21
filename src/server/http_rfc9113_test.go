@@ -1518,6 +1518,69 @@ func TestRFC7541Section42HeaderTableSizeChangeIsSignaledAfterSettingsAck(t *test
 	}
 }
 
+func TestRFC7541Section42MultipleHeaderTableSizeChangesSignalMinimumAndFinal(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	framer.ReadMetaHeaders = nil
+
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	for _, tableSize := range []uint32{0, 64} {
+		require.NoError(t, framer.WriteSettings(http2.Setting{
+			ID:  http2.SettingHeaderTableSize,
+			Val: tableSize,
+		}))
+		readRFC9113SettingsAck(t, framer)
+	}
+
+	var requestBlock bytes.Buffer
+	encoder := hpack.NewEncoder(&requestBlock)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: requestBlock.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	var responseBlock []byte
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.HeadersFrame:
+			if frame.StreamID != 1 {
+				continue
+			}
+			responseBlock = append(responseBlock, frame.HeaderBlockFragment()...)
+			if frame.HeadersEnded() {
+				require.GreaterOrEqual(t, len(responseBlock), 3)
+				require.Equal(t, []byte{0x20, 0x3f, 0x21}, responseBlock[:3], "the first response header block must signal the smallest and final table sizes")
+				return
+			}
+		case *http2.ContinuationFrame:
+			if frame.StreamID != 1 {
+				continue
+			}
+			responseBlock = append(responseBlock, frame.HeaderBlockFragment()...)
+			if frame.HeadersEnded() {
+				require.GreaterOrEqual(t, len(responseBlock), 3)
+				require.Equal(t, []byte{0x20, 0x3f, 0x21}, responseBlock[:3], "the first response header block must signal the smallest and final table sizes")
+				return
+			}
+		}
+	}
+}
+
 func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
