@@ -87,6 +87,51 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 	require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
 }
 
+func TestRFC9113Section42FrameExceedingMaximumCausesFrameSizeError(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS12,
+		NextProtos:         []string{"h2"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.Equal(t, "h2", connection.ConnectionState().NegotiatedProtocol)
+	require.NoError(t, connection.SetDeadline(time.Now().Add(5*time.Second)))
+	_, err = io.WriteString(connection, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+	require.NoError(t, err)
+	framer := http2.NewFramer(connection, connection)
+	require.NoError(t, framer.WriteSettings())
+	frame, err := framer.ReadFrame()
+	require.NoError(t, err)
+	serverSettings, ok := frame.(*http2.SettingsFrame)
+	require.True(t, ok, "server must send its initial SETTINGS frame")
+	maxFrameSize := uint32(1 << 14)
+	require.NoError(t, serverSettings.ForeachSetting(func(setting http2.Setting) error {
+		if setting.ID == http2.SettingMaxFrameSize {
+			maxFrameSize = setting.Val
+		}
+		return nil
+	}))
+	require.GreaterOrEqual(t, maxFrameSize, uint32(1<<14))
+	require.LessOrEqual(t, maxFrameSize, uint32((1<<24)-1))
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteRawFrame(http2.FrameData, 0, 1, make([]byte, int(maxFrameSize)+1)))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeFrameSize, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section811MalformedRequestUsesStreamErrorAndConnectionSurvives(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
