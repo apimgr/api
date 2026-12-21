@@ -246,6 +246,7 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 
 	tests := []struct {
 		name         string
+		rangeValue   string
 		ifRange      string
 		status       int
 		contentRange string
@@ -253,6 +254,7 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 	}{
 		{
 			name:         "matching date applies range",
+			rangeValue:   "bytes=0-1",
 			ifRange:      lastModified,
 			status:       http.StatusPartialContent,
 			contentRange: "bytes 0-1/11",
@@ -260,20 +262,29 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 		},
 		{
 			name:         "matching strong entity tag applies range",
+			rangeValue:   "bytes=0-1",
 			ifRange:      etag,
 			status:       http.StatusPartialContent,
 			contentRange: "bytes 0-1/11",
 			body:         "cl",
 		},
 		{
-			name:    "weak entity tag ignores range",
-			ifRange: "W/" + etag,
-			status:  http.StatusOK,
-			body:    "cli release",
+			name:       "weak entity tag ignores range",
+			rangeValue: "bytes=0-1",
+			ifRange:    "W/" + etag,
+			status:     http.StatusOK,
+			body:       "cli release",
 		},
 		{
-			name:    "mismatching date ignores range",
-			ifRange: "Sun, 06 Nov 1994 08:49:37 GMT",
+			name:       "mismatching date ignores range",
+			rangeValue: "bytes=0-1",
+			ifRange:    "Sun, 06 Nov 1994 08:49:37 GMT",
+			status:     http.StatusOK,
+			body:       "cli release",
+		},
+		{
+			name:    "If-Range without Range is ignored",
+			ifRange: lastModified,
 			status:  http.StatusOK,
 			body:    "cli release",
 		},
@@ -283,7 +294,9 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			request, err := http.NewRequest(http.MethodGet, url, nil)
 			require.NoError(t, err)
-			request.Header.Set("Range", "bytes=0-1")
+			if test.rangeValue != "" {
+				request.Header.Set("Range", test.rangeValue)
+			}
 			request.Header.Set("If-Range", test.ifRange)
 			response, err := client.Do(request)
 			require.NoError(t, err)
