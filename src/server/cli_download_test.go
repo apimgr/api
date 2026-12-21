@@ -48,7 +48,7 @@ func TestCLIBinaryDownloadRequiresBearerWhenConfigured(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "TOKEN_REVOKED")
 }
 
-func TestRFC9110Section141And1537CLIBinaryRangeRequests(t *testing.T) {
+func TestRFC9110Sections932And141And142And1537CLIBinaryRangeRequests(t *testing.T) {
 	dir, filename := writeCLIDownloadFixture(t)
 	httpServer := newCLIDownloadHTTPServer(t, dir, false)
 	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
@@ -99,9 +99,9 @@ func TestRFC9110Section141And1537CLIBinaryRangeRequests(t *testing.T) {
 	_, err = io.Copy(io.Discard, headRangeResponse.Body)
 	require.NoError(t, err)
 	require.NoError(t, headRangeResponse.Body.Close())
-	require.Equal(t, rangedResponse.StatusCode, headRangeResponse.StatusCode)
-	require.Equal(t, rangedResponse.Header.Get("Content-Range"), headRangeResponse.Header.Get("Content-Range"))
-	require.Equal(t, rangedResponse.Header.Get("Content-Length"), headRangeResponse.Header.Get("Content-Length"))
+	require.Equal(t, http.StatusOK, headRangeResponse.StatusCode)
+	require.Empty(t, headRangeResponse.Header.Get("Content-Range"))
+	require.Equal(t, getResponse.Header.Get("Content-Length"), headRangeResponse.Header.Get("Content-Length"))
 
 	var updateEventsAfterRange int
 	require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM audit_log WHERE event = ?", "cli.update_started").Scan(&updateEventsAfterRange))
