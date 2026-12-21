@@ -1336,6 +1336,71 @@ func TestRFC9113Section511ClientStreamIDsMustBeOdd(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section512ConcurrentStreamLimitIsEnforced(t *testing.T) {
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		started <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetHTTP2(true)
+	server.Config.Protocols = protocols
+	server.Config.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 1}
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+
+	_, framer, settings := openRFC9113ConnectionWithSettings(t, server.Listener.Addr().String())
+	concurrentStreams := uint32(0)
+	require.NoError(t, settings.ForeachSetting(func(setting http2.Setting) error {
+		if setting.ID == http2.SettingMaxConcurrentStreams {
+			concurrentStreams = setting.Val
+		}
+		return nil
+	}))
+	require.Equal(t, uint32(1), concurrentStreams)
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	writeRequest := func(streamID uint32) {
+		block.Reset()
+		for _, field := range []hpack.HeaderField{
+			{Name: ":method", Value: http.MethodGet},
+			{Name: ":scheme", Value: "https"},
+			{Name: ":authority", Value: "example.test"},
+			{Name: ":path", Value: "/"},
+		} {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+		}))
+	}
+	writeRequest(1)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first request did not reach the handler")
+	}
+	writeRequest(3)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		reset, ok := frame.(*http2.RSTStreamFrame)
+		if !ok || reset.StreamID != 3 {
+			continue
+		}
+		require.Contains(t, []http2.ErrCode{http2.ErrCodeProtocol, http2.ErrCodeRefusedStream}, reset.ErrCode)
+		break
+	}
+	require.Empty(t, started, "stream over the advertised limit must not reach the handler")
+}
+
 func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
