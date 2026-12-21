@@ -856,6 +856,74 @@ func TestRFC9113Section69WindowUpdateMustBeFourBytes(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section69DataExceedingStreamWindowCausesFlowControlError(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(started)
+		<-release
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(func() {
+		close(release)
+		server.Close()
+	})
+
+	_, framer, settings := openRFC9113ConnectionWithSettings(t, server.Listener.Addr().String())
+	streamWindow := uint32(65535)
+	require.NoError(t, settings.ForeachSetting(func(setting http2.Setting) error {
+		if setting.ID == http2.SettingInitialWindowSize {
+			streamWindow = setting.Val
+		}
+		return nil
+	}))
+	require.NoError(t, framer.WriteSettingsAck())
+	readRFC9113SettingsAck(t, framer)
+	require.NoError(t, framer.WriteWindowUpdate(0, streamWindow+1))
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodPost},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true,
+	}))
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request handler did not start")
+	}
+
+	remaining := streamWindow + 1
+	for remaining > 0 {
+		payloadSize := remaining
+		if payloadSize > 1<<14 {
+			payloadSize = 1 << 14
+		}
+		require.NoError(t, framer.WriteData(1, false, make([]byte, payloadSize)))
+		remaining -= payloadSize
+	}
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		rst, ok := frame.(*http2.RSTStreamFrame)
+		if ok && rst.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeFlowControl, rst.ErrCode)
+			return
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("expected stream FLOW_CONTROL_ERROR, got connection error %v", goAway.ErrCode)
+		}
+	}
+}
+
 func TestRFC9113Section62HeadersOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
@@ -1702,6 +1770,11 @@ func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *t
 }
 
 func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Framer) {
+	connection, framer, _ := openRFC9113ConnectionWithSettings(t, address)
+	return connection, framer
+}
+
+func openRFC9113ConnectionWithSettings(t *testing.T, address string) (*tls.Conn, *http2.Framer, *http2.SettingsFrame) {
 	t.Helper()
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address, &tls.Config{
 		InsecureSkipVerify: true,
@@ -1717,9 +1790,11 @@ func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Fram
 	framer := http2.NewFramer(connection, connection)
 	framer.ReadMetaHeaders = hpack.NewDecoder(4096, nil)
 	require.NoError(t, framer.WriteSettings())
-	_, err = framer.ReadFrame()
+	frame, err := framer.ReadFrame()
 	require.NoError(t, err)
-	return connection, framer
+	settings, ok := frame.(*http2.SettingsFrame)
+	require.True(t, ok, "server must send its initial SETTINGS frame")
+	return connection, framer, settings
 }
 
 func readRFC9113Response(t *testing.T, framer *http2.Framer, streamID uint32) {
