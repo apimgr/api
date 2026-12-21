@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,82 @@ func TestRFC9110Section113PrimaryOwnerCredentialBearerChallenges(t *testing.T) {
 			require.False(t, ok)
 			require.Equal(t, http.StatusUnauthorized, recorder.Code)
 			require.Equal(t, test.want, recorder.Header().Get("WWW-Authenticate"))
+		})
+	}
+	t.Run("rate limiting is not padded", func(t *testing.T) {
+		handler := authResponseTimeFloorMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		request := httptest.NewRequest(http.MethodGet, APIBasePath(cfg)+"/server/auth/check", nil)
+		recorder := httptest.NewRecorder()
+		started := time.Now()
+		handler.ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusTooManyRequests, recorder.Code)
+		require.Less(t, time.Since(started), credentialResponseTimeFloor)
+	})
+}
+
+func TestOwnerTokenResponseTimingFloorAndParity(t *testing.T) {
+	cfg := newTestConfig(t)
+	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
+	t.Cleanup(func() { require.NoError(t, database.Close()) })
+	require.NoError(t, database.EnsureAppSecrets(t.Context()))
+	token, _, err := database.IssueOwnerToken(t.Context(), database.GetServerDB(), ownerEncryptionKey(cfg))
+	require.NoError(t, err)
+
+	median := func(durations []time.Duration) time.Duration {
+		sort.Slice(durations, func(left, right int) bool { return durations[left] < durations[right] })
+		return (durations[99] + durations[100]) / 2
+	}
+	for _, endpoint := range []struct {
+		name    string
+		path    string
+		handler http.Handler
+	}{
+		{
+			name:    "owner token management",
+			path:    APIBasePath(cfg) + "/server/preferences/tokens",
+			handler: apiOwnerTokensHandler(cfg),
+		},
+		{
+			name:    "auth check direct database validation",
+			path:    APIBasePath(cfg) + "/server/auth/check",
+			handler: authCheckAPIHandler(cfg),
+		},
+	} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			handler := authResponseTimeFloorMiddleware(endpoint.handler)
+			validDurations := make([]time.Duration, 0, 200)
+			invalidDurations := make([]time.Duration, 0, 200)
+			for range 200 {
+				for _, outcome := range []struct {
+					token     string
+					status    int
+					durations *[]time.Duration
+				}{
+					{token: token, status: http.StatusOK, durations: &validDurations},
+					{token: "invalid-owner-token", status: http.StatusUnauthorized, durations: &invalidDurations},
+				} {
+					request := httptest.NewRequest(http.MethodGet, endpoint.path, nil)
+					request.Header.Set("Authorization", "Bearer "+outcome.token)
+					recorder := httptest.NewRecorder()
+					started := time.Now()
+					handler.ServeHTTP(recorder, request)
+					elapsed := time.Since(started)
+					require.Equal(t, outcome.status, recorder.Code)
+					*outcome.durations = append(*outcome.durations, elapsed)
+				}
+			}
+
+			validMedian := median(validDurations)
+			invalidMedian := median(invalidDurations)
+			require.GreaterOrEqual(t, validMedian, credentialResponseTimeFloor)
+			require.GreaterOrEqual(t, invalidMedian, credentialResponseTimeFloor)
+			difference := validMedian - invalidMedian
+			if difference < 0 {
+				difference = -difference
+			}
+			require.LessOrEqual(t, difference, 25*time.Millisecond)
 		})
 	}
 }

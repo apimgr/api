@@ -899,10 +899,6 @@ if ('serviceWorker' in navigator) {
         });
       });
 
-      // Check for a new service worker once an hour while the app is open
-      setInterval(function() {
-        registration.update();
-      }, 60 * 60 * 1000);
     } catch (error) {
       // Service worker is an enhancement only - failure is not fatal
     }

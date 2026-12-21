@@ -109,6 +109,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	r.Use(allowlistMiddleware(cfg))
 	r.Use(abuseDetectionMiddleware(cfg))
 	r.Use(blocklistMiddleware(cfg))
+	r.Use(authResponseTimeFloorMiddleware)
 	r.Use(RateLimitMiddleware(cfg))
 	r.Use(geoIPMiddleware(cfg))
 	r.Use(corsMiddleware(cfg, r))
