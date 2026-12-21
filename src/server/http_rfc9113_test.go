@@ -738,6 +738,28 @@ func TestRFC9113Section610InterleavedFrameDuringHeaderBlockCausesProtocolError(t
 	}
 }
 
+func TestRFC9113Section610ContinuationOnDifferentStreamCausesProtocolError(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: []byte{0x82},
+	}))
+	require.NoError(t, framer.WriteRawFrame(http2.FrameContinuation,
+		http2.FlagContinuationEndHeaders, 3, []byte{0x82}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section610ContinuationOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.EnableHTTP2 = true
