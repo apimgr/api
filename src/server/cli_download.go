@@ -91,6 +91,14 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 				r.Header.Set("Range", rangeValue)
 			}
 		}
+		if ifRangeValues := r.Header.Values("If-Range"); len(ifRangeValues) > 0 {
+			ifRangeValue := strings.Join(ifRangeValues, ", ")
+			if !validIfRangeValue(ifRangeValue) {
+				r.Header.Del("Range")
+			} else {
+				r.Header.Set("If-Range", ifRangeValue)
+			}
+		}
 		http.ServeContent(w, r, filename, info.ModTime(), file)
 	}
 }
@@ -108,6 +116,21 @@ func validByteRangeSet(value string) bool {
 		}
 	}
 	return true
+}
+
+func validIfRangeValue(value string) bool {
+	value = strings.TrimSpace(value)
+	entityTag := strings.TrimPrefix(value, "W/")
+	if len(entityTag) >= 2 && entityTag[0] == '"' && entityTag[len(entityTag)-1] == '"' {
+		for index := 1; index < len(entityTag)-1; index++ {
+			if !validEntityTagCharacter(entityTag[index]) {
+				return false
+			}
+		}
+		return true
+	}
+	_, err := http.ParseTime(value)
+	return err == nil
 }
 
 func asciiDigits(value string) bool {

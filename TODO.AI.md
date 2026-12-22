@@ -20,3 +20,4 @@
   - Verify each requirement against AI.md PART 14 and the normative RFC text. Add section-named conformance tests or precise IDEA.md non-goal rows before closing this item.
 - [ ] Ask before changing the contradictory URL-scheme wording in AI.md; until then, retain the later persisted-scheme behavior and track the contradiction in `AUDIT.AI.md`.
 - [ ] AI.md PART 10 conflicts on libSQL `ssl_ca`: its driver-specific paragraph forbids the key, while the later shared TLS rule explicitly applies it. The implementation follows the later rule; the AI.md conflict remains tracked in `AUDIT.AI.md` and AI.md stays read-only without explicit confirmation.
+  - RFC 9110 §§5.2 and 13.1.5 test `TestRFC9110Sections52And1315RepeatedIfRangeFieldLinesAreCombined` verifies repeated If-Range field lines are combined before evaluation; the combined value is not a single entity-tag or HTTP-date, so the server ignores Range and returns the complete representation.
