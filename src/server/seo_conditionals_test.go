@@ -134,6 +134,7 @@ func TestRFC9110Section1312IfNoneMatchUsesPreconditionFailedForUnsafeMethods(t *
 		{name: "GET returns not modified", method: http.MethodGet, value: entityTag, status: http.StatusNotModified},
 		{name: "HEAD returns not modified", method: http.MethodHead, value: `W/"current"`, status: http.StatusNotModified},
 		{name: "POST returns precondition failed", method: http.MethodPost, value: entityTag, status: http.StatusPreconditionFailed},
+		{name: "POST wildcard returns precondition failed for existing resource", method: http.MethodPost, value: "*", status: http.StatusPreconditionFailed},
 		{name: "PUT weakly matches and returns precondition failed", method: http.MethodPut, value: `W/"current"`, status: http.StatusPreconditionFailed},
 	}
 	for _, test := range tests {
