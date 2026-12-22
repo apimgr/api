@@ -971,6 +971,21 @@ func TestRFC9113Section61DataOnIdleStreamCausesConnectionError(t *testing.T) {
 }
 
 func TestRFC9113Section51DataOnHalfClosedRemoteStreamCausesStreamClosed(t *testing.T) {
+	assertRFC9113HalfClosedRemoteStreamError(t, func(framer *http2.Framer) error {
+		return framer.WriteData(1, true, []byte("late data"))
+	})
+}
+
+func TestRFC9113Section51HeadersOnHalfClosedRemoteStreamCausesStreamClosed(t *testing.T) {
+	assertRFC9113HalfClosedRemoteStreamError(t, func(framer *http2.Framer) error {
+		return framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: 1, BlockFragment: []byte{0x82}, EndHeaders: true,
+		})
+	})
+}
+
+func assertRFC9113HalfClosedRemoteStreamError(t *testing.T, sendFrame func(*http2.Framer) error) {
+	t.Helper()
 	handlerStarted := make(chan struct{}, 1)
 	finishResponse := make(chan struct{})
 	defer close(finishResponse)
@@ -987,7 +1002,7 @@ func TestRFC9113Section51DataOnHalfClosedRemoteStreamCausesStreamClosed(t *testi
 	case <-time.After(5 * time.Second):
 		t.Fatal("request handler did not start")
 	}
-	require.NoError(t, framer.WriteData(1, true, []byte("late data")))
+	require.NoError(t, sendFrame(framer))
 
 	streamClosed := false
 	for !streamClosed {
@@ -995,7 +1010,7 @@ func TestRFC9113Section51DataOnHalfClosedRemoteStreamCausesStreamClosed(t *testi
 		require.NoError(t, err)
 		switch frame := frame.(type) {
 		case *http2.GoAwayFrame:
-			t.Fatalf("half-closed stream data closed the connection with %v", frame.ErrCode)
+			t.Fatalf("frame on a half-closed remote stream closed the connection with %v", frame.ErrCode)
 		case *http2.RSTStreamFrame:
 			if frame.StreamID == 1 {
 				require.Equal(t, http2.ErrCodeStreamClosed, frame.ErrCode)
