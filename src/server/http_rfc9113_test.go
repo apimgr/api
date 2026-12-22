@@ -970,6 +970,57 @@ func TestRFC9113Section61DataOnIdleStreamCausesConnectionError(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section51DataOnHalfClosedRemoteStreamCausesStreamClosed(t *testing.T) {
+	handlerStarted := make(chan struct{}, 1)
+	finishResponse := make(chan struct{})
+	defer close(finishResponse)
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handlerStarted <- struct{}{}
+		<-finishResponse
+		w.WriteHeader(http.StatusNoContent)
+	}), nil)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	select {
+	case <-handlerStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request handler did not start")
+	}
+	require.NoError(t, framer.WriteData(1, true, []byte("late data")))
+
+	streamClosed := false
+	for !streamClosed {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("half-closed stream data closed the connection with %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeStreamClosed, frame.ErrCode)
+				streamClosed = true
+			}
+		}
+	}
+
+	ping := [8]byte{'p', 'i', 'n', 'g', 'p', 'i', 'n', 'g'}
+	require.NoError(t, framer.WritePing(false, ping))
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("connection did not survive the stream error: %v", frame.ErrCode)
+		case *http2.PingFrame:
+			if frame.IsAck() {
+				require.Equal(t, ping, frame.Data)
+				return
+			}
+		}
+	}
+}
+
 func TestRFC9113Section61DataPaddingCannotExceedPayload(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
