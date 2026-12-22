@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/apimgr/api/src/client/api"
@@ -408,6 +409,10 @@ func TestPrintHelp(t *testing.T) {
 	assert.Contains(t, stdout, "Commands:")
 	assert.Contains(t, stdout, "text")
 	assert.Contains(t, stdout, "Run without arguments for interactive TUI mode.")
+	assert.Contains(t, stdout, "74 I/O error")
+	assert.Contains(t, stdout, "75 temporary failure, retry")
+	assert.Equal(t, 1, strings.Count(stdout, "74 I/O error"))
+	assert.Equal(t, 1, strings.Count(stdout, "75 temporary failure, retry"))
 	for _, cat := range categories() {
 		assert.Contains(t, stdout, cat)
 	}

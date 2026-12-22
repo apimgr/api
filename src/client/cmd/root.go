@@ -476,7 +476,7 @@ func printHelp(binName string, build BuildInfo) {
 	fmt.Printf("%s\n", cliText("cli.client.run_tui", "Run without arguments for interactive TUI mode."))
 	fmt.Printf("%s\n", cliText("cli.client.display_mode", "Config display.mode: auto, tui, or gui (GUI is unavailable in the static build)."))
 	fmt.Printf("%s\n", i18n.TranslateFormat(outputLanguage, "cli.client.run_command", map[string]string{"command": binName + " <category> <command>"}))
-	fmt.Printf("\n%s", cliText("cli.client.exit_codes", "Exit Codes (0 success, 1 error, 2 usage; 65 invalid input data, 66 resource not found, 69 server unreachable, 77 permission denied, 78 invalid configuration).\n"))
+	fmt.Printf("\n%s", cliText("cli.client.exit_codes", "Exit Codes (0 success, 1 error, 2 usage; codes above 2 this binary can return):\n65 invalid input data\n66 resource not found\n69 server unreachable\n74 I/O error\n75 temporary failure, retry\n77 permission denied or invalid token\n78 configuration cannot be used\n"))
 }
 
 func cliText(key, fallback string) string {

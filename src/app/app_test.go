@@ -32,6 +32,10 @@ func TestHelpOutputDocumentsExitCodes(t *testing.T) {
 	t.Cleanup(func() { mode.SetLang(previousLang) })
 
 	serverHelp := captureHelpOutput(t, func() { printHelp("api") })
+	detailedHelp := strings.Index(serverHelp, "Run 'api <flag> --help' for detailed help on any command flag.")
+	exitCodes := strings.Index(serverHelp, "Exit Codes (")
+	require.GreaterOrEqual(t, detailedHelp, 0)
+	require.Greater(t, exitCodes, detailedHelp)
 	require.Contains(t, serverHelp, "65 invalid input")
 	require.Contains(t, serverHelp, "66 not found")
 	require.Contains(t, serverHelp, "69 service unavailable")
@@ -46,6 +50,7 @@ func TestHelpOutputDocumentsExitCodes(t *testing.T) {
 	require.Contains(t, maintenanceHelp, "66 not found")
 	require.Contains(t, maintenanceHelp, "69 required service unavailable")
 	require.Contains(t, maintenanceHelp, "74 I/O error")
+	require.Contains(t, maintenanceHelp, "75 temporary failure, retry")
 	require.Contains(t, maintenanceHelp, "77 permission denied")
 	require.True(t, strings.HasSuffix(strings.TrimSpace(maintenanceHelp), "78 configuration cannot be used"))
 
