@@ -1791,6 +1791,33 @@ func TestRFC9113Section831ConflictingHostAndAuthorityIsMalformed(t *testing.T) {
 	require.False(t, called, "a request with conflicting authority fields must not reach the handler")
 }
 
+func TestRFC9113Section831AuthorityRejectsUserinfo(t *testing.T) {
+	called := false
+	server := httptest.NewUnstartedServer(requestHostValidationMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	})))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "user@example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	require.True(t, readRFC9113MalformedRequest(t, framer), "HTTP(S) authority userinfo must be rejected")
+	require.False(t, called, "authority userinfo must not reach the handler")
+}
+
 func TestRFC7541Sections43And61And63HTTP2DynamicTableRoundTrip(t *testing.T) {
 	values := make(chan string, 2)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
