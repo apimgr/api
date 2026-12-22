@@ -2,25 +2,19 @@ package server
 
 import (
 	"context"
-	"encoding/base64"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/apimgr/api/src/common/i18n"
 	"github.com/apimgr/api/src/tor"
 )
-
-// torVanityDefaultTimeout is how long a single /server/tor/vanity/start
-// request is allowed to search before giving up, when the caller does not
-// specify timeout_seconds. Vanity search is a synchronous, blocking
-// request/response - there is no background job/poll mechanism.
-const torVanityDefaultTimeout = 60 * time.Second
-
-// torVanityMaxTimeout caps the caller-supplied timeout_seconds so a single
-// loopback-only request cannot tie up the server indefinitely.
-const torVanityMaxTimeout = 10 * time.Minute
 
 // isLoopbackPeer reports whether r's true (pre-proxy-header-rewrite) TCP
 // peer is 127.0.0.1 or ::1. Per AI.md PART 31.1, the /server/tor/* control
@@ -50,17 +44,69 @@ func loopbackOnlyMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func torControlMiddleware(token string) func(http.Handler) http.Handler {
+	expected := sha256.Sum256([]byte(token))
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !isLoopbackPeer(r) {
+				http.NotFound(w, r)
+				return
+			}
+			authorization := r.Header.Get("Authorization")
+			provided := ""
+			if strings.HasPrefix(authorization, "Bearer ") {
+				provided = strings.TrimPrefix(authorization, "Bearer ")
+			}
+			actual := sha256.Sum256([]byte(provided))
+			if token == "" || subtle.ConstantTimeCompare(actual[:], expected[:]) != 1 {
+				http.NotFound(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // torStatusHandler implements GET /server/tor/status (INTERNAL, loopback
 // only). It reports the live state of the process-wide Tor Manager.
 func torStatusHandler(w http.ResponseWriter, r *http.Request) {
 	m := tor.Get()
 	if m == nil {
-		writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("running", false), responseField("address", "")))
+		writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("running", false), responseField("version", ""), responseField("bootstrap_percent", 0), responseField("circuit_established", false), responseField("vanity", map[string]string{"state": "idle"})))
 		return
 	}
 
-	cfg := m.ConfigSnapshot()
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("running", m.Running()), responseField("address", m.OnionAddress()), responseField("virtual_port", cfg.VirtualPort), responseField("use_network", cfg.UseNetwork)))
+	running := m.Running()
+	vanityStatus := m.VanityStatus()
+	vanity := map[string]interface{}{"state": vanityStatus.State}
+	if vanityStatus.State != "idle" || len(vanityStatus.Candidates) > 0 {
+		vanity["prefix"] = vanityStatus.Prefix
+		vanity["workers"] = vanityStatus.Workers
+		vanity["attempts"] = vanityStatus.Attempts
+		vanity["rate"] = vanityStatus.Rate
+		vanity["elapsed_seconds"] = vanityStatus.ElapsedSeconds
+		vanity["candidates"] = vanityStatus.Candidates
+	}
+	data := map[string]interface{}{
+		"running":             running,
+		"version":             "",
+		"bootstrap_percent":   0,
+		"circuit_established": false,
+		"vanity":              vanity,
+	}
+	if address := m.OnionAddress(); address != "" {
+		data["onion_address"] = address
+	}
+	if running {
+		pid, version, bootstrapPercent, circuitEstablished := m.StatusDetails()
+		if pid > 0 {
+			data["pid"] = pid
+		}
+		data["version"] = version
+		data["bootstrap_percent"] = bootstrapPercent
+		data["circuit_established"] = circuitEstablished
+	}
+	writeEnvelopeOK(w, http.StatusOK, responseFieldsFromMap(data, "running", "pid", "version", "onion_address", "bootstrap_percent", "circuit_established", "vanity"))
 }
 
 // torValidateHandler implements POST /server/tor/validate (INTERNAL,
@@ -84,7 +130,11 @@ func torValidateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("valid", len(issues) == 0), responseField("issues", issues)))
+	validationErrors := make([]map[string]string, 0, len(issues))
+	for _, message := range issues {
+		validationErrors = append(validationErrors, map[string]string{"field": "tor", "message": message})
+	}
+	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("valid", len(validationErrors) == 0), responseField("errors", validationErrors)))
 }
 
 // torRestartHandler implements POST /server/tor/restart (INTERNAL,
@@ -104,7 +154,7 @@ func torRestartHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("address", m.OnionAddress())))
+	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("restarted", true), responseField("onion_address", m.OnionAddress())))
 }
 
 // torRegenerateHandler implements POST /server/tor/regenerate (INTERNAL,
@@ -115,31 +165,48 @@ func torRegenerateHandler(w http.ResponseWriter, r *http.Request) {
 		writeLocalizedAPIError(w, r, http.StatusServiceUnavailable, "TOR_NOT_CONFIGURED")
 		return
 	}
+	var req struct {
+		Confirm bool `json:"confirm"`
+	}
+	if err := decodeTorRequest(w, r, &req); err != nil || !req.Confirm {
+		writeLocalizedAPIError(w, r, http.StatusBadRequest, "VALIDATION_FAILED")
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
+	previous := m.OnionAddress()
 	address, err := m.RegenerateAddress(ctx)
 	if err != nil {
 		writeLocalizedAPIError(w, r, http.StatusInternalServerError, "TOR_REGENERATE_FAILED")
 		return
 	}
 
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("address", address)))
+	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("onion_address", address), responseField("previous_address", previous)))
+}
+
+func decodeTorRequest(w http.ResponseWriter, r *http.Request, dst any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return errors.New("request body must contain exactly one JSON value")
+	}
+	return nil
 }
 
 // torVanityStartRequest is the POST /server/tor/vanity/start body.
 type torVanityStartRequest struct {
-	Prefix         string `json:"prefix"`
-	TimeoutSeconds int    `json:"timeout_seconds"`
-	MaxAttempts    int64  `json:"max_attempts"`
+	Prefix  string `json:"prefix"`
+	Workers *int   `json:"workers,omitempty"`
 }
 
-// torVanityStartHandler implements POST /server/tor/vanity/start (INTERNAL,
-// loopback only). It runs a synchronous, bounded-time vanity search and, on
-// success, records the candidate on the Manager for a later
-// /server/tor/vanity/apply call - the private key blob is never sent back
-// over the loopback channel a second time.
+// torVanityStartHandler starts a background search. Candidate key material
+// stays in the server's private data directory.
 func torVanityStartHandler(w http.ResponseWriter, r *http.Request) {
 	m := tor.Get()
 	if m == nil {
@@ -148,41 +215,34 @@ func torVanityStartHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req torVanityStartRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeLocalizedAPIError(w, r, http.StatusBadRequest, "BAD_REQUEST")
-		return
-	}
-
-	if err := tor.ValidateVanityPrefix(req.Prefix); err != nil {
+	if err := decodeTorRequest(w, r, &req); err != nil {
 		writeLocalizedAPIError(w, r, http.StatusBadRequest, "VALIDATION_FAILED")
 		return
 	}
 
-	timeout := torVanityDefaultTimeout
-	if req.TimeoutSeconds > 0 {
-		timeout = time.Duration(req.TimeoutSeconds) * time.Second
-		if timeout > torVanityMaxTimeout {
-			timeout = torVanityMaxTimeout
+	workers := 0
+	if req.Workers != nil {
+		workers = *req.Workers
+		if workers == 0 {
+			writeLocalizedAPIError(w, r, http.StatusBadRequest, "VALIDATION_FAILED")
+			return
 		}
 	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
-	defer cancel()
-	if !m.SetVanityCancel(cancel, req.Prefix) {
-		writeEnvelopeError(w, http.StatusConflict, "CONFLICT", "A vanity search is already running", responseObject(responseField("prefix", m.VanityPrefix())))
+	if err := m.StartVanitySearch(req.Prefix, workers); err != nil {
+		var running *tor.VanitySearchRunningError
+		if errors.As(err, &running) {
+			writeEnvelopeError(w, http.StatusConflict, "CONFLICT", err.Error(), responseObject(responseField("prefix", running.Prefix)))
+			return
+		}
+		field := "workers"
+		if tor.ValidateVanityPrefix(req.Prefix) != nil {
+			field = "prefix"
+		}
+		writeEnvelopeError(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error(), responseObject(responseField("field", field)))
 		return
 	}
-	defer m.ClearVanityCancel()
-
-	result, err := tor.GenerateVanityAddress(ctx, req.Prefix, req.MaxAttempts)
-	if err != nil {
-		writeLocalizedAPIError(w, r, http.StatusRequestTimeout, "VANITY_SEARCH_FAILED")
-		return
-	}
-
-	m.SetLastVanity(result)
-
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("address", result.Address), responseField("attempts", result.Attempts), responseField("elapsed_seconds", result.Elapsed.Seconds())))
+	status := m.VanityStatus()
+	writeEnvelopeOK(w, http.StatusAccepted, responseObject(responseField("state", status.State), responseField("prefix", status.Prefix), responseField("workers", status.Workers)))
 }
 
 func torVanityStopHandler(w http.ResponseWriter, r *http.Request) {
@@ -192,11 +252,8 @@ func torVanityStopHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stopped := m.StopVanity()
-	candidates := []string{}
-	if candidate := m.LastVanity(); candidate != nil {
-		candidates = append(candidates, candidate.Address)
-	}
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("stopped", stopped), responseField("candidates", candidates)))
+	status := m.VanityStatus()
+	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("stopped", stopped), responseField("candidates", status.Candidates)))
 }
 
 // torVanityApplyHandler implements POST /server/tor/vanity/apply (INTERNAL,
@@ -208,17 +265,34 @@ func torVanityApplyHandler(w http.ResponseWriter, r *http.Request) {
 		writeLocalizedAPIError(w, r, http.StatusServiceUnavailable, "TOR_NOT_CONFIGURED")
 		return
 	}
+	var req struct {
+		Address string `json:"address"`
+		Confirm bool   `json:"confirm"`
+	}
+	if err := decodeTorRequest(w, r, &req); err != nil || !req.Confirm {
+		writeLocalizedAPIError(w, r, http.StatusBadRequest, "VALIDATION_FAILED")
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
-	address, err := m.ApplyLastVanity(ctx)
+	address, err := m.ApplyVanity(ctx, req.Address)
 	if err != nil {
-		writeLocalizedAPIError(w, r, http.StatusConflict, "NO_PENDING_VANITY")
+		var candidateErr *tor.VanityCandidateError
+		if errors.As(err, &candidateErr) && candidateErr.Ambiguous {
+			writeEnvelopeError(w, http.StatusConflict, "CONFLICT", err.Error(), responseObject(responseField("candidates", candidateErr.Candidates)))
+			return
+		}
+		if errors.As(err, &candidateErr) {
+			writeEnvelopeError(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error(), responseObject(responseField("field", "address"), responseField("candidates", candidateErr.Candidates)))
+			return
+		}
+		writeLocalizedAPIError(w, r, http.StatusInternalServerError, "TOR_APPLY_FAILED")
 		return
 	}
 
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("address", address)))
+	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("onion_address", address)))
 }
 
 // torImportKeysRequest is the POST /server/tor/import-keys body. KeyBlob is
@@ -226,7 +300,8 @@ func torVanityApplyHandler(w http.ResponseWriter, r *http.Request) {
 // the same base64(raw 64-byte ed25519 private key) format this project
 // persists to hs_ed25519_secret_key.
 type torImportKeysRequest struct {
-	KeyBlob string `json:"key_blob"`
+	Path    string `json:"path"`
+	Confirm bool   `json:"confirm"`
 }
 
 // torImportKeysHandler implements POST /server/tor/import-keys (INTERNAL,
@@ -239,13 +314,7 @@ func torImportKeysHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req torImportKeysRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeLocalizedAPIError(w, r, http.StatusBadRequest, "BAD_REQUEST")
-		return
-	}
-
-	raw, err := base64.StdEncoding.DecodeString(req.KeyBlob)
-	if err != nil || len(raw) != 64 {
+	if err := decodeTorRequest(w, r, &req); err != nil || !req.Confirm {
 		writeLocalizedAPIError(w, r, http.StatusBadRequest, "VALIDATION_FAILED")
 		return
 	}
@@ -253,11 +322,16 @@ func torImportKeysHandler(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
-	address, err := m.ApplyKeys(ctx, []byte(req.KeyBlob))
+	address, err := m.ApplyKeyDirectory(ctx, req.Path, "")
 	if err != nil {
+		var invalidDirectory *tor.InvalidKeyDirectoryError
+		if errors.As(err, &invalidDirectory) {
+			writeLocalizedAPIError(w, r, http.StatusBadRequest, "VALIDATION_FAILED")
+			return
+		}
 		writeLocalizedAPIError(w, r, http.StatusInternalServerError, "TOR_IMPORT_FAILED")
 		return
 	}
 
-	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("address", address)))
+	writeEnvelopeOK(w, http.StatusOK, responseObject(responseField("onion_address", address)))
 }

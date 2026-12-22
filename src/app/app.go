@@ -48,6 +48,7 @@ import (
 	"github.com/apimgr/api/src/tor"
 	"github.com/apimgr/api/src/update"
 	"github.com/pires/go-proxyproto"
+	"golang.org/x/term"
 )
 
 var (
@@ -90,6 +91,26 @@ func listenTCP(address, port string) (net.Listener, string, error) {
 	log.Printf("IPv6 is unavailable; listening on 0.0.0.0 instead")
 	listener, err = net.Listen("tcp", net.JoinHostPort("0.0.0.0", port))
 	return listener, "0.0.0.0", err
+}
+
+func needsInternalLoopbackListener(address string) bool {
+	address = strings.Trim(strings.TrimSpace(address), "[]")
+	if address == "" {
+		return false
+	}
+	if ip := net.ParseIP(address); ip != nil {
+		return !ip.IsUnspecified() && !ip.IsLoopback()
+	}
+	addresses, err := net.LookupIP(address)
+	if err != nil {
+		return false
+	}
+	for _, ip := range addresses {
+		if !ip.IsLoopback() && !ip.IsUnspecified() {
+			return true
+		}
+	}
+	return false
 }
 
 // Exit codes follow the CLI contract; usage errors use 2, with remaining
@@ -305,7 +326,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	// and would otherwise lose the sockets.
 	httpPort, httpsPort := resolvePorts(cfg)
 	listenAddress := cfg.Server.Address
-	var httpLn, httpsLn net.Listener
+	var httpLn, httpsLn, internalLn net.Listener
 	if httpPort != "" {
 		if testListener != nil {
 			httpLn = testListener
@@ -327,12 +348,32 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			return &ExitError{Code: exUnavailable, Err: err}
 		}
 	}
+	internalPort := httpPort
+	if internalPort == "" {
+		internalPort = httpsPort
+	}
+	if internalPort != "" && testListener == nil && needsInternalLoopbackListener(cfg.Server.Address) {
+		internalLn, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", internalPort))
+		if err != nil {
+			if httpLn != nil {
+				_ = httpLn.Close()
+			}
+			if httpsLn != nil {
+				_ = httpsLn.Close()
+			}
+			log.Printf("Failed to bind internal loopback listener on port %s: %v", internalPort, err)
+			return &ExitError{Code: exUnavailable, Err: err}
+		}
+	}
 	defer func() {
 		if httpLn != nil {
 			_ = httpLn.Close()
 		}
 		if httpsLn != nil {
 			_ = httpsLn.Close()
+		}
+		if internalLn != nil {
+			_ = internalLn.Close()
 		}
 	}()
 
@@ -859,6 +900,14 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 
 	// Channel to listen for errors
 	errChan := make(chan error, 1)
+	if internalLn != nil {
+		internalServer := server.NewInternalControlServer(cfg)
+		go func() {
+			if serveErr := internalServer.Serve(internalLn); serveErr != nil && serveErr != http.ErrServerClosed {
+				errChan <- serveErr
+			}
+		}()
+	}
 
 	if err := printStartup(cfg, binaryName); err != nil {
 		log.Printf("Startup banner write failed: %v", err)
@@ -1951,7 +2000,7 @@ func handleTorCommand(cmd string, args []string, binaryName string) {
 	case "restart":
 		torRestart(binaryName)
 	case "regenerate":
-		torRegenerate(binaryName)
+		torRegenerate(args, binaryName)
 	case "vanity":
 		torVanity(args, binaryName)
 	case "import-keys":
@@ -1959,7 +2008,7 @@ func handleTorCommand(cmd string, args []string, binaryName string) {
 			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor import-keys <path>"}))
 			os.Exit(exUsage)
 		}
-		torImportKeys(args[0], binaryName)
+		torImportKeys(args, binaryName)
 	case "--help", "help":
 		printTorHelp(binaryName)
 	default:
@@ -1970,50 +2019,95 @@ func handleTorCommand(cmd string, args []string, binaryName string) {
 
 // torServerAddr resolves the running server's loopback base URL using the
 // same config-load + cfg.Server.Port mechanism checkStatus() uses.
-func torServerAddr() (string, error) {
+func torServerAddr() (string, string, error) {
 	cfg, err := config.Load(nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to load config: %w", err)
+		return "", "", fmt.Errorf("failed to load config: %w", err)
 	}
-	return fmt.Sprintf("http://localhost:%s", cfg.Server.Port), nil
+	token := cfg.Server.Token
+	if os.Geteuid() != 0 {
+		if !torHealthzAnswers() {
+			return "", "", errors.New("no running server detected")
+		}
+		if _, err := fmt.Fprint(os.Stderr, i18n.Translate(appmode.GetLang(), "secret_operator_token_prompt")); err != nil {
+			return "", "", fmt.Errorf("write operator token prompt: %w", err)
+		}
+		entered, err := term.ReadPassword(int(os.Stdin.Fd()))
+		_, _ = fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", "", fmt.Errorf("read operator token: %w", err)
+		}
+		token = strings.TrimSpace(string(entered))
+	}
+	return torLoopbackBase(torControlPort(cfg.Server.Port), "127.0.0.1"), token, nil
 }
+
+func torControlPort(configured string) string {
+	ports := strings.Split(configured, ",")
+	if len(ports) == 0 {
+		return strings.TrimSpace(configured)
+	}
+	return strings.TrimSpace(ports[0])
+}
+
+func torLoopbackBase(port, host string) string {
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+type torHTTPError struct {
+	status  int
+	message string
+}
+
+func (e *torHTTPError) Error() string { return e.message }
 
 // torRequest issues a request to the running server's internal /server/tor/*
 // control channel and decodes the {"ok":...} envelope. A nil error with a
 // non-nil returned bool false means the server is unreachable (no running
 // server); other errors mean the server responded with a failure envelope.
 func torRequest(method, path string, body interface{}) (map[string]interface{}, bool, error) {
-	base, err := torServerAddr()
+	base, token, err := torServerAddr()
 	if err != nil {
 		return nil, false, err
 	}
 
-	var reqBody *strings.Reader
+	var encodedBody string
 	if body != nil {
 		encoded, mErr := json.Marshal(body)
 		if mErr != nil {
 			return nil, true, fmt.Errorf("failed to encode request: %w", mErr)
 		}
-		reqBody = strings.NewReader(string(encoded))
-	} else {
-		reqBody = strings.NewReader("")
+		encodedBody = string(encoded)
 	}
-
-	req, err := http.NewRequest(method, base+path, reqBody)
-	if err != nil {
-		return nil, true, fmt.Errorf("failed to build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
 
 	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := requestid.DoOutboundRequestWithID(client, req)
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(base, "http://"))
 	if err != nil {
+		return nil, false, fmt.Errorf("invalid loopback server address: %w", err)
+	}
+	var resp *http.Response
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		req, reqErr := http.NewRequest(method, torLoopbackBase(port, host)+path, strings.NewReader(encodedBody))
+		if reqErr != nil {
+			return nil, true, fmt.Errorf("failed to build request: %w", reqErr)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err = requestid.DoOutboundRequestWithID(client, req)
+		if err == nil {
+			break
+		}
+	}
+	if resp == nil {
 		return nil, false, nil
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	var envelope map[string]interface{}
 	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, true, &torHTTPError{status: resp.StatusCode, message: "internal Tor endpoint rejected the request"}
+		}
 		return nil, true, fmt.Errorf("failed to decode server response: %w", err)
 	}
 
@@ -2021,7 +2115,21 @@ func torRequest(method, path string, body interface{}) (map[string]interface{}, 
 	if !ok {
 		msg, _ := envelope["message"].(string)
 		code, _ := envelope["error"].(string)
-		return envelope, true, fmt.Errorf("%s: %s", code, msg)
+		message := fmt.Sprintf("%s: %s", code, msg)
+		if details, ok := envelope["details"].(map[string]interface{}); ok {
+			if candidates, ok := details["candidates"].([]interface{}); ok && len(candidates) > 0 {
+				values := make([]string, 0, len(candidates))
+				for _, candidate := range candidates {
+					if address, ok := candidate.(string); ok {
+						values = append(values, address)
+					}
+				}
+				if len(values) > 0 {
+					message += "\nCandidates: " + strings.Join(values, ", ")
+				}
+			}
+		}
+		return envelope, true, &torHTTPError{status: resp.StatusCode, message: message}
 	}
 
 	data, _ := envelope["data"].(map[string]interface{})
@@ -2032,14 +2140,47 @@ func torRequest(method, path string, body interface{}) (map[string]interface{}, 
 // a mutating tor subcommand cannot reach the running server.
 func requireRunningServer(serverSeen bool) {
 	if !serverSeen {
-		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "Tor command", "error": "no running server detected; start the server first"}))
+		fmt.Fprint(os.Stderr, i18n.Translate(appmode.GetLang(), "cli.tor.no_server"))
 		os.Exit(exUnavailable)
 	}
 }
 
 func torCommandFailure(operation string, err error, code int) {
+	var httpErr *torHTTPError
+	if errors.As(err, &httpErr) && httpErr.status == http.StatusNotFound {
+		if torHealthzAnswers() {
+			fmt.Fprint(os.Stderr, i18n.Translate(appmode.GetLang(), "cli.tor.token_rejected"))
+			os.Exit(exNoPerm)
+		}
+		fmt.Fprint(os.Stderr, i18n.Translate(appmode.GetLang(), "cli.tor.no_server"))
+		os.Exit(exUnavailable)
+	}
 	fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": operation, "error": err.Error()}))
 	os.Exit(code)
+}
+
+func torResponseAddress(data map[string]interface{}) string {
+	if address, ok := data["onion_address"].(string); ok {
+		return address
+	}
+	address, _ := data["address"].(string)
+	return address
+}
+
+func torHealthzAnswers() bool {
+	cfg, err := config.Load(nil)
+	if err != nil {
+		return false
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		resp, err := client.Get(torLoopbackBase(torControlPort(cfg.Server.Port), host) + "/server/healthz")
+		if err == nil {
+			defer func() { _ = resp.Body.Close() }()
+			return resp.StatusCode >= 200 && resp.StatusCode < 500
+		}
+	}
+	return false
 }
 
 func torStatus(binaryName string) {
@@ -2049,12 +2190,15 @@ func torStatus(binaryName string) {
 			torCommandFailure("Tor status", err, 1)
 		}
 		running, _ := data["running"].(bool)
-		address, _ := data["address"].(string)
+		address := torResponseAddress(data)
 		if running {
-			cprintln("✅ Tor is running")
-			cprintf("   Address: %s\n", address)
+			cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.running"))
+			printTorAddress(address)
 		} else {
-			cprintln("⚠️ Tor is not running")
+			cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.not_running"))
+		}
+		if vanity, ok := data["vanity"].(map[string]interface{}); ok {
+			printTorVanityStatus(vanity)
 		}
 		return
 	}
@@ -2071,8 +2215,8 @@ func torStatus(binaryName string) {
 		}
 		os.Exit(inputFailureExitCode(err))
 	}
-	cprintln("⚠️ No running server detected - showing saved on-disk state")
-	cprintf("   Address: %s\n", strings.TrimSpace(string(hostBytes)))
+	cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.saved_state"))
+	printTorAddress(strings.TrimSpace(string(hostBytes)))
 }
 
 func torValidate(binaryName string) {
@@ -2083,13 +2227,13 @@ func torValidate(binaryName string) {
 		}
 		valid, _ := data["valid"].(bool)
 		if valid {
-			cprintln("✅ Tor configuration is valid")
+			cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.config_valid"))
 			return
 		}
-		fmt.Fprintln(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "Tor configuration validation", "error": "configuration has issues"}))
-		if issues, ok := data["issues"].([]interface{}); ok {
-			for _, issue := range issues {
-				fmt.Fprintf(os.Stderr, "   - %v\n", issue)
+		fmt.Fprintln(os.Stderr, i18n.Translate(appmode.GetLang(), "cli.tor.config_invalid"))
+		if validationErrors, ok := data["errors"].([]interface{}); ok {
+			for _, issue := range validationErrors {
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.tor.validation_issue", map[string]string{"issue": torValidationIssue(issue)}))
 			}
 		}
 		os.Exit(exDataErr)
@@ -2105,8 +2249,8 @@ func torValidate(binaryName string) {
 		}
 		os.Exit(exNoInput)
 	}
-	cprintln("⚠️ No running server detected - torrc exists on disk")
-	cprintf("   Path: %s\n", torrcPath)
+	cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.torrc_exists"))
+	cprintf("   %s\n", torrcPath)
 }
 
 func torRestart(binaryName string) {
@@ -2115,85 +2259,233 @@ func torRestart(binaryName string) {
 	if err != nil {
 		torCommandFailure("Tor restart", err, 1)
 	}
-	address, _ := data["address"].(string)
-	cprintln("✅ Tor restarted")
-	cprintf("   Address: %s\n", address)
+	address := torResponseAddress(data)
+	cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.restarted"))
+	printTorAddress(address)
 }
 
-func torRegenerate(binaryName string) {
-	data, seen, err := torRequest(http.MethodPost, "/server/tor/regenerate", nil)
+func torRegenerate(args []string, binaryName string) {
+	yes, valid := torYesFlag(args)
+	if !valid || len(args) > 1 {
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor regenerate [--yes]"}))
+		os.Exit(exUsage)
+	}
+	if !confirmTorAction("regenerate", yes) {
+		return
+	}
+	data, seen, err := torRequest(http.MethodPost, "/server/tor/regenerate", map[string]bool{"confirm": true})
 	requireRunningServer(seen)
 	if err != nil {
 		torCommandFailure("Tor address regeneration", err, 1)
 	}
-	address, _ := data["address"].(string)
-	cprintln("✅ New .onion address generated")
-	cprintf("   Address: %s\n", address)
+	address := torResponseAddress(data)
+	cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.regenerated"))
+	printTorAddress(address)
 }
 
 func torVanity(args []string, binaryName string) {
 	if len(args) == 0 {
-		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity {start <prefix>|apply}"}))
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity {start <prefix> [--workers N]|stop|apply [address] [--yes]}"}))
 		os.Exit(exUsage)
 	}
 
 	switch strings.ToLower(args[0]) {
 	case "start":
 		if len(args) < 2 {
-			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity start <prefix>"}))
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity start <prefix> [--workers N]"}))
 			os.Exit(exUsage)
 		}
 		prefix := args[1]
-		cprintf("🔍 Searching for a vanity address starting with %q (this may take a while)...\n", prefix)
-		data, seen, err := torRequest(http.MethodPost, "/server/tor/vanity/start", map[string]interface{}{
-			"prefix": prefix,
-		})
+		workers := 0
+		workersSet := false
+		if len(args) > 2 {
+			if len(args) != 4 || args[2] != "--workers" {
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity start <prefix> [--workers N]"}))
+				os.Exit(exUsage)
+			}
+			parsedWorkers, err := strconv.Atoi(args[3])
+			if err != nil {
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity start <prefix> [--workers N]"}))
+				os.Exit(exUsage)
+			}
+			workers = parsedWorkers
+			workersSet = true
+		}
+		body := map[string]interface{}{"prefix": prefix}
+		if workersSet {
+			body["workers"] = workers
+		}
+		data, seen, err := torRequest(http.MethodPost, "/server/tor/vanity/start", body)
 		requireRunningServer(seen)
 		if err != nil {
 			torCommandFailure("Tor vanity search", err, 1)
 		}
-		address, _ := data["address"].(string)
-		attempts, _ := data["attempts"].(float64)
-		cprintln("✅ Vanity address found")
-		cprintf("   Address: %s\n", address)
-		cprintf("   Attempts: %.0f\n", attempts)
-		cprintf("   Run '%s --maintenance tor vanity apply' to apply it\n", binaryName)
+		actualWorkers, _ := data["workers"].(float64)
+		cprintf("%s\n", i18n.TranslateFormat(appmode.GetLang(), "cli.tor.vanity_started", map[string]string{"prefix": prefix, "workers": fmt.Sprintf("%.0f", actualWorkers)}))
 
 	case "apply":
-		data, seen, err := torRequest(http.MethodPost, "/server/tor/vanity/apply", nil)
+		var address string
+		yes := false
+		for _, arg := range args[1:] {
+			if arg == "--yes" && !yes {
+				yes = true
+				continue
+			}
+			if strings.HasPrefix(arg, "-") || address != "" {
+				fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity apply [address] [--yes]"}))
+				os.Exit(exUsage)
+			}
+			address = arg
+		}
+		if !confirmTorAction("apply", yes) {
+			return
+		}
+		data, seen, err := torRequest(http.MethodPost, "/server/tor/vanity/apply", map[string]interface{}{"address": address, "confirm": true})
 		requireRunningServer(seen)
 		if err != nil {
 			torCommandFailure("Tor vanity address application", err, 1)
 		}
-		address, _ := data["address"].(string)
-		cprintln("✅ Vanity address applied")
-		cprintf("   Address: %s\n", address)
+		address = torResponseAddress(data)
+		cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.vanity_applied"))
+		printTorAddress(address)
+
+	case "stop":
+		if len(args) != 1 {
+			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity stop"}))
+			os.Exit(exUsage)
+		}
+		data, seen, err := torRequest(http.MethodPost, "/server/tor/vanity/stop", nil)
+		requireRunningServer(seen)
+		if err != nil {
+			torCommandFailure("Tor vanity stop", err, 1)
+		}
+		stopped, _ := data["stopped"].(bool)
+		if stopped {
+			cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.vanity_stopped"))
+		} else {
+			cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.vanity_not_running"))
+		}
 
 	default:
-		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity {start <prefix>|apply}"}))
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor vanity {start <prefix> [--workers N]|stop|apply [address] [--yes]}"}))
 		os.Exit(exUsage)
 	}
 }
 
-func torImportKeys(path string, binaryName string) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_not_found", map[string]string{"resource": "Tor key file " + path}))
-		}
-		torCommandFailure("Tor key file read", err, inputFailureExitCode(err))
+func torImportKeys(args []string, binaryName string) {
+	path := args[0]
+	yes, valid := torYesFlag(args[1:])
+	if !valid || len(args) > 2 {
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_usage", map[string]string{"usage": binaryName + " --maintenance tor import-keys <path> [--yes]"}))
+		os.Exit(exUsage)
 	}
-
+	if !filepath.IsAbs(path) {
+		fmt.Fprint(os.Stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.maintenance_error", map[string]string{"operation": "Tor key import", "error": "key directory path must be absolute"}))
+		os.Exit(exDataErr)
+	}
+	if !confirmTorAction("import", yes) {
+		return
+	}
 	data, seen, err := torRequest(http.MethodPost, "/server/tor/import-keys", map[string]interface{}{
-		"key_blob": strings.TrimSpace(string(raw)),
+		"path":    path,
+		"confirm": true,
 	})
 	requireRunningServer(seen)
 	if err != nil {
 		torCommandFailure("Tor key import", err, 1)
 	}
-	address, _ := data["address"].(string)
-	cprintln("✅ Tor keys imported")
-	cprintf("   Address: %s\n", address)
+	address := torResponseAddress(data)
+	cprintln(i18n.Translate(appmode.GetLang(), "cli.tor.keys_imported"))
+	printTorAddress(address)
+}
+
+func printTorAddress(address string) {
+	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.tor.address", map[string]string{"address": address}))
+}
+
+func printTorVanityStatus(status map[string]interface{}) {
+	state, _ := status["state"].(string)
+	if state == "" || state == "idle" {
+		return
+	}
+	prefix, _ := status["prefix"].(string)
+	workers, _ := status["workers"].(float64)
+	attempts, _ := status["attempts"].(float64)
+	rate, _ := status["rate"].(float64)
+	elapsed, _ := status["elapsed_seconds"].(float64)
+	cprintf("%s\n", i18n.TranslateFormat(appmode.GetLang(), "cli.tor.vanity_progress", map[string]string{
+		"state": state, "prefix": prefix, "workers": fmt.Sprintf("%.0f", workers),
+		"attempts": fmt.Sprintf("%.0f", attempts), "rate": fmt.Sprintf("%.1f", rate),
+		"elapsed": fmt.Sprintf("%.1f", elapsed),
+	}))
+	if candidates, ok := status["candidates"].([]interface{}); ok && len(candidates) > 0 {
+		addresses := make([]string, 0, len(candidates))
+		for _, candidate := range candidates {
+			if address, ok := candidate.(string); ok {
+				addresses = append(addresses, address)
+			}
+		}
+		if len(addresses) > 0 {
+			cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.tor.vanity_candidates", map[string]string{"candidates": strings.Join(addresses, ", ")}))
+		}
+	}
+}
+
+func torValidationIssue(issue interface{}) string {
+	values, ok := issue.(map[string]interface{})
+	if !ok {
+		return fmt.Sprint(issue)
+	}
+	field, _ := values["field"].(string)
+	message, _ := values["message"].(string)
+	if field == "" {
+		return message
+	}
+	return field + ": " + message
+}
+
+func torYesFlag(args []string) (bool, bool) {
+	if len(args) == 0 {
+		return false, true
+	}
+	return len(args) == 1 && args[0] == "--yes", len(args) == 1 && args[0] == "--yes"
+}
+
+func confirmTorAction(action string, yes bool) bool {
+	if yes {
+		return true
+	}
+	cprintf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.tor.confirmation_prompt", map[string]string{"action": action}))
+	var answer string
+	if _, err := fmt.Scanln(&answer); err != nil {
+		return false
+	}
+	return torConfirmationAccepted(appmode.GetLang(), answer)
+}
+
+func torConfirmationAccepted(language, answer string) bool {
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	if answer == "y" || answer == "yes" {
+		return true
+	}
+	switch language {
+	case "de":
+		return answer == "j" || answer == "ja"
+	case "es":
+		return answer == "s" || answer == "sí" || answer == "si"
+	case "fr":
+		return answer == "o" || answer == "oui"
+	case "it":
+		return answer == "s" || answer == "sì" || answer == "si"
+	case "ja":
+		return answer == "はい"
+	case "zh":
+		return answer == "是"
+	case "ar":
+		return answer == "نعم"
+	default:
+		return false
+	}
 }
 
 func printTorHelp(binaryName string) {

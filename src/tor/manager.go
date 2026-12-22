@@ -9,7 +9,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,14 +36,23 @@ type Manager struct {
 	monitorCancel     context.CancelFunc
 	onBackendListener func(net.Listener)
 
-	// lastVanity holds the most recently found (but not yet applied)
-	// vanity address candidate, so a later "tor vanity apply" CLI
-	// invocation (a separate process) can apply it via ApplyVanity
-	// without re-transmitting the private key blob over the loopback
-	// control channel a second time.
-	lastVanity   *VanityResult
-	vanityCancel context.CancelFunc
-	vanityPrefix string
+	vanityCancel   context.CancelFunc
+	vanityPrefix   string
+	vanityWorkers  int
+	vanityStarted  time.Time
+	vanityFinished time.Time
+	vanityState    string
+	vanityAttempts int64
+}
+
+type VanityStatus struct {
+	State          string   `json:"state"`
+	Prefix         string   `json:"prefix"`
+	Workers        int      `json:"workers"`
+	Attempts       int64    `json:"attempts"`
+	Rate           float64  `json:"rate"`
+	ElapsedSeconds float64  `json:"elapsed_seconds"`
+	Candidates     []string `json:"candidates"`
 }
 
 // global holds the process-wide Manager instance so packages that cannot
@@ -292,6 +305,75 @@ func (m *Manager) ApplyKeys(ctx context.Context, keyBlob []byte) (string, error)
 	return m.OnionAddress(), nil
 }
 
+type InvalidKeyDirectoryError struct{ Message string }
+
+func (e *InvalidKeyDirectoryError) Error() string { return e.Message }
+
+func (m *Manager) ApplyKeyDirectory(ctx context.Context, sourceDir, expectedAddress string) (string, error) {
+	if !filepath.IsAbs(sourceDir) {
+		return "", &InvalidKeyDirectoryError{Message: "key directory path must be absolute"}
+	}
+	dirInfo, err := os.Lstat(sourceDir)
+	if err != nil || !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+		return "", &InvalidKeyDirectoryError{Message: "key directory is missing or unsafe"}
+	}
+	files := map[string][]byte{}
+	for _, name := range []string{"hs_ed25519_secret_key", "hs_ed25519_public_key", "hostname"} {
+		path := filepath.Join(sourceDir, name)
+		info, statErr := os.Lstat(path)
+		if statErr != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return "", &InvalidKeyDirectoryError{Message: fmt.Sprintf("key directory is missing a regular %s file", name)}
+		}
+		contents, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return "", &InvalidKeyDirectoryError{Message: fmt.Sprintf("cannot read %s", name)}
+		}
+		files[name] = contents
+	}
+	secretHeader := []byte("== ed25519v1-secret: type0 ==")
+	publicHeader := []byte("== ed25519v1-public: type0 ==")
+	if len(files["hs_ed25519_secret_key"]) != len(secretHeader)+64 || !strings.HasPrefix(string(files["hs_ed25519_secret_key"]), string(secretHeader)) {
+		return "", &InvalidKeyDirectoryError{Message: "secret key file has an invalid Tor format"}
+	}
+	if len(files["hs_ed25519_public_key"]) != len(publicHeader)+32 || !strings.HasPrefix(string(files["hs_ed25519_public_key"]), string(publicHeader)) {
+		return "", &InvalidKeyDirectoryError{Message: "public key file has an invalid Tor format"}
+	}
+	address := strings.TrimSpace(string(files["hostname"]))
+	if !onionHostnamePattern.MatchString(address) || expectedAddress != "" && address != expectedAddress {
+		return "", &InvalidKeyDirectoryError{Message: "hostname does not match the candidate address"}
+	}
+
+	m.mu.Lock()
+	svc := m.svc
+	m.svc = nil
+	dataDir := m.dataDir
+	m.mu.Unlock()
+	if svc != nil {
+		if err := svc.Close(); err != nil {
+			log.Printf("Tor: warning, error stopping previous process: %v", err)
+		}
+	}
+	recordStopped()
+	if err := removeOnionKey(onionKeyPath(dataDir)); err != nil {
+		return "", fmt.Errorf("replace live Tor key directory: %w", err)
+	}
+	for name, contents := range files {
+		if err := ensureTorFile(filepath.Join(dataDir, "tor", "site", name), contents); err != nil {
+			return "", fmt.Errorf("install Tor key file %s: %w", name, err)
+		}
+	}
+	if err := m.Start(ctx); err != nil {
+		return "", err
+	}
+	actualAddress := m.OnionAddress()
+	if actualAddress != address {
+		_ = m.Close()
+		log.Printf("ERROR Tor: published hostname %s does not match imported candidate %s", actualAddress, address)
+		return "", fmt.Errorf("tor published %s after importing keys for %s", actualAddress, address)
+	}
+	return actualAddress, nil
+}
+
 // ConfigSnapshot returns a copy of the Manager's current TorConfig, for
 // read-only inspection (e.g. the internal /server/tor/status and
 // /server/tor/validate handlers).
@@ -301,30 +383,204 @@ func (m *Manager) ConfigSnapshot() TorConfig {
 	return m.cfg
 }
 
-// SetLastVanity records a found-but-not-yet-applied vanity address
-// candidate so a subsequent ApplyLastVanity call can apply it.
-func (m *Manager) SetLastVanity(v *VanityResult) {
+func (m *Manager) StatusDetails() (pid int, version string, bootstrapPercent int, circuitEstablished bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.lastVanity = v
-}
-
-func (m *Manager) SetVanityCancel(cancel context.CancelFunc, prefix string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.vanityCancel != nil {
-		return false
+	svc := m.svc
+	m.mu.Unlock()
+	if svc == nil {
+		return 0, "", 0, false
 	}
-	m.vanityCancel = cancel
-	m.vanityPrefix = prefix
-	return true
+	return svc.StatusDetails()
 }
 
-func (m *Manager) ClearVanityCancel() {
+func defaultVanityWorkers() int {
+	workers := runtime.NumCPU() - 1
+	if workers < 1 {
+		return 1
+	}
+	return workers
+}
+
+func (m *Manager) StartVanitySearch(prefix string, workers int) error {
+	if err := ValidateVanityPrefix(prefix); err != nil {
+		return err
+	}
+	cpuCount := runtime.NumCPU()
+	if workers == 0 {
+		workers = defaultVanityWorkers()
+	}
+	if workers < 1 || workers > cpuCount {
+		return fmt.Errorf("workers must be between 1 and %d", cpuCount)
+	}
+
+	m.mu.Lock()
+	if m.vanityCancel != nil {
+		runningPrefix := m.vanityPrefix
+		m.mu.Unlock()
+		return &VanitySearchRunningError{Prefix: runningPrefix}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.vanityCancel = cancel
+	m.vanityPrefix = strings.ToLower(prefix)
+	m.vanityWorkers = workers
+	m.vanityStarted = time.Now()
+	m.vanityFinished = time.Time{}
+	m.vanityState = "running"
+	atomic.StoreInt64(&m.vanityAttempts, 0)
+	m.mu.Unlock()
+
+	go m.runVanitySearch(ctx, cancel, strings.ToLower(prefix), workers)
+	return nil
+}
+
+type VanitySearchRunningError struct{ Prefix string }
+
+func (e *VanitySearchRunningError) Error() string {
+	return fmt.Sprintf("a vanity search for %s is already running", e.Prefix)
+}
+
+func (m *Manager) runVanitySearch(ctx context.Context, cancel context.CancelFunc, prefix string, workers int) {
+	var workerGroup sync.WaitGroup
+	found := make(chan *VanityResult, 1)
+	for range workers {
+		workerGroup.Add(1)
+		go func() {
+			defer workerGroup.Done()
+			result, _ := GenerateVanityAddressWithProgress(ctx, prefix, 0, func(attempts int64) {
+				atomic.AddInt64(&m.vanityAttempts, attempts)
+			})
+			if result == nil {
+				return
+			}
+			atomic.AddInt64(&m.vanityAttempts, result.Attempts%1024)
+			select {
+			case found <- result:
+			default:
+			}
+		}()
+	}
+	go func() {
+		workerGroup.Wait()
+		close(found)
+	}()
+
+	var result *VanityResult
+	select {
+	case result = <-found:
+		cancel()
+	case <-ctx.Done():
+	}
+	persisted := false
+	if result != nil {
+		if err := m.persistVanityCandidate(result); err != nil {
+			log.Printf("Tor: failed to persist vanity candidate %s: %v", result.Address, err)
+		} else {
+			persisted = true
+		}
+	}
+	workerGroup.Wait()
+
+	m.mu.Lock()
+	m.vanityCancel = nil
+	if persisted {
+		m.vanityState = "found"
+		m.vanityFinished = time.Now()
+	} else if len(m.vanityCandidatesLocked()) > 0 {
+		m.vanityState = "found"
+		m.vanityPrefix = ""
+		m.vanityWorkers = 0
+		m.vanityStarted = time.Time{}
+		m.vanityFinished = time.Time{}
+	} else {
+		m.vanityState = "idle"
+		m.vanityPrefix = ""
+		m.vanityWorkers = 0
+		m.vanityStarted = time.Time{}
+		m.vanityFinished = time.Time{}
+	}
+	m.mu.Unlock()
+}
+
+func (m *Manager) persistVanityCandidate(result *VanityResult) error {
+	root := filepath.Join(m.dataDir, "tor", "vanity")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return fmt.Errorf("create candidate directory: %w", err)
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		return fmt.Errorf("secure candidate directory: %w", err)
+	}
+	tempDir, err := os.MkdirTemp(root, ".candidate-")
+	if err != nil {
+		return fmt.Errorf("create temporary candidate directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tempDir) }()
+	files := map[string][]byte{
+		"hs_ed25519_secret_key": result.Blob,
+		"hs_ed25519_public_key": result.Public,
+		"hostname":              []byte(result.Address + "\n"),
+	}
+	for name, contents := range files {
+		if err := os.WriteFile(filepath.Join(tempDir, name), contents, 0600); err != nil {
+			return fmt.Errorf("write candidate file: %w", err)
+		}
+	}
+	address := strings.TrimSuffix(result.Address, ".onion")
+	if err := os.Rename(tempDir, filepath.Join(root, address)); err != nil {
+		return fmt.Errorf("publish candidate directory: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) vanityCandidatesLocked() []string {
+	root := filepath.Join(m.dataDir, "tor", "vanity")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return []string{}
+	}
+	candidates := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		contents, err := os.ReadFile(filepath.Join(root, entry.Name(), "hostname"))
+		if err == nil && onionHostnamePattern.MatchString(strings.TrimSpace(string(contents))) {
+			candidates = append(candidates, strings.TrimSpace(string(contents)))
+		}
+	}
+	sort.Strings(candidates)
+	return candidates
+}
+
+func (m *Manager) VanityStatus() VanityStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.vanityCancel = nil
-	m.vanityPrefix = ""
+	status := VanityStatus{
+		State:      m.vanityState,
+		Prefix:     m.vanityPrefix,
+		Workers:    m.vanityWorkers,
+		Attempts:   atomic.LoadInt64(&m.vanityAttempts),
+		Candidates: m.vanityCandidatesLocked(),
+	}
+	if status.State == "" {
+		status.State = "idle"
+	}
+	if status.State == "idle" && len(status.Candidates) == 0 {
+		return VanityStatus{State: "idle"}
+	}
+	if !m.vanityStarted.IsZero() {
+		elapsed := time.Since(m.vanityStarted)
+		if !m.vanityFinished.IsZero() {
+			elapsed = m.vanityFinished.Sub(m.vanityStarted)
+		}
+		status.ElapsedSeconds = elapsed.Seconds()
+		if status.ElapsedSeconds > 0 {
+			status.Rate = float64(status.Attempts) / status.ElapsedSeconds
+		}
+	}
+	if status.State == "idle" && len(status.Candidates) > 0 {
+		status.State = "found"
+	}
+	return status
 }
 
 func (m *Manager) StopVanity() bool {
@@ -338,33 +594,44 @@ func (m *Manager) StopVanity() bool {
 	return true
 }
 
-func (m *Manager) VanityPrefix() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.vanityPrefix
+type VanityCandidateError struct {
+	Candidates []string
+	Ambiguous  bool
 }
 
-// LastVanity returns the most recently found vanity address candidate, or
-// nil if none is pending.
-func (m *Manager) LastVanity() *VanityResult {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.lastVanity
-}
-
-// ApplyLastVanity applies the pending vanity address candidate recorded by
-// SetLastVanity, clearing it afterward regardless of outcome. It returns an
-// error if no candidate is pending.
-func (m *Manager) ApplyLastVanity(ctx context.Context) (string, error) {
-	m.mu.Lock()
-	v := m.lastVanity
-	m.lastVanity = nil
-	m.mu.Unlock()
-
-	if v == nil {
-		return "", fmt.Errorf("no vanity address candidate is pending; run 'tor vanity start' first")
+func (e *VanityCandidateError) Error() string {
+	if e.Ambiguous {
+		return "vanity address prefix matches multiple candidates"
 	}
-	return m.ApplyKeys(ctx, v.Blob)
+	return "no vanity address candidate matches the requested address"
+}
+
+func (m *Manager) ApplyVanity(ctx context.Context, prefix string) (string, error) {
+	m.mu.Lock()
+	candidates := m.vanityCandidatesLocked()
+	m.mu.Unlock()
+	matches := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		if prefix == "" || strings.HasPrefix(candidate, prefix) {
+			matches = append(matches, candidate)
+		}
+	}
+	if len(matches) != 1 {
+		ambiguous := len(matches) > 1
+		if len(matches) == 0 {
+			matches = candidates
+		}
+		return "", &VanityCandidateError{Candidates: matches, Ambiguous: ambiguous}
+	}
+	address := matches[0]
+	path := filepath.Join(m.dataDir, "tor", "vanity", strings.TrimSuffix(address, ".onion"))
+	if _, err := m.ApplyKeyDirectory(ctx, path, address); err != nil {
+		return "", err
+	}
+	if err := os.RemoveAll(path); err != nil {
+		return "", fmt.Errorf("remove applied vanity candidate: %w", err)
+	}
+	return address, nil
 }
 
 // OnionAddress returns the current hidden service's .onion address, or ""
@@ -443,6 +710,7 @@ func (m *Manager) BackendListener() net.Listener {
 
 // Close stops the dedicated Tor process, if running.
 func (m *Manager) Close() error {
+	m.StopVanity()
 	m.mu.Lock()
 	svc := m.svc
 	m.svc = nil

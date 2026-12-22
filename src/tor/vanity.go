@@ -3,7 +3,6 @@ package tor
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"fmt"
 	"strings"
 	"time"
@@ -17,13 +16,11 @@ import (
 // solely of these characters.
 const onionAddressAlphabet = "abcdefghijklmnopqrstuvwxyz234567"
 
-// VanityResult is a matched vanity onion address, along with the ed25519
-// private key blob (base64 of the raw 64-byte expanded key) needed to apply
-// it via Manager.ApplyKeys. This is the exact on-disk format used by
-// hs_ed25519_secret_key elsewhere in this package.
+// VanityResult contains a found v3 address and Tor-format key files.
 type VanityResult struct {
 	Address  string
 	Blob     []byte
+	Public   []byte
 	Attempts int64
 	Elapsed  time.Duration
 }
@@ -38,11 +35,10 @@ func ValidateVanityPrefix(prefix string) error {
 	// 56 chars is the full length of a v3 onion address (without .onion);
 	// nothing longer could ever match, and anything beyond a handful of
 	// characters is already computationally infeasible.
-	if len(prefix) > 24 {
-		return fmt.Errorf("prefix too long (max 24 characters)")
+	if len(prefix) > 6 {
+		return fmt.Errorf("prefix too long (max 6 characters; use an external GPU-capable tool for longer prefixes)")
 	}
-	lower := strings.ToLower(prefix)
-	for _, c := range lower {
+	for _, c := range prefix {
 		if !strings.ContainsRune(onionAddressAlphabet, c) {
 			return fmt.Errorf("prefix contains invalid character %q (only a-z and 2-7 are valid)", c)
 		}
@@ -56,6 +52,10 @@ func ValidateVanityPrefix(prefix string) error {
 // attempt). It stops on the first match, when maxAttempts is exhausted (if
 // > 0), or when ctx is cancelled.
 func GenerateVanityAddress(ctx context.Context, prefix string, maxAttempts int64) (*VanityResult, error) {
+	return GenerateVanityAddressWithProgress(ctx, prefix, maxAttempts, nil)
+}
+
+func GenerateVanityAddressWithProgress(ctx context.Context, prefix string, maxAttempts int64, onAttempts func(int64)) (*VanityResult, error) {
 	if err := ValidateVanityPrefix(prefix); err != nil {
 		return nil, err
 	}
@@ -80,12 +80,18 @@ func GenerateVanityAddress(ctx context.Context, prefix string, maxAttempts int64
 			return nil, fmt.Errorf("failed to generate candidate key: %w", err)
 		}
 		attempts++
+		if onAttempts != nil && attempts%1024 == 0 {
+			onAttempts(1024)
+		}
 
 		address := torutil.OnionServiceIDFromV3PublicKey(kp.PublicKey())
 		if strings.HasPrefix(address, prefix) {
+			secret := append([]byte("== ed25519v1-secret: type0 =="), kp.PrivateKey()...)
+			public := append([]byte("== ed25519v1-public: type0 =="), kp.PublicKey()...)
 			return &VanityResult{
 				Address:  address + ".onion",
-				Blob:     []byte(base64.StdEncoding.EncodeToString(kp.PrivateKey())),
+				Blob:     secret,
+				Public:   public,
 				Attempts: attempts,
 				Elapsed:  time.Since(start),
 			}, nil

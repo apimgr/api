@@ -241,12 +241,13 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	}
 
 	// Tor CLI-to-running-server control channel (AI.md PART 31.1) —
-	// INTERNAL, loopback-source only, never in OpenAPI/well-known/
+	// INTERNAL, loopback-source and operator-token gated, never in OpenAPI/well-known/
 	// FeaturesInfo, never under /api/{api_version}. This is how the
 	// separately-invoked `{project_name} tor ...` subcommand reaches the
 	// Tor process the running server already owns.
 	r.Route("/server/tor", func(r chi.Router) {
-		r.Use(loopbackOnlyMiddleware)
+		r.Use(torControlMiddleware(cfg.Server.Token))
+		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) { http.NotFound(w, req) })
 		r.Get("/status", torStatusHandler)
 		r.Post("/validate", torValidateHandler)
 		r.Post("/restart", torRestartHandler)
@@ -797,6 +798,27 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 		Handler:   headAwareRouter{Mux: r},
 		ConnState: TimeoutConnState,
 	}
+}
+
+// NewInternalControlServer exposes only health and Tor control routes on the
+// loopback listener used when the public listener has a specific address.
+func NewInternalControlServer(cfg *config.ServerConfig) *http.Server {
+	r := chi.NewRouter()
+	r.Get("/server/healthz", handler.ServerHealthz(cfg, false, renderHealthPage(cfg)))
+	r.Route("/server/tor", func(r chi.Router) {
+		r.Use(torControlMiddleware(cfg.Server.Token))
+		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) { http.NotFound(w, req) })
+		r.Get("/status", torStatusHandler)
+		r.Post("/validate", torValidateHandler)
+		r.Post("/restart", torRestartHandler)
+		r.Post("/regenerate", torRegenerateHandler)
+		r.Post("/vanity/start", torVanityStartHandler)
+		r.Post("/vanity/stop", torVanityStopHandler)
+		r.Post("/vanity/apply", torVanityApplyHandler)
+		r.Post("/import-keys", torImportKeysHandler)
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) { http.NotFound(w, req) })
+	return &http.Server{Handler: r, ConnState: TimeoutConnState}
 }
 
 // Template data

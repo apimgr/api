@@ -105,7 +105,20 @@ api --update --help
 
 The server updater supports `api --update [check|yes|branch {stable|beta|devel}]`; omitting the command defaults to `yes`. `api --maintenance update [cmd]` is an alias. Manual checks and installs bypass `server.update.defer_days`; scheduled stable/beta checks honor it, while devel ignores it. Update availability is shown to operators only. A staged privileged update exits with status 75 so a supported supervisor can restart and apply it.
 
-Tor management is grouped under maintenance: `api --maintenance tor status`, `api --maintenance tor validate`, and `api --maintenance tor --help`.
+Tor management is grouped under maintenance. `status` and `validate` work without a running server by reading saved local state. Restart, regenerate, vanity search, and key import require a running server and the operator token. Root reads the token from `secrets.yml`; other users are prompted for it without echo.
+
+```text
+api --maintenance tor status
+api --maintenance tor validate
+api --maintenance tor restart
+api --maintenance tor regenerate [--yes]
+api --maintenance tor vanity start <prefix> [--workers N]
+api --maintenance tor vanity stop
+api --maintenance tor vanity apply [address] [--yes]
+api --maintenance tor import-keys <absolute-key-directory> [--yes]
+```
+
+Regenerating or applying keys requires confirmation unless `--yes` is given. Vanity prefixes use 1–6 lowercase base32 characters (`a-z`, `2-7`); the default worker count is the logical CPU count minus one, with a minimum of one. Vanity candidates are kept in the server's private data directory until applied. Secret key material is read from the import directory by the server and is never sent in the control request. These internal control endpoints are loopback-only and are not part of the public REST API.
 
 `api --maintenance backup test [file]` verifies a backup without restoring it. If `file` is omitted, the newest full backup by its date-bearing filename is checked. Encrypted archives use the configured backup password or prompt interactively. Verification includes the manifest SHA-256, database integrity, and the backed-up PGP keypair when those files are present.
 

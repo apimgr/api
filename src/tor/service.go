@@ -31,6 +31,33 @@ type Service struct {
 	dialer proxy.ContextDialer
 }
 
+func (s *Service) StatusDetails() (pid int, version string, bootstrapPercent int, circuitEstablished bool) {
+	if s.process == nil {
+		return 0, "", 0, false
+	}
+	if s.process.cmd != nil && s.process.cmd.Process != nil {
+		pid = s.process.cmd.Process.Pid
+	}
+	if s.process.control == nil {
+		return pid, "", 0, false
+	}
+	if values, err := s.process.control.GetInfo("version"); err == nil && len(values) > 0 {
+		version = values[0].Val
+	}
+	if values, err := s.process.control.GetInfo("status/bootstrap-phase"); err == nil && len(values) > 0 {
+		for _, field := range strings.Fields(values[0].Val) {
+			if strings.HasPrefix(field, "PROGRESS=") {
+				bootstrapPercent, _ = strconv.Atoi(strings.TrimPrefix(field, "PROGRESS="))
+				break
+			}
+		}
+	}
+	if values, err := s.process.control.GetInfo("status/circuit-established"); err == nil && len(values) > 0 {
+		circuitEstablished = strings.TrimSpace(values[0].Val) == "1"
+	}
+	return pid, version, bootstrapPercent, circuitEstablished
+}
+
 // start launches the dedicated Tor process and waits for its hidden service.
 //
 // configDir/dataDir are the resolved {config_dir} and {data_dir} roots
