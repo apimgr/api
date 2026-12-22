@@ -95,7 +95,10 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		}
 		if ifRangeValues := r.Header.Values("If-Range"); len(ifRangeValues) > 0 {
 			ifRangeValue := strings.Join(ifRangeValues, ", ")
-			if !validIfRangeValue(ifRangeValue) {
+			if _, err := http.ParseTime(ifRangeValue); err == nil {
+				r.Header.Del("Range")
+				r.Header.Del("If-Range")
+			} else if !validIfRangeValue(ifRangeValue) {
 				r.Header.Del("Range")
 			} else {
 				r.Header.Set("If-Range", ifRangeValue)

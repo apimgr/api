@@ -318,12 +318,11 @@ func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 		body         string
 	}{
 		{
-			name:         "matching date applies range",
-			rangeValue:   "bytes=0-1",
-			ifRange:      lastModified,
-			status:       http.StatusPartialContent,
-			contentRange: "bytes 0-1/11",
-			body:         "cl",
+			name:       "date validator ignores range when it cannot be proven strong",
+			rangeValue: "bytes=0-1",
+			ifRange:    lastModified,
+			status:     http.StatusOK,
+			body:       "cli release",
 		},
 		{
 			name:         "matching strong entity tag applies range",
