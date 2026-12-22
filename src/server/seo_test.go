@@ -65,6 +65,7 @@ func TestRFC9110Sections1312And1545FeedValidationAndRFC9111Section5221MaxAge(t *
 	handler.ServeHTTP(conditionalResponse, conditional)
 	assert.Equal(t, http.StatusNotModified, conditionalResponse.Code)
 	assert.Empty(t, conditionalResponse.Body.String())
+	assert.Equal(t, firstResponse.Header().Get("Vary"), conditionalResponse.Header().Get("Vary"))
 
 	headRequest := httptest.NewRequest(http.MethodHead, "/feed.xml", nil)
 	headRequest.Host = "site.example"
