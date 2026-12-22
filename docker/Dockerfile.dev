@@ -14,8 +14,9 @@ ARG OFFICIAL_SITE
 
 WORKDIR /build
 
-# Copy go.mod first for layer caching
+# Copy module metadata first for layer caching
 COPY go.mod go.sum ./
+COPY third_party/xnet/go.mod ./third_party/xnet/go.mod
 RUN go mod download
 
 # Copy source and build
