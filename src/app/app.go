@@ -2136,7 +2136,7 @@ func torRequest(method, path string, body interface{}) (map[string]interface{}, 
 	return data, true, nil
 }
 
-// requireRunningServer exits 1 with the AI.md-specified error message when
+// requireRunningServer exits 69 with the AI.md-specified error message when
 // a mutating tor subcommand cannot reach the running server.
 func requireRunningServer(serverSeen bool) {
 	if !serverSeen {
