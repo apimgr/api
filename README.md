@@ -1,6 +1,7 @@
 # API — Universal API Toolkit
 
 [![CI](https://github.com/apimgr/api/actions/workflows/ci.yml/badge.svg)](https://github.com/apimgr/api/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://apimgr.github.io/api/)
 [![Release](https://img.shields.io/github/v/release/apimgr/api)](https://github.com/apimgr/api/releases)
 [![License](https://img.shields.io/github/license/apimgr/api)](LICENSE.md)
 
@@ -37,7 +38,7 @@ cd "$HOME/api-deployment"
 docker compose -f compose.yml up -d
 ```
 
-The stack publishes HTTP on `172.17.0.1:64580`, persists configuration and data under `$HOME/api-deployment/volumes/`, and starts Valkey for caching. Open `http://172.17.0.1:64580/` from the host. See [Installation](docs/installation.md) for upgrades and other deployment options.
+The stack publishes HTTP on `172.17.0.1:64580`, persists configuration and data under `$HOME/api-deployment/volumes/`, and starts Valkey for caching. Open `http://172.17.0.1:64580/` from the host. See [Installation](https://apimgr.github.io/api/installation/) for upgrades and other deployment options.
 
 ### Binary
 
@@ -59,7 +60,7 @@ On a supported Unix-like host, install the native service from the downloaded bi
 sudo ./api-linux-amd64 --service --install
 ```
 
-The command installs, enables, and starts the service using the host's supported service manager. See the [installation guide](docs/installation.md) for platform-specific details and service lifecycle commands.
+The command installs, enables, and starts the service using the host's supported service manager. See the [installation guide](https://apimgr.github.io/api/installation/) for platform-specific details and service lifecycle commands.
 
 ## Client
 
@@ -77,9 +78,9 @@ Use `--help` on the server and client, and on service, maintenance, update, and 
 
 ## Configuration
 
-The server reads `server.yml` from its platform-specific configuration directory. Use `api --help` to see supported flags and `api --config DIR` to select a configuration directory. Run `api --maintenance config show` to inspect effective merged settings and their source layers; credential values are masked. `server.mode` selects production, development, or explicit debug mode; debug settings use the top-level `debug.*` section, and `--debug` enables diagnostics for one run. SQLite is the default database. Remote libSQL/Turso, PostgreSQL, MySQL/MariaDB, and SQL Server databases use an always-on local SQLite mirror. If the remote is unreachable, the server serves reads and accepts writes through the mirror, then replays journaled writes and synchronizes the mirror when the remote returns. Tor starts when enabled and the Tor binary is available; operators can inspect and manage it with the authenticated `api --maintenance tor` commands documented in the [CLI reference](docs/cli.md#maintenance-and-updates). Other server settings include the listen address and port, API version, security controls, logging, integrations, and scheduled services.
+The server reads `server.yml` from its platform-specific configuration directory. Use `api --help` to see supported flags and `api --config DIR` to select a configuration directory. Run `api --maintenance config show` to inspect effective merged settings and their source layers; credential values are masked. `server.mode` selects production, development, or explicit debug mode; debug settings use the top-level `debug.*` section, and `--debug` enables diagnostics for one run. SQLite is the default database. Remote libSQL/Turso, PostgreSQL, MySQL/MariaDB, and SQL Server databases use an always-on local SQLite mirror. If the remote is unreachable, the server serves reads and accepts writes through the mirror, then replays journaled writes and synchronizes the mirror when the remote returns. Tor starts when enabled and the Tor binary is available; operators can inspect and manage it with the authenticated `api --maintenance tor` commands documented in the [CLI reference](https://apimgr.github.io/api/cli/#maintenance-and-updates). Other server settings include the listen address and port, API version, security controls, logging, integrations, and scheduled services.
 
-The client has a separate `cli.yml` file. See the [server configuration reference](docs/configuration.md) and [CLI reference](docs/cli.md).
+The client has a separate `cli.yml` file. See the [server configuration reference](https://apimgr.github.io/api/configuration/) and [CLI reference](https://apimgr.github.io/api/cli/).
 
 ### Backups
 
@@ -89,7 +90,7 @@ Set `backup.encryption.password` in `secrets.yml` to encrypt scheduled and manua
 
 The REST API base path is `/api/{api_version}/`; the default version is `v1`. Utility operations are public. Credentials are used for owner-linked and operator-protected features according to the server's credential model.
 
-Routes that require configured Bearer credentials return `401` with a `WWW-Authenticate` realm challenge when credentials are missing; invalid, expired, or revoked credentials identify `invalid_token`. A valid credential without the required scope returns `403` with an `insufficient_scope` challenge. See the [API reference](docs/api.md#owner-and-linked-token-management) for details.
+Routes that require configured Bearer credentials return `401` with a `WWW-Authenticate` realm challenge when credentials are missing; invalid, expired, or revoked credentials identify `invalid_token`. A valid credential without the required scope returns `403` with an `insufficient_scope` challenge. See the [API reference](https://apimgr.github.io/api/api/#owner-and-linked-token-management) for details.
 
 ```bash
 curl -q -LSsf http://172.17.0.1:64580/api/v1/text/uuid
@@ -102,12 +103,12 @@ HTTP GET routes other than WebSocket upgrades also accept HEAD and return the GE
 
 ## Other
 
-- [Documentation](docs/index.md)
-- [Installation](docs/installation.md)
-- [API reference](docs/api.md)
-- [Security model](docs/security.md)
-- [Integrations](docs/integrations.md)
-- [Translation guide](docs/translating.md)
+- [Documentation](https://apimgr.github.io/api/)
+- [Installation](https://apimgr.github.io/api/installation/)
+- [API reference](https://apimgr.github.io/api/api/)
+- [Security model](https://apimgr.github.io/api/security/)
+- [Integrations](https://apimgr.github.io/api/integrations/)
+- [Translation guide](https://apimgr.github.io/api/translating/)
 - [Source code and issue tracker](https://github.com/apimgr/api)
 
 ## Development
@@ -120,7 +121,7 @@ make test
 make release
 ```
 
-`make build` produces debug server and client binaries for Linux, macOS, Windows, and FreeBSD on AMD64 and ARM64. `make test` runs the toolchain checks, unit tests, and basic binary checks. `make release` creates optimized local release artifacts, checksums, and a source archive; it does not tag or publish. CI/CD handles releases. `make docker` builds and checks the local host-platform image without pushing it. See the [development guide](docs/development.md) before changing code or documentation.
+`make build` produces debug server and client binaries for Linux, macOS, Windows, and FreeBSD on AMD64 and ARM64. `make test` runs the toolchain checks, unit tests, and basic binary checks. `make release` creates optimized local release artifacts, checksums, and a source archive; it does not tag or publish. CI/CD handles releases. `make docker` builds and checks the local host-platform image without pushing it. See the [development guide](https://apimgr.github.io/api/development/) before changing code or documentation.
 
 `make test` runs `tests/run_tests.sh` for the basic binary checks as well as the toolchain gate. `tests/incus.sh`, `tests/e2e.sh`, and other extended integration checks are separate, explicit test tiers. The production image runtime-command and Tor health contract is checked after `make docker` and in CI.
 
