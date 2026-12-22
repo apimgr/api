@@ -227,6 +227,24 @@ func TestRFC9110Section141RFC2046Section51CLIBinaryRangeVariants(t *testing.T) {
 	}
 }
 
+func TestRFC9110Sections52And142RepeatedRangeFieldLinesAreCombinedBeforeValidation(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	httpServer := newCLIDownloadHTTPServer(t, dir, false)
+	request, err := http.NewRequest(http.MethodGet, httpServer.URL+"/api/v9/cli/binaries/"+filename, nil)
+	require.NoError(t, err)
+	request.Header.Add("Range", "bytes=0-1")
+	request.Header.Add("Range", "bytes=8-9")
+
+	response, err := httpServer.Client().Do(request)
+	require.NoError(t, err)
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, "application/octet-stream", response.Header.Get("Content-Type"))
+	require.Equal(t, "cli release", string(body), "the combined value repeats the range unit and is invalid, so Range is ignored")
+}
+
 func TestRFC9110Sections1315And142CLIBinaryIfRange(t *testing.T) {
 	dir, filename := writeCLIDownloadFixture(t)
 	httpServer := newCLIDownloadHTTPServer(t, dir, false)

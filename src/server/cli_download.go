@@ -83,8 +83,13 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.Method != http.MethodGet {
 			r.Header.Del("Range")
-		} else if rangeValue := r.Header.Get("Range"); rangeValue != "" && !validByteRangeSet(rangeValue) {
-			r.Header.Del("Range")
+		} else if rangeValues := r.Header.Values("Range"); len(rangeValues) > 0 {
+			rangeValue := strings.Join(rangeValues, ", ")
+			if !validByteRangeSet(rangeValue) {
+				r.Header.Del("Range")
+			} else {
+				r.Header.Set("Range", rangeValue)
+			}
 		}
 		http.ServeContent(w, r, filename, info.ModTime(), file)
 	}
