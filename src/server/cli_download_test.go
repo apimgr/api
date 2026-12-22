@@ -359,6 +359,77 @@ func TestRFC9110Sections52And1315RepeatedIfRangeFieldLinesAreCombined(t *testing
 	require.Equal(t, "cli release", string(body), "a combined If-Range value is not a single validator, so Range is ignored")
 }
 
+func TestRFC9110Sections52And1311Through1314RepeatedConditionalFieldsAreCombined(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	httpServer := newCLIDownloadHTTPServer(t, dir, false)
+	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
+	client := httpServer.Client()
+
+	initialResponse, err := client.Get(url)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, initialResponse.Body)
+	require.NoError(t, err)
+	require.NoError(t, initialResponse.Body.Close())
+	etag := initialResponse.Header.Get("ETag")
+	require.NotEmpty(t, etag)
+	lastModified, err := time.Parse(http.TimeFormat, initialResponse.Header.Get("Last-Modified"))
+	require.NoError(t, err)
+
+	tests := []struct {
+		name   string
+		fields [][2]string
+		status int
+		body   string
+	}{
+		{
+			name:   "If-Match values are combined as a list",
+			fields: [][2]string{{"If-Match", `"stale"`}, {"If-Match", etag}},
+			status: http.StatusPartialContent,
+			body:   "cl",
+		},
+		{
+			name:   "If-None-Match values are combined as a list",
+			fields: [][2]string{{"If-None-Match", `"stale"`}, {"If-None-Match", etag}},
+			status: http.StatusNotModified,
+		},
+		{
+			name: "If-Unmodified-Since values combine to an invalid date",
+			fields: [][2]string{
+				{"If-Unmodified-Since", lastModified.Add(-time.Hour).Format(http.TimeFormat)},
+				{"If-Unmodified-Since", lastModified.Add(time.Hour).Format(http.TimeFormat)},
+			},
+			status: http.StatusPartialContent,
+			body:   "cl",
+		},
+		{
+			name: "If-Modified-Since values combine to an invalid date",
+			fields: [][2]string{
+				{"If-Modified-Since", lastModified.Add(time.Hour).Format(http.TimeFormat)},
+				{"If-Modified-Since", lastModified.Add(-time.Hour).Format(http.TimeFormat)},
+			},
+			status: http.StatusPartialContent,
+			body:   "cl",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+			request.Header.Set("Range", "bytes=0-1")
+			for _, field := range test.fields {
+				request.Header.Add(field[0], field[1])
+			}
+			response, err := client.Do(request)
+			require.NoError(t, err)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.NoError(t, response.Body.Close())
+			require.Equal(t, test.status, response.StatusCode)
+			require.Equal(t, test.body, string(body))
+		})
+	}
+}
+
 func TestRFC9110Sections1322And142PreconditionsTakePrecedenceOverRange(t *testing.T) {
 	dir, filename := writeCLIDownloadFixture(t)
 	httpServer := newCLIDownloadHTTPServer(t, dir, false)

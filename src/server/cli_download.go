@@ -99,6 +99,11 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 				r.Header.Set("If-Range", ifRangeValue)
 			}
 		}
+		for _, field := range []string{"If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since"} {
+			if values := r.Header.Values(field); len(values) > 1 {
+				r.Header.Set(field, strings.Join(values, ", "))
+			}
+		}
 		http.ServeContent(w, r, filename, info.ModTime(), file)
 	}
 }
