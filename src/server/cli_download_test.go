@@ -252,6 +252,7 @@ func TestRFC9110Section141RFC2046Section51CLIBinaryRangeVariants(t *testing.T) {
 				require.Equal(t, test.body, string(body))
 			}
 			if len(test.multipartParts) > 0 {
+				require.Empty(t, response.Header.Get("Content-Range"), "multipart 206 carries Content-Range only within each body part")
 				mediaType, parameters, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
 				require.NoError(t, err)
 				require.Equal(t, "multipart/byteranges", mediaType)
