@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1201,6 +1202,104 @@ func TestRFC9113Section692PaddedDataCountsTowardStreamWindow(t *testing.T) {
 				return
 			}
 		}
+	}
+}
+
+func TestRFC9113Section692ClientWindowReductionPausesServerData(t *testing.T) {
+	const responseBody = "flow-ok"
+	handlerStarted := make(chan struct{})
+	releaseResponse := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseResponse) }) }
+	writeDone := make(chan error, 1)
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(handlerStarted)
+		<-releaseResponse
+		flusher := w.(http.Flusher)
+		w.WriteHeader(http.StatusOK)
+		flusher.Flush()
+		_, err := io.WriteString(w, responseBody)
+		if err == nil {
+			flusher.Flush()
+		}
+		writeDone <- err
+	}), &http.HTTP2Config{
+		MaxReceiveBufferPerConnection: 1 << 20,
+		MaxReceiveBufferPerStream:     65536,
+	})
+	t.Cleanup(release)
+
+	_, framer, _ := openRFC9113ConnectionWithSettings(t, server.Listener.Addr().String())
+	readRFC9113SettingsAck(t, framer)
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	select {
+	case <-handlerStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request handler did not start")
+	}
+	require.NoError(t, framer.WriteSettings(http2.Setting{
+		ID:  http2.SettingInitialWindowSize,
+		Val: 0,
+	}))
+	readRFC9113SettingsAck(t, framer)
+	release()
+
+	ping := [8]byte{'p', 'i', 'n', 'g', 'p', 'i', 'n', 'g'}
+	require.NoError(t, framer.WritePing(false, ping))
+	responseHeaders := false
+	pingAck := false
+	for !pingAck || !responseHeaders {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("window reduction caused connection error %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				t.Fatalf("window reduction reset the active response stream with %v", frame.ErrCode)
+			}
+		case *http2.MetaHeadersFrame:
+			if frame.StreamID == 1 {
+				responseHeaders = true
+			}
+		case *http2.DataFrame:
+			if frame.StreamID == 1 && len(frame.Data()) > 0 {
+				t.Fatal("server sent response DATA while the stream window was zero")
+			}
+		case *http2.PingFrame:
+			if frame.IsAck() {
+				require.Equal(t, ping, frame.Data)
+				pingAck = true
+			}
+		}
+	}
+	require.NoError(t, framer.WriteWindowUpdate(1, uint32(len(responseBody))))
+
+	var responseData []byte
+	responseEnded := false
+	for !responseEnded {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("window update caused connection error %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				t.Fatalf("window update failed to resume the response: %v", frame.ErrCode)
+			}
+		case *http2.DataFrame:
+			if frame.StreamID == 1 {
+				responseData = append(responseData, frame.Data()...)
+				responseEnded = frame.StreamEnded()
+			}
+		}
+	}
+	require.Equal(t, responseBody, string(responseData))
+	select {
+	case err := <-writeDone:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("handler did not finish after the response window reopened")
 	}
 }
 
