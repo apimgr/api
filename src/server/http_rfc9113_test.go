@@ -1596,6 +1596,24 @@ func TestRFC9113Section62HeadersPaddingCannotExceedPayload(t *testing.T) {
 	readRFC9113Response(t, framer, 3)
 }
 
+func TestRFC9113Sections42And62HeadersPriorityTruncationCausesFrameSizeError(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	require.NoError(t, framer.WriteRawFrame(http2.FrameHeaders,
+		http2.FlagHeadersPriority|http2.FlagHeadersEndHeaders, 1, []byte{0, 0, 0, 0}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeFrameSize, goAway.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Section63PriorityOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)

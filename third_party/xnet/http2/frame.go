@@ -1083,7 +1083,7 @@ func parseHeadersFrame(_ *frameCache, fh FrameHeader, countError func(string), p
 	if fh.Flags.Has(FlagHeadersPadded) {
 		if p, padLength, err = readByte(p); err != nil {
 			countError("frame_headers_pad_short")
-			return
+			return nil, ConnectionError(ErrCodeFrameSize)
 		}
 	}
 	if fh.Flags.Has(FlagHeadersPriority) {
@@ -1091,14 +1091,14 @@ func parseHeadersFrame(_ *frameCache, fh FrameHeader, countError func(string), p
 		p, v, err = readUint32(p)
 		if err != nil {
 			countError("frame_headers_prio_short")
-			return nil, err
+			return nil, ConnectionError(ErrCodeFrameSize)
 		}
 		hf.Priority.StreamDep = v & 0x7fffffff
 		hf.Priority.Exclusive = (v != hf.Priority.StreamDep) // high bit was set
 		p, hf.Priority.Weight, err = readByte(p)
 		if err != nil {
 			countError("frame_headers_prio_weight_short")
-			return nil, err
+			return nil, ConnectionError(ErrCodeFrameSize)
 		}
 	}
 	if len(p)-int(padLength) < 0 {
