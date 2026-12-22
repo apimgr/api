@@ -1789,6 +1789,35 @@ func TestRFC7541Sections43And61And63HTTP2DynamicTableRoundTrip(t *testing.T) {
 	require.Equal(t, "reused-value", <-values)
 }
 
+func TestRFC7541Section232DuplicateDynamicTableEntriesAreAccepted(t *testing.T) {
+	values := make(chan []string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Values("x-duplicate")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+		{Name: "x-duplicate", Value: "same"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	block.Write([]byte{0x7e, 0x04, 's', 'a', 'm', 'e'})
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	require.Equal(t, []string{"same", "same"}, <-values)
+}
+
 func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
