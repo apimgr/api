@@ -1946,6 +1946,44 @@ func TestRFC7541Section61OutOfRangeIndexCausesCompressionError(t *testing.T) {
 	}
 }
 
+func TestRFC7541Section51IntegerExceedingLimitsCausesCompressionError(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	block := []byte{0xff}
+	for range 10 {
+		block = append(block, 0xff)
+	}
+	block = append(block, 0x7f)
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block, EndHeaders: true, EndStream: true,
+	}))
+
+	compressionError := false
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			compressionError = goAway.ErrCode == http2.ErrCodeCompression
+			break
+		}
+	}
+	require.True(t, compressionError, "an HPACK integer exceeding decoder limits must terminate the connection with COMPRESSION_ERROR")
+	select {
+	case <-called:
+		t.Fatal("an invalid HPACK field block must not reach the handler")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func TestRFC7541Section52InvalidHuffmanCodeCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
