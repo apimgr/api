@@ -73,6 +73,33 @@ func TestRecordRequest(t *testing.T) {
 	assert.Equal(t, float64(1), errCount)
 }
 
+func TestRecordRequestBoundsMethodLabel(t *testing.T) {
+	for _, method := range []string{"TRACE", "CONNECT", "CUSTOM", "bad method"} {
+		t.Run(method, func(t *testing.T) {
+			m := newMetrics()
+			m.RecordRequest(method, "/health", "200", time.Millisecond, 0, 0)
+
+			assert.Equal(t, float64(1), testutil.ToFloat64(
+				m.httpRequestsTotal.WithLabelValues("OTHER", "/health", "200"),
+			))
+			assert.Equal(t, float64(0), testutil.ToFloat64(
+				m.httpRequestsTotal.WithLabelValues(method, "/health", "200"),
+			))
+		})
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete,
+		http.MethodPatch, http.MethodOptions, http.MethodHead} {
+		t.Run(method, func(t *testing.T) {
+			m := newMetrics()
+			m.RecordRequest(method, "/health", "200", time.Millisecond, 0, 0)
+			assert.Equal(t, float64(1), testutil.ToFloat64(
+				m.httpRequestsTotal.WithLabelValues(method, "/health", "200"),
+			))
+		})
+	}
+}
+
 func TestActiveRequests(t *testing.T) {
 	m := newMetrics()
 

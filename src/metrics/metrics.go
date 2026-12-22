@@ -510,10 +510,21 @@ func (m *Metrics) SetBuildInfo(version, commit, buildDate string) {
 // normalized route pattern (e.g. via NormalizePath), never a raw request
 // path, to keep label cardinality bounded.
 func (m *Metrics) RecordRequest(method, path, status string, duration time.Duration, requestSize, responseSize int) {
+	method = normalizeHTTPMethod(method)
 	m.httpRequestsTotal.WithLabelValues(method, path, status).Inc()
 	m.httpRequestDuration.WithLabelValues(method, path).Observe(duration.Seconds())
 	m.httpRequestSize.WithLabelValues(method, path).Observe(float64(requestSize))
 	m.httpResponseSize.WithLabelValues(method, path).Observe(float64(responseSize))
+}
+
+func normalizeHTTPMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete,
+		http.MethodPatch, http.MethodOptions, http.MethodHead:
+		return method
+	default:
+		return "OTHER"
+	}
 }
 
 // IncActiveRequests increments the in-flight request gauge.
