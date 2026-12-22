@@ -29,6 +29,7 @@ MCP uses the same Bearer tokens, validation, authorization, rate limits, and aud
 | `/llms.txt` and `/.well-known/llms.txt` | Always-on application and API discovery for machine clients |
 | `/.well-known/security.txt` | RFC 9116 contacts, expiry, and policy |
 | `/.well-known/pgp-key.asc` | Security public key when generated and enabled |
+| `/.well-known/openpgpkey/hu/{hash}` and `/.well-known/openpgpkey/policy` | Web Key Directory for the configured security contact, only when the contact mailbox domain matches the served host and a public key is published |
 | `/.well-known/acme-challenge/{token}` | HTTP-01 ACME challenge response while a challenge is active; answered on the existing HTTP listener |
 
 The current project implements only the entries listed above; feature-gated entries are served only while their matching feature is active, and unknown or unsupported `/.well-known/*` paths return `404`. Absolute URLs in discovery responses are resolved for the current request and honor only trusted proxy headers. See [Security](security.md#other-security-endpoints) for the complete enabled-path summary.

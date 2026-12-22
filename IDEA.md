@@ -227,7 +227,7 @@ sections:
 
 ### Page routes
 
-Project-defined page and HTML form routes are listed here. Shared `/server/*`, documentation, health, static, locale, and well-known routes are owned by AI.md and are not repeated. Every tool page and fallback form action is generated from the registry-backed tool page templates; form fields and paired API endpoints below come from each template's declared form.
+Project-defined page and HTML form routes are listed here. Shared `/server/*`, documentation, health, static, locale, and well-known routes are owned by AI.md and are not repeated. The security-report PGP key enables `GET` and `HEAD /.well-known/openpgpkey/hu/{hash}` and `/.well-known/openpgpkey/policy` only when the security contact email uses the served host. The key endpoint returns the stored public key as `application/octet-stream`; policy returns an empty body. Both are public and return `404` unless the key is published and the contact uses that host; other methods return `405`. Every tool page and fallback form action is generated from the registry-backed tool page templates; form fields and paired API endpoints below come from each template's declared form.
 
 | Path | Method | Page or action | Auth | Purpose | Form fields | Paired API route |
 |---|---|---|---|---|---|---|

@@ -156,6 +156,10 @@ func TestNew_RouterServesCoreEndpoints(t *testing.T) {
 		{"noncanonical security.txt path", http.MethodGet, "/security.txt", http.StatusNotFound},
 		{"well-known security.txt", http.MethodGet, "/.well-known/security.txt", http.StatusOK},
 		{"unconfigured PGP public key", http.MethodGet, "/.well-known/pgp-key.asc", http.StatusNotFound},
+		{"unconfigured WKD key", http.MethodGet, "/.well-known/openpgpkey/hu/hash", http.StatusNotFound},
+		{"unconfigured WKD policy", http.MethodGet, "/.well-known/openpgpkey/policy", http.StatusNotFound},
+		{"WKD key rejects unsupported method", http.MethodPost, "/.well-known/openpgpkey/hu/hash", http.StatusMethodNotAllowed},
+		{"WKD policy rejects unsupported method", http.MethodPost, "/.well-known/openpgpkey/policy", http.StatusMethodNotAllowed},
 		{"manifest.json", http.MethodGet, "/manifest.json", http.StatusOK},
 		{"static stylesheet", http.MethodGet, "/static/css/common.css", http.StatusOK},
 		{"static application script", http.MethodGet, "/static/js/app.js", http.StatusOK},
@@ -396,10 +400,16 @@ func TestNew_RouterServesCoreEndpoints(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := http.NewRequest(tt.method, ts.URL+tt.path, nil)
 			require.NoError(t, err)
+			if tt.wantStatus == http.StatusMethodNotAllowed {
+				req.Header.Set("Sec-Fetch-Site", "cross-site")
+			}
 			resp, err := ts.Client().Do(req)
 			require.NoError(t, err)
 			defer func() { _ = resp.Body.Close() }()
 			assert.Equal(t, tt.wantStatus, resp.StatusCode, "path %s", tt.path)
+			if tt.wantStatus == http.StatusMethodNotAllowed {
+				assert.Equal(t, "GET, HEAD", resp.Header.Get("Allow"))
+			}
 		})
 	}
 }

@@ -18,6 +18,8 @@ Repository vulnerabilities should be reported through the configured private rep
 |----------|----------|
 | `/.well-known/security.txt` | Publishes configured repository reporting, instance report, and security email contacts in preference order, plus expiry and policy information. |
 | `/.well-known/pgp-key.asc` | Serves the project's ASCII-armored public key only when `web.security.publish_pgp_key` is enabled and a valid public key file exists; otherwise returns `404`. |
+| `/.well-known/openpgpkey/hu/{hash}` | Serves the binary public key only when it exists, publishing is enabled, and the security contact email domain matches the request host. The hash selects only that exact mailbox; other addresses and hosts return `404`. |
+| `/.well-known/openpgpkey/policy` | Returns an empty body while the same-host security key is available; otherwise returns `404`. |
 | `/server/security` | Human-readable security contacts, reporting instructions, and links to the policy, acknowledgments, public key when configured, and `security.txt`. |
 | `/server/security/policy` | Displays the built-in disclosure policy or `web.security.policy` Markdown. |
 | `/server/security/thanks` | Lists disclosed researchers who opted into credit. |
@@ -62,11 +64,12 @@ Restore is an operator CLI operation (`api --maintenance restore FILE`), not a p
 
 ## Other security endpoints
 
-The server currently exposes these public discovery paths: `/.well-known/security.txt` and `/.well-known/llms.txt` are always available; `/.well-known/pgp-key.asc` is available only when a valid public key is provisioned and publishing is enabled; and `/.well-known/acme-challenge/{token}` is available only while an HTTP-01 ACME challenge is active. `/llms.txt` is an additional alias, and `/robots.txt` serves the configured crawler rules. Other `/.well-known/*` paths, including feature-gated standards not implemented by this project, return `404`.
+The server currently exposes these public discovery paths: `/.well-known/security.txt` and `/.well-known/llms.txt` are always available; `/.well-known/pgp-key.asc` is available only when a valid public key is provisioned and publishing is enabled; WKD key and policy paths are available only when that key exists and the security contact mailbox domain matches the request host; and `/.well-known/acme-challenge/{token}` is available only while an HTTP-01 ACME challenge is active. `/llms.txt` is an additional alias, and `/robots.txt` serves the configured crawler rules. Other `/.well-known/*` paths, including feature-gated standards not implemented by this project, return `404`.
 
 | Endpoint | Behavior |
 |----------|----------|
 | `/.well-known/llms.txt` and `/llms.txt` | Generate route-derived API discovery documents. |
+| `/.well-known/openpgpkey/hu/{hash}` and `/.well-known/openpgpkey/policy` | Web Key Directory lookup for the configured security contact at its served host. |
 | `/api/{api_version}/server/reports/{name}` | Accepts CSP, NEL, and default-group browser reports with route-specific media types and per-IP rate limits. |
 | `/api/{api_version}/server/mcp`, `/api/mcp`, `/mcp` | Streamable HTTP MCP endpoint using existing Bearer tokens and API authorization. Token-management routes are excluded from MCP tools. |
 | `/server/healthz` and `/api/{api_version}/server/healthz` | Return health and maintenance recovery guidance. During maintenance, reads remain available and write requests receive HTTP 503 with `Retry-After` and maintenance-reason headers. |

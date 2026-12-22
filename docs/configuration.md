@@ -324,7 +324,7 @@ First-run-only values are written to configuration and ignored on later starts. 
 
 ## Security and public endpoints
 
-`web.security` configures the RFC 9116 repository report URL, expiry, disclosure policy, and whether the project PGP public key is advertised. The secondary security contact is configured under `contact.security`; security-report storage/encryption settings are under `security`. The root-owned well-known namespace serves the implemented security, LLM-discovery, PGP-key, and active ACME challenge entries; unknown paths return `404`. Reverse-proxy-derived URLs and origins are trusted only when the immediate peer is allowed by `proxy`.
+`web.security` configures the RFC 9116 repository report URL, expiry, disclosure policy, and whether the project PGP public key is advertised. The secondary security contact is configured under `contact.security`; security-report storage/encryption settings are under `security`. The root-owned well-known namespace serves the implemented security, LLM-discovery, PGP-key, Web Key Directory, and active ACME challenge entries. Web Key Directory is available only when a valid published security key exists and the security contact mailbox domain matches the request host; unknown paths return `404`. Reverse-proxy-derived URLs and origins are trusted only when the immediate peer is allowed by `proxy`.
 
 See [Security](security.md) for the public reporting endpoints and [Integrations](integrations.md) for discovery settings.
 
