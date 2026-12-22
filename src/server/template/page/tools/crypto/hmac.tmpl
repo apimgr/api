@@ -45,7 +45,7 @@
             <button type="button" class="btn btn-sm" data-copy title="{{t .Lang "tool_pages.text.copy.e21f935f11"}}">{{t .Lang "common.copy"}}</button>
           </div>
           <div class="code-content">
-            <pre>curl -X POST {{.BaseURL}}{{.APIBasePath}}/crypto/hmac -d '{"algorithm":"sha256","key":"secret","message":"Hello World"}'</pre>
+            <pre>curl -X POST {{.BaseURL}}{{.APIBasePath}}/crypto/hmac -d '{"algorithm":"sha256","key":"0123456789abcdef0123456789abcdef","message":"Hello World"}'</pre>
           </div>
         </div>
       </div>

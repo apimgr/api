@@ -1079,7 +1079,7 @@
           "description": "إنشاء UUID واحد أو أكثر (الإصدار الافتراضي 4)"
         },
         "hash": {
-          "description": "تجزئة الإدخال بالخوارزمية المحددة (md5 وsha1 وsha256 وsha512 وغيرها)"
+          "description": "تجزئة الإدخال باستخدام SHA-256 أو SHA-384 أو SHA-512"
         },
         "hash-all": {
           "description": "تجزئة الإدخال بكل الخوارزميات المدعومة"
@@ -1521,7 +1521,7 @@
       "compress.decompress.2b6f8b5e91": "ضغط/فك ضغط",
       "compress.decompress.b419cc746e": "/ ضغط / فك الضغط",
       "compress.or.decompress.text.using.gzip.zlib.823088dc41": "قم بضغط النص أو فك ضغطه باستخدام gzip أو zlib أو flate/deflate. يتم ترميز الإدخال والإخراج باستخدام Base64، لذا تكون النتيجة آمنة دائمًا للنسخ كنص.",
-      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "حساب HMAC (SHA-1 أو SHA-256) للرسالة باستخدام مفتاح سري. الخوارزمية الافتراضية هي sha256 عند حذفها.",
+      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "حساب HMAC-SHA-256 للرسالة باستخدام مفتاح سري بطول 32 بايت.",
       "compute.flesch.reading.ease.flesch.kincaid.g.11441910e9": "حساب سهولة قراءة Flesch، ودرجة Flesch-Kincaid، ونتائج Gunning Fog للنص.",
       "compute.the.difference.between.two.unix.time.25aeee5c19": "حساب الفرق بين طابعين زمنيين لنظام يونكس.",
       "config.files.0ca95db206": "ملفات التكوين",
@@ -1768,8 +1768,8 @@
       "generate.avatar.acb7c36abf": "إنشاء الصورة الرمزية",
       "generate.barcode.770148eee5": "توليد الباركود",
       "generate.canonical.license.text.optionally.s.faaad99f58": "قم بإنشاء نص ترخيص أساسي، مع استبدال اسمك والسنة بشكل اختياري.",
-      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "قم بإنشاء تجزئات مشفرة لنص عشوائي باستخدام MD5 أو SHA-1 أو SHA-256 أو SHA-512 أو BLAKE3.",
-      "generate.cryptographic.hashes.using.various.65b3a4372d": "إنشاء تجزئات تشفير باستخدام خوارزميات مختلفة (MD5، SHA-1، SHA-256، SHA-512، BLAKE3).",
+      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "إنشاء تجزئات تشفيرية لنص عشوائي باستخدام SHA-256 أو SHA-384 أو SHA-512.",
+      "generate.cryptographic.hashes.using.various.65b3a4372d": "إنشاء تجزئات تشفيرية باستخدام SHA-256 وSHA-384 وSHA-512.",
       "generate.cryptographically.secure.random.byt.3e2999286a": "إنشاء بايتات عشوائية آمنة تشفيريًا، يتم إرجاعها كقيم بايت أولية وترميز سداسي عشري.",
       "generate.hash.2011743a57": "توليد التجزئة",
       "generate.identicon.b44c58dd87": "إنشاء رمز التعريف",
@@ -2798,7 +2798,7 @@
       "math.numbers.3836618314": "🔢 الرياضيات والأرقام",
       "matrix.calculator.dd2abfedf3": "حاسبة المصفوفة",
       "matrix.operations.add.multiply.determinant.45cff4e3f3": "عمليات المصفوفة (الجمع والضرب والمحدد)",
-      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "MD5، SHA1، SHA256، SHA512، BLAKE3",
+      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "SHA-256، SHA-384، SHA-512",
       "mean.median.mode.std.dev.variance.85f4670af0": "المتوسط، الوسيط، المنوال، التطوير القياسي، التباين",
       "meme.generator.02438a9615": "مولد ميمي",
       "message.d990e76b76": "〡〡〡",

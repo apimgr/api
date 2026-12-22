@@ -64,6 +64,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	apiCacheRoutes := make([]swagger.Route, 0)
 
 	// Core middleware
+	r.Use(http11TransferEncodingCloseMiddleware)
 	// Reject malformed authorities before request accounting. Request counters
 	// then include path validation and maintenance rejections.
 	r.Use(requestHostValidationMiddleware)
@@ -809,6 +810,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 // loopback listener used when the public listener has a specific address.
 func NewInternalControlServer(cfg *config.ServerConfig) *http.Server {
 	r := chi.NewRouter()
+	r.Use(http11TransferEncodingCloseMiddleware)
 	r.Get("/server/healthz", handler.ServerHealthz(cfg, false, renderHealthPage(cfg)))
 	r.Route("/server/tor", func(r chi.Router) {
 		r.Use(torControlMiddleware(cfg.Server.Token))
@@ -1335,7 +1337,7 @@ func categoryMetadata(lang, category string) (string, string) {
 // toolPages lists the implemented tool pages and their category routes.
 func toolPages() []toolPage {
 	return []toolPage{
-		{category: "crypto", tool: "hash", title: "Hash Generator", description: "Generate cryptographic hashes using various algorithms (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)"},
+		{category: "crypto", tool: "hash", title: "Hash Generator", description: "Generate cryptographic hashes using SHA-256, SHA-384, and SHA-512"},
 		{category: "crypto", tool: "jwt", title: "JWT Decoder", description: "Decode and inspect JSON Web Tokens (JWT). View header, payload, and signature details"},
 		{category: "crypto", tool: "totp", title: "TOTP Generator", description: "Generate a time-based one-time password secret, provisioning URI, and current code"},
 		{category: "crypto", tool: "random", title: "Random Bytes", description: "Generate cryptographically secure random bytes as raw values and hex encoding"},
@@ -1343,7 +1345,7 @@ func toolPages() []toolPage {
 		{category: "crypto", tool: "encrypt", title: "AES Encrypt", description: "Encrypt text with AES-256-GCM using a passphrase-derived key"},
 		{category: "crypto", tool: "decrypt", title: "AES Decrypt", description: "Decrypt AES-256-GCM ciphertext using the original passphrase"},
 		{category: "crypto", tool: "rsa", title: "RSA Encrypt/Decrypt", description: "Generate an RSA keypair, or encrypt/decrypt text with RSA-OAEP (SHA-256)"},
-		{category: "crypto", tool: "hmac", title: "HMAC Generator", description: "Compute an HMAC (SHA-1 or SHA-256) of a message using a secret key"},
+		{category: "crypto", tool: "hmac", title: "HMAC Generator", description: "Compute an HMAC-SHA-256 of a message using a secret key"},
 		{category: "crypto", tool: "certificate", title: "X.509 Certificate", description: "Generate a self-signed X.509 certificate, or parse an existing PEM certificate's details"},
 		{category: "crypto", tool: "ed25519", title: "Ed25519 Sign/Verify", description: "Generate an Ed25519 keypair, sign a message, or verify a signature"},
 		{category: "crypto", tool: "pgp", title: "PGP Encrypt/Decrypt", description: "Generate a PGP keypair, or encrypt/decrypt a message with PGP"},
@@ -1352,7 +1354,7 @@ func toolPages() []toolPage {
 		{category: "network", tool: "headers", title: "Request Headers", description: "Inspect the caller-identifying headers sent with the request"},
 		{category: "network", tool: "dns", title: "DNS Lookup", description: "Query DNS records for any domain. Supports A, AAAA, CNAME, MX, TXT, and NS"},
 		{category: "text", tool: "uuid", title: "UUID Generator", description: "Generate UUIDs (v1, v3, v4, v5, v6, v7) for use in applications and databases"},
-		{category: "text", tool: "hash", title: "Hash Generator", description: "Generate cryptographic hashes of arbitrary text (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)"},
+		{category: "text", tool: "hash", title: "Hash Generator", description: "Generate cryptographic hashes using SHA-256, SHA-384, and SHA-512"},
 		{category: "crypto", tool: "bcrypt", title: "Bcrypt Hash", description: "Hash a password using bcrypt with a configurable cost factor"},
 		{category: "crypto", tool: "pin", title: "PIN Generator", description: "Generate a random numeric PIN of a given length"},
 		{category: "crypto", tool: "password-strength", title: "Password Strength Checker", description: "Check the estimated strength of a password"},
@@ -2279,7 +2281,7 @@ func apiHashMultiHandler(w http.ResponseWriter, r *http.Request) {
 	input := paramValue(r, "input")
 	hashes := text.HashAll(input)
 
-	hashFields := responseObject(responseField("md5", hashes["md5"]), responseField("sha1", hashes["sha1"]), responseField("sha256", hashes["sha256"]), responseField("sha384", hashes["sha384"]), responseField("sha512", hashes["sha512"]))
+	hashFields := responseObject(responseField("sha256", hashes["sha256"]), responseField("sha384", hashes["sha384"]), responseField("sha512", hashes["sha512"]))
 	jsonResponse(w, responseObject(responseField("input", input), responseField("hashes", hashFields)))
 }
 
@@ -2692,7 +2694,7 @@ func apiTOTPGenerateHandler(w http.ResponseWriter, r *http.Request) {
 		account = "user@example.com"
 	}
 
-	secret, err := crypto.GenerateTOTPSecret(20)
+	secret, err := crypto.GenerateTOTPSecret(32)
 	if err != nil {
 		errorResponse(w, r, err.Error(), http.StatusInternalServerError)
 		return
@@ -2701,7 +2703,7 @@ func apiTOTPGenerateHandler(w http.ResponseWriter, r *http.Request) {
 	code, _ := crypto.GenerateTOTP(secret, 6, 30)
 	uri := crypto.GenerateTOTPURI(secret, issuer, account)
 
-	jsonResponse(w, responseObject(responseField("secret", sanitize.PublicResponseValue{Value: secret}), responseField("uri", uri), responseField("current_code", sanitize.PublicResponseValue{Value: code}), responseField("issuer", issuer), responseField("account", account), responseField("algorithm", "SHA1"), responseField("digits", 6), responseField("period", 30)))
+	jsonResponse(w, responseObject(responseField("secret", sanitize.PublicResponseValue{Value: secret}), responseField("uri", uri), responseField("current_code", sanitize.PublicResponseValue{Value: code}), responseField("issuer", issuer), responseField("account", account), responseField("algorithm", "SHA256"), responseField("digits", 6), responseField("period", 30)))
 }
 
 func apiTOTPCodeHandler(w http.ResponseWriter, r *http.Request) {

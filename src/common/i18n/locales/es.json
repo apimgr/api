@@ -1055,7 +1055,7 @@
           "description": "Generar uno o varios UUID (versión predeterminada: 4)"
         },
         "hash": {
-          "description": "Aplicar hash a la entrada con el algoritmo indicado (md5, sha1, sha256, sha512, ...)"
+          "description": "Aplicar SHA-256, SHA-384 o SHA-512 a la entrada"
         },
         "hash-all": {
           "description": "Aplicar hash a la entrada con todos los algoritmos compatibles"
@@ -1497,7 +1497,7 @@
       "compress.decompress.2b6f8b5e91": "Comprimir/Descomprimir",
       "compress.decompress.b419cc746e": "/ Comprimir/Descomprimir",
       "compress.or.decompress.text.using.gzip.zlib.823088dc41": "Comprime o descomprime texto usando gzip, zlib o flate/deflate. La entrada y la salida están codificadas en base64, por lo que siempre es seguro copiar el resultado como texto.",
-      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "Calcule un HMAC (SHA-1 o SHA-256) de un mensaje utilizando una clave secreta. El algoritmo predeterminado es sha256 cuando se omite.",
+      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "Calcule un HMAC-SHA-256 con una clave de 32 bytes.",
       "compute.flesch.reading.ease.flesch.kincaid.g.11441910e9": "Calcule las puntuaciones de facilidad de lectura de Flesch, calificación de Flesch-Kincaid y Gunning Fog para texto.",
       "compute.the.difference.between.two.unix.time.25aeee5c19": "Calcule la diferencia entre dos marcas de tiempo de Unix.",
       "config.files.0ca95db206": "Archivos de configuración",
@@ -1744,8 +1744,8 @@
       "generate.avatar.acb7c36abf": "Generar avatar",
       "generate.barcode.770148eee5": "Generar código de barras",
       "generate.canonical.license.text.optionally.s.faaad99f58": "Genere un texto de licencia canónico, sustituyendo opcionalmente su nombre y año.",
-      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "Genere hashes criptográficos de texto arbitrario utilizando MD5, SHA-1, SHA-256, SHA-512 o BLAKE3.",
-      "generate.cryptographic.hashes.using.various.65b3a4372d": "Genere hashes criptográficos utilizando varios algoritmos (MD5, SHA-1, SHA-256, SHA-512, BLAKE3).",
+      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "Genere hashes criptográficos de texto arbitrario con SHA-256, SHA-384 o SHA-512.",
+      "generate.cryptographic.hashes.using.various.65b3a4372d": "Genere hashes criptográficos con SHA-256, SHA-384 y SHA-512.",
       "generate.cryptographically.secure.random.byt.3e2999286a": "Genere bytes aleatorios criptográficamente seguros, devueltos como valores de bytes sin formato y codificación hexadecimal.",
       "generate.hash.2011743a57": "Generar hash",
       "generate.identicon.b44c58dd87": "Generar Identicon",
@@ -2774,7 +2774,7 @@
       "math.numbers.3836618314": "🔢 Matemáticas y números",
       "matrix.calculator.dd2abfedf3": "Calculadora matricial",
       "matrix.operations.add.multiply.determinant.45cff4e3f3": "Operaciones matriciales (suma, multiplicación, determinante)",
-      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "MD5, SHA1, SHA256, SHA512, BLAKE3",
+      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "SHA-256, SHA-384, SHA-512",
       "mean.median.mode.std.dev.variance.85f4670af0": "Media, mediana, moda, desarrollo estándar, varianza",
       "meme.generator.02438a9615": "Generador de memes",
       "message.d990e76b76": "〡〡〡",

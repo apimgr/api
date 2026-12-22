@@ -1,6 +1,7 @@
 package crypto
 
 import (
+	"encoding/base32"
 	"strings"
 	"testing"
 )
@@ -171,11 +172,12 @@ func TestTOTPRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateTOTPSecret error: %v", err)
 	}
-	if len(secret) == 0 {
-		t.Fatalf("GenerateTOTPSecret() returned empty secret")
+	decodedSecret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil || len(decodedSecret) != 32 {
+		t.Fatalf("GenerateTOTPSecret() decoded to %d bytes, want 32 (error %v)", len(decodedSecret), err)
 	}
 
-	// length < 16 clamps to 20, length > 64 clamps to 64: verify no error
+	// length below 32 clamps to 32 and length above 64 clamps to 64.
 	if _, err := GenerateTOTPSecret(4); err != nil {
 		t.Errorf("GenerateTOTPSecret(4) error: %v", err)
 	}
@@ -225,6 +227,10 @@ func TestTOTPRoundTrip(t *testing.T) {
 	if _, err := GenerateTOTP("not valid base32!!!", 6, 30); err == nil {
 		t.Errorf("GenerateTOTP() with invalid secret should error")
 	}
+	shortSecret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString([]byte(strings.Repeat("s", 20)))
+	if _, err := GenerateTOTP(shortSecret, 6, 30); err == nil {
+		t.Error("GenerateTOTP() should reject secrets shorter than 32 bytes")
+	}
 }
 
 func TestVerifyTOTPWrongSecret(t *testing.T) {
@@ -248,10 +254,21 @@ func TestGenerateTOTPURI(t *testing.T) {
 	if !strings.Contains(uri, "issuer=MyApp") {
 		t.Errorf("GenerateTOTPURI() missing issuer param: %q", uri)
 	}
+	if !strings.Contains(uri, "algorithm=SHA256") {
+		t.Errorf("GenerateTOTPURI() missing SHA256 algorithm: %q", uri)
+	}
+}
+
+func TestGenerateHOTPRFC6238SHA256Vector(t *testing.T) {
+	key := []byte("12345678901234567890123456789012")
+	if got := generateHOTP(key, 1, 8); got != "46119246" {
+		t.Fatalf("generateHOTP() = %q, want RFC 6238 SHA256 vector 46119246", got)
+	}
 }
 
 func TestHMACGenerate(t *testing.T) {
-	sig1, err := HMACGenerate("sha256", "key", "message")
+	key := strings.Repeat("k", 32)
+	sig1, err := HMACGenerate("sha256", key, "message")
 	if err != nil {
 		t.Fatalf("HMACGenerate(sha256) error: %v", err)
 	}
@@ -259,26 +276,23 @@ func TestHMACGenerate(t *testing.T) {
 		t.Errorf("HMACGenerate(sha256) = %q, want 64 hex chars", sig1)
 	}
 
-	sig2, err := HMACGenerate("sha256", "key", "message")
+	sig2, err := HMACGenerate("sha256", key, "message")
 	if err != nil || sig1 != sig2 {
 		t.Errorf("HMACGenerate() not deterministic: %q vs %q", sig1, sig2)
 	}
 
-	sig3, err := HMACGenerate("sha256", "key", "different message")
+	sig3, err := HMACGenerate("sha256", key, "different message")
 	if err != nil || sig1 == sig3 {
 		t.Errorf("HMACGenerate() produced same signature for different messages")
 	}
 
-	sig4, err := HMACGenerate("sha1", "key", "message")
-	if err != nil {
-		t.Fatalf("HMACGenerate(sha1) error: %v", err)
+	for _, algorithm := range []string{"sha1", "md5"} {
+		if _, err := HMACGenerate(algorithm, key, "message"); err == nil {
+			t.Errorf("HMACGenerate(%s) should be unsupported and error", algorithm)
+		}
 	}
-	if len(sig4) != 40 {
-		t.Errorf("HMACGenerate(sha1) = %q, want 40 hex chars", sig4)
-	}
-
-	if _, err := HMACGenerate("md5", "key", "message"); err == nil {
-		t.Errorf("HMACGenerate(md5) should be unsupported and error")
+	if _, err := HMACGenerate("sha256", "short", "message"); err == nil {
+		t.Error("HMACGenerate should reject keys shorter than 32 bytes")
 	}
 }
 

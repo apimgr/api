@@ -5,9 +5,7 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
-	"crypto/md5"
 	crand "crypto/rand"
-	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base32"
@@ -87,10 +85,6 @@ func Hash(algorithm, input string) (string, error) {
 	var h hash.Hash
 
 	switch strings.ToLower(algorithm) {
-	case "md5":
-		h = md5.New()
-	case "sha1":
-		h = sha1.New()
 	case "sha256":
 		h = sha256.New()
 	case "sha384":
@@ -109,7 +103,7 @@ func Hash(algorithm, input string) (string, error) {
 func HashAll(input string) map[string]string {
 	hashes := make(map[string]string)
 
-	algorithms := []string{"md5", "sha1", "sha256", "sha384", "sha512"}
+	algorithms := []string{"sha256", "sha384", "sha512"}
 	for _, alg := range algorithms {
 		if h, err := Hash(alg, input); err == nil {
 			hashes[alg] = h

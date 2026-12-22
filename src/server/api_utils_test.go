@@ -3878,8 +3878,9 @@ func TestAPICryptoHMACHandler(t *testing.T) {
 		assert.Equal(t, "VALIDATION_FAILED", env["error"])
 	})
 
+	key := strings.Repeat("k", 32)
 	t.Run("default algorithm sha256", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/crypto/hmac", strings.NewReader(`{"key":"secret","message":"Hello World"}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/crypto/hmac", strings.NewReader(`{"key":"`+key+`","message":"Hello World"}`))
 		w := httptest.NewRecorder()
 		apiCryptoHMACHandler(w, req)
 		assert.Equal(t, http.StatusOK, w.Code)
@@ -3890,20 +3891,17 @@ func TestAPICryptoHMACHandler(t *testing.T) {
 		assert.NotEmpty(t, data["hmac"])
 	})
 
-	t.Run("explicit sha1", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/crypto/hmac", strings.NewReader(`{"algorithm":"sha1","key":"secret","message":"Hello World"}`))
+	t.Run("short key is rejected", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/crypto/hmac", strings.NewReader(`{"key":"secret","message":"Hello World"}`))
 		w := httptest.NewRecorder()
 		apiCryptoHMACHandler(w, req)
-		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
 		env := decodeEnvelope(t, w.Body.Bytes())
-		data, ok := env["data"].(map[string]interface{})
-		require.True(t, ok)
-		assert.Equal(t, "sha1", data["algorithm"])
-		assert.NotEmpty(t, data["hmac"])
+		assert.Equal(t, "INVALID_HMAC_KEY", env["error"])
 	})
 
 	t.Run("invalid algorithm", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/crypto/hmac", strings.NewReader(`{"algorithm":"md5","key":"secret","message":"hi"}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/crypto/hmac", strings.NewReader(`{"algorithm":"sha1","key":"`+key+`","message":"hi"}`))
 		w := httptest.NewRecorder()
 		apiCryptoHMACHandler(w, req)
 		assert.Equal(t, http.StatusBadRequest, w.Code)

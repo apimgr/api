@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/base32"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -805,7 +806,7 @@ func TestApiHashHandler(t *testing.T) {
 		wantStatus int
 	}{
 		{"sha256 of hello", "sha256", "hello", http.StatusOK},
-		{"md5 of empty string", "md5", "", http.StatusOK},
+		{"legacy algorithm rejected", "md5", "hello", http.StatusBadRequest},
 		{"unsupported algorithm", "not-a-real-algo", "hello", http.StatusBadRequest},
 	}
 
@@ -1216,6 +1217,10 @@ func TestApiTOTPGenerateAndVerify(t *testing.T) {
 	genGot := decodeJSON(t, genRec)
 	secret, _ := genGot["secret"].(string)
 	require.NotEmpty(t, secret)
+	assert.Equal(t, "SHA256", genGot["algorithm"])
+	decodedSecret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	require.NoError(t, err)
+	assert.Len(t, decodedSecret, 32)
 
 	codeReq := reqWithParams(http.MethodGet, "/api/v1/crypto/totp/code/x", map[string]string{"secret": secret}, nil)
 	codeRec := httptest.NewRecorder()

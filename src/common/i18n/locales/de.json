@@ -1051,7 +1051,7 @@
           "description": "Eine oder mehrere UUIDs erzeugen (Standardversion 4)"
         },
         "hash": {
-          "description": "Eingabe mit dem angegebenen Algorithmus hashen (md5, sha1, sha256, sha512, ...)"
+          "description": "Eingabe mit SHA-256, SHA-384 oder SHA-512 hashen"
         },
         "hash-all": {
           "description": "Eingabe mit allen unterstützten Algorithmen hashen"
@@ -1493,7 +1493,7 @@
       "compress.decompress.2b6f8b5e91": "Komprimieren/Dekomprimieren",
       "compress.decompress.b419cc746e": "/ Komprimieren/Dekomprimieren",
       "compress.or.decompress.text.using.gzip.zlib.823088dc41": "Komprimieren oder dekomprimieren Sie Text mit gzip, zlib oder flate/deflate. Eingabe und Ausgabe sind Base64-codiert, sodass das Ergebnis immer sicher als Text kopiert werden kann.",
-      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "Berechnen Sie einen HMAC (SHA-1 oder SHA-256) einer Nachricht mithilfe eines geheimen Schlüssels. Der Algorithmus verwendet standardmäßig sha256, wenn er weggelassen wird.",
+      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "HMAC-SHA-256 einer Nachricht mit einem 32-Byte-Schlüssel berechnen.",
       "compute.flesch.reading.ease.flesch.kincaid.g.11441910e9": "Berechnen Sie die Werte „Flesch Reading Ease“, „Flesch-Kincaid Grade“ und „Gunning Fog“ für Text.",
       "compute.the.difference.between.two.unix.time.25aeee5c19": "Berechnen Sie die Differenz zwischen zwei Unix-Zeitstempeln.",
       "config.files.0ca95db206": "Konfigurationsdateien",
@@ -1740,8 +1740,8 @@
       "generate.avatar.acb7c36abf": "Avatar generieren",
       "generate.barcode.770148eee5": "Barcode generieren",
       "generate.canonical.license.text.optionally.s.faaad99f58": "Generieren Sie einen kanonischen Lizenztext und ersetzen Sie optional Ihren Namen und Ihr Jahr.",
-      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "Generieren Sie kryptografische Hashes von beliebigem Text mit MD5, SHA-1, SHA-256, SHA-512 oder BLAKE3.",
-      "generate.cryptographic.hashes.using.various.65b3a4372d": "Generieren Sie kryptografische Hashes mit verschiedenen Algorithmen (MD5, SHA-1, SHA-256, SHA-512, BLAKE3).",
+      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "Kryptografische Hashes beliebiger Texte mit SHA-256, SHA-384 oder SHA-512 generieren.",
+      "generate.cryptographic.hashes.using.various.65b3a4372d": "Kryptografische Hashes mit SHA-256, SHA-384 und SHA-512 generieren.",
       "generate.cryptographically.secure.random.byt.3e2999286a": "Generieren Sie kryptografisch sichere Zufallsbytes, die sowohl als Rohbytewerte als auch als Hex-Kodierung zurückgegeben werden.",
       "generate.hash.2011743a57": "Hash generieren",
       "generate.identicon.b44c58dd87": "Identicon generieren",
@@ -2770,7 +2770,7 @@
       "math.numbers.3836618314": "🔢 Mathematik und Zahlen",
       "matrix.calculator.dd2abfedf3": "Matrixrechner",
       "matrix.operations.add.multiply.determinant.45cff4e3f3": "Matrixoperationen (Addition, Multiplikation, Determinante)",
-      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "MD5, SHA1, SHA256, SHA512, BLAKE3",
+      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "SHA-256, SHA-384, SHA-512",
       "mean.median.mode.std.dev.variance.85f4670af0": "Mittelwert, Median, Modus, Standardabweichung, Varianz",
       "meme.generator.02438a9615": "Meme-Generator",
       "message.d990e76b76": "〡〡〡",

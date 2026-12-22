@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -191,8 +192,10 @@ func TestRFC9112Section52ObsFoldIsRejectedOrNormalized(t *testing.T) {
 	require.Equal(t, "first second", string(body))
 }
 
-func TestRFC9112Section61TransferEncodingOverridesContentLength(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func TestRFC9112Section61TransferEncodingOverridesContentLengthAndClosesConnection(t *testing.T) {
+	var handledRequests atomic.Int32
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handledRequests.Add(1)
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -203,16 +206,42 @@ func TestRFC9112Section61TransferEncodingOverridesContentLength(t *testing.T) {
 			return
 		}
 		_, _ = w.Write(body)
-	}))
+	})
+	server := httptest.NewServer(http11TransferEncodingCloseMiddleware(handler))
 	t.Cleanup(server.Close)
 
-	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nContent-Length: 100\r\n\r\n4\r\ntest\r\n0\r\n\r\n"
-	response := sendRFC9112RawRequest(t, server, request, false)
+	connection, err := net.DialTimeout("tcp", server.Listener.Addr().String(), 5*time.Second)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, connection.Close()) }()
+	request := "POST / HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: chunked\r\nContent-Length: 100\r\n\r\n4\r\ntest\r\n0\r\n\r\nGET /second HTTP/1.1\r\nHost: example.test\r\n\r\n"
+	_, err = io.WriteString(connection, request)
+	require.NoError(t, err)
+	require.NoError(t, connection.SetReadDeadline(time.Now().Add(5*time.Second)))
+	reader := bufio.NewReader(connection)
+	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+	require.NoError(t, err)
 	defer func() { require.NoError(t, response.Body.Close()) }()
 	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.True(t, response.Close, "the response must close the connection after chunked framing")
 	body, err := io.ReadAll(response.Body)
 	require.NoError(t, err)
 	require.Equal(t, "test", string(body))
+	_, err = reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF, "the pipelined request must not be processed")
+	require.EqualValues(t, 1, handledRequests.Load())
+}
+
+func TestRFC9112Section61NoTransferEncodingOn204Response(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Transfer-Encoding", "chunked")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	response := sendRFC9112RawRequest(t, server, "GET / HTTP/1.1\r\nHost: example.test\r\n\r\n", false)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusNoContent, response.StatusCode)
+	require.Empty(t, response.Header.Get("Transfer-Encoding"))
 }
 
 func TestRFC9112Section63IdenticalContentLengthValuesAreHandledSafely(t *testing.T) {

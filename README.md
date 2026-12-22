@@ -11,7 +11,7 @@ API is a self-hosted utility service with a server-rendered web interface, a ver
 
 ## Features
 
-- Text, cryptography, conversion, date and time, generators, validators, math, and developer utilities
+- Text, cryptography (SHA-256/384/512 hashing, HMAC-SHA-256, and TOTP), conversion, date and time, generators, validators, math, and developer utilities
 - Parsing, network, geolocation, weather, image, language, research, Docker, testing, and entertainment tools
 - Mobile-first server-rendered pages with dark, light, and system themes, accessible controls, and core workflows that work without JavaScript
 - Installable browser app with cached offline pages and setup guidance at `/server/help`

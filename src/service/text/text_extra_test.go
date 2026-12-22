@@ -59,10 +59,13 @@ func TestHash(t *testing.T) {
 		algo string
 		want string
 	}{
-		{"md5", "5eb63bbbe01eeed093cb22bb8f5acdc3"},
-		{"sha1", "2aae6c35c94fcfb415dbe95f408b9ce91ee846ed"},
 		{"sha256", "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"},
 		{"SHA256", "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"},
+	}
+	for _, algo := range []string{"md5", "sha1"} {
+		if _, err := Hash(algo, "hello world"); err == nil {
+			t.Errorf("Hash(%s) should reject the legacy algorithm", algo)
+		}
 	}
 	for _, c := range cases {
 		got, err := Hash(c.algo, "hello world")
@@ -92,13 +95,13 @@ func TestHash(t *testing.T) {
 
 func TestHashAll(t *testing.T) {
 	hashes := HashAll("hello")
-	for _, alg := range []string{"md5", "sha1", "sha256", "sha384", "sha512"} {
+	for _, alg := range []string{"sha256", "sha384", "sha512"} {
 		if hashes[alg] == "" {
 			t.Errorf("HashAll()[%s] is empty", alg)
 		}
 	}
-	if len(hashes) != 5 {
-		t.Errorf("HashAll() returned %d entries, want 5", len(hashes))
+	if len(hashes) != 3 {
+		t.Errorf("HashAll() returned %d entries, want 3", len(hashes))
 	}
 }
 

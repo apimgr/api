@@ -148,7 +148,7 @@ func TestFallbackNeverReplacesExplicitRoute(t *testing.T) {
 // existing query-driven call shapes keep their exact behaviour.
 func TestQueryParameterWinsOverFormField(t *testing.T) {
 	form := url.Values{}
-	form.Set("algorithm", "md5")
+	form.Set("algorithm", "sha512")
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/text/hash?algorithm=sha256", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	require.NoError(t, parseSubmittedForm(httptest.NewRecorder(), req))
@@ -165,7 +165,7 @@ func TestNonFormContentTypeIsUntouched(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	assert.False(t, isFormSubmission(req))
 
-	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/text/hash?algorithm=md5&input=x", nil)
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/text/hash?algorithm=sha512&input=x", nil)
 	assert.False(t, isFormSubmission(getReq))
 
 	webReq := httptest.NewRequest(http.MethodPost, "/server/contact", strings.NewReader("name=x"))

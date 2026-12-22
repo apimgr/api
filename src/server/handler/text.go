@@ -125,7 +125,7 @@ func TextUUIDsHandler(w http.ResponseWriter, r *http.Request) {
 // @Summary Compute hash
 // @Tags Text
 // @Produce json
-// @Param algorithm query string true "Hash algorithm (md5, sha1, sha256, sha384, sha512)"
+// @Param algorithm query string true "Hash algorithm (sha256, sha384, sha512)"
 // @Param input query string true "Input text"
 // @Success 200 {object} map[string]interface{}
 // @Router /api/v1/text/hash [get]
@@ -166,7 +166,7 @@ func TextHashAllHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := text.HashAll(input)
-	jsonResponse(w, responseObject(responseField("md5", result["md5"]), responseField("sha1", result["sha1"]), responseField("sha256", result["sha256"]), responseField("sha384", result["sha384"]), responseField("sha512", result["sha512"]), responseField("input", input)))
+	jsonResponse(w, responseObject(responseField("sha256", result["sha256"]), responseField("sha384", result["sha384"]), responseField("sha512", result["sha512"]), responseField("input", input)))
 }
 
 // Base64 encode

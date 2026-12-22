@@ -1044,7 +1044,7 @@
           "description": "UUID を 1 つ以上生成（既定バージョン 4）"
         },
         "hash": {
-          "description": "指定アルゴリズムで入力をハッシュ化（md5、sha1、sha256、sha512 など）"
+          "description": "SHA-256、SHA-384、またはSHA-512で入力をハッシュ化"
         },
         "hash-all": {
           "description": "対応するすべてのアルゴリズムで入力をハッシュ化"
@@ -1486,7 +1486,7 @@
       "compress.decompress.2b6f8b5e91": "圧縮/解凍",
       "compress.decompress.b419cc746e": "/ 圧縮/解凍",
       "compress.or.decompress.text.using.gzip.zlib.823088dc41": "gzip、zlib、または flate/deflate を使用してテキストを圧縮または解凍します。入力と出力は Base64 でエンコードされているため、結果をテキストとしてコピーしても常に安全です。",
-      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "秘密キーを使用してメッセージの HMAC (SHA-1 または SHA-256) を計算します。省略した場合、アルゴリズムはデフォルトで sha256 になります。",
+      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "32バイトのキーを使用してHMAC-SHA-256を計算します。",
       "compute.flesch.reading.ease.flesch.kincaid.g.11441910e9": "テキストの Flesch Reading Ease、Flesch-Kincaid Grade、Gunning Fog スコアを計算します。",
       "compute.the.difference.between.two.unix.time.25aeee5c19": "2 つの Unix タイムスタンプの差を計算します。",
       "config.files.0ca95db206": "設定ファイル",
@@ -1733,8 +1733,8 @@
       "generate.avatar.acb7c36abf": "アバターの生成",
       "generate.barcode.770148eee5": "バーコードの生成",
       "generate.canonical.license.text.optionally.s.faaad99f58": "正規のライセンス テキストを生成し、必要に応じて名前と年を置き換えます。",
-      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "MD5、SHA-1、SHA-256、SHA-512、または BLAKE3 を使用して、任意のテキストの暗号化ハッシュを生成します。",
-      "generate.cryptographic.hashes.using.various.65b3a4372d": "さまざまなアルゴリズム (MD5、SHA-1、SHA-256、SHA-512、BLAKE3) を使用して暗号化ハッシュを生成します。",
+      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "SHA-256、SHA-384、またはSHA-512で任意のテキストの暗号学的ハッシュを生成します。",
+      "generate.cryptographic.hashes.using.various.65b3a4372d": "SHA-256、SHA-384、SHA-512で暗号学的ハッシュを生成します。",
       "generate.cryptographically.secure.random.byt.3e2999286a": "暗号的に安全なランダム バイトを生成し、生のバイト値と 16 進エンコーディングの両方として返されます。",
       "generate.hash.2011743a57": "ハッシュの生成",
       "generate.identicon.b44c58dd87": "識別アイコンの生成",
@@ -2763,7 +2763,7 @@
       "math.numbers.3836618314": "🔢 数学と数字",
       "matrix.calculator.dd2abfedf3": "行列計算機",
       "matrix.operations.add.multiply.determinant.45cff4e3f3": "行列演算 (加算、乗算、行列式)",
-      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "MD5、SHA1、SHA256、SHA512、ブレイク3",
+      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "SHA-256、SHA-384、SHA-512",
       "mean.median.mode.std.dev.variance.85f4670af0": "平均値、中央値、最頻値、標準偏差、分散",
       "meme.generator.02438a9615": "ミームジェネレーター",
       "message.d990e76b76": "〡〡〡",

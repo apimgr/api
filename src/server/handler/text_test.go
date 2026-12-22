@@ -88,7 +88,7 @@ func TestTextUUIDsHandler(t *testing.T) {
 // canonical bad-request errors for missing input and unsupported algorithms.
 func TestTextHashHandler(t *testing.T) {
 	t.Run("missing input returns 400", func(t *testing.T) {
-		rec := doGet(TextHashHandler, "/api/v1/text/hash?algorithm=md5")
+		rec := doGet(TextHashHandler, "/api/v1/text/hash?algorithm=sha256")
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		m := decodeJSON(t, rec)
 		assert.Equal(t, "BAD_REQUEST", m["error"])
@@ -102,11 +102,11 @@ func TestTextHashHandler(t *testing.T) {
 		assert.Equal(t, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", m["hash"])
 	})
 
-	t.Run("explicit md5 algorithm", func(t *testing.T) {
+	t.Run("legacy algorithm is rejected", func(t *testing.T) {
 		rec := doGet(TextHashHandler, "/api/v1/text/hash?algorithm=md5&input=hello")
-		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		m := decodeJSON(t, rec)
-		assert.Equal(t, "5d41402abc4b2a76b9719d911017c592", m["hash"])
+		assert.Equal(t, "BAD_REQUEST", m["error"])
 	})
 
 	t.Run("unsupported algorithm returns 400", func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestTextHashHandler(t *testing.T) {
 }
 
 // TestTextHashAllHandler confirms the missing-input error and that a
-// populated input yields all five algorithms plus the echoed input.
+// populated input yields only SHA-2 hashes plus the echoed input.
 func TestTextHashAllHandler(t *testing.T) {
 	t.Run("missing input returns 400", func(t *testing.T) {
 		rec := doGet(TextHashAllHandler, "/api/v1/text/hash/all")
@@ -129,7 +129,7 @@ func TestTextHashAllHandler(t *testing.T) {
 		rec := doGet(TextHashAllHandler, "/api/v1/text/hash/all?input=hello")
 		assert.Equal(t, http.StatusOK, rec.Code)
 		m := decodeJSON(t, rec)
-		for _, alg := range []string{"md5", "sha1", "sha256", "sha384", "sha512"} {
+		for _, alg := range []string{"sha256", "sha384", "sha512"} {
 			assert.NotEmpty(t, m[alg], "expected %s to be present", alg)
 		}
 		assert.Equal(t, "hello", m["input"])

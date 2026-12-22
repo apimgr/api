@@ -3,7 +3,6 @@ package crypto
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
@@ -158,8 +157,8 @@ func RandomBytes(count int) ([]byte, error) {
 
 // GenerateTOTPSecret generates a new TOTP secret
 func GenerateTOTPSecret(length int) (string, error) {
-	if length < 16 {
-		length = 20
+	if length < 32 {
+		length = 32
 	}
 	if length > 64 {
 		length = 64
@@ -195,6 +194,9 @@ func GenerateTOTP(secret string, digits int, period int64) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("invalid secret")
 		}
+	}
+	if len(key) < 32 {
+		return "", fmt.Errorf("secret must contain at least 32 bytes")
 	}
 
 	// Calculate time counter
@@ -241,6 +243,9 @@ func generateTOTPAtOffset(secret string, digits int, period int64, offset int64)
 			return "", fmt.Errorf("invalid secret")
 		}
 	}
+	if len(key) < 32 {
+		return "", fmt.Errorf("secret must contain at least 32 bytes")
+	}
 
 	counter := uint64((time.Now().Unix() / period) + offset)
 	return generateHOTP(key, counter, digits), nil
@@ -251,8 +256,7 @@ func generateHOTP(key []byte, counter uint64, digits int) string {
 	buf := make([]byte, 8)
 	binary.BigEndian.PutUint64(buf, counter)
 
-	// Generate HMAC-SHA1
-	mac := hmac.New(sha1.New, key)
+	mac := hmac.New(sha256.New, key)
 	mac.Write(buf)
 	hash := mac.Sum(nil)
 
@@ -272,7 +276,7 @@ func generateHOTP(key []byte, counter uint64, digits int) string {
 
 // GenerateTOTPURI generates an otpauth URI
 func GenerateTOTPURI(secret, issuer, account string) string {
-	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
+	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA256&digits=6&period=30",
 		issuer, account, secret, issuer)
 }
 
@@ -280,11 +284,12 @@ func GenerateTOTPURI(secret, issuer, account string) string {
 
 // HMACGenerate generates an HMAC
 func HMACGenerate(algorithm, key, message string) (string, error) {
+	if len([]byte(key)) < 32 {
+		return "", fmt.Errorf("HMAC key must contain at least 32 bytes")
+	}
 	var mac hash.Hash
 
 	switch strings.ToLower(algorithm) {
-	case "sha1":
-		mac = hmac.New(sha1.New, []byte(key))
 	case "sha256":
 		mac = hmac.New(sha256.New, []byte(key))
 	default:

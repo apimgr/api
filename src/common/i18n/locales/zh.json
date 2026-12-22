@@ -1044,7 +1044,7 @@
           "description": "生成一个或多个 UUID（默认版本 4）"
         },
         "hash": {
-          "description": "使用指定算法对输入进行哈希（md5、sha1、sha256、sha512 等）"
+          "description": "使用 SHA-256、SHA-384 或 SHA-512 对输入进行哈希"
         },
         "hash-all": {
           "description": "使用所有受支持算法对输入进行哈希"
@@ -1486,7 +1486,7 @@
       "compress.decompress.2b6f8b5e91": "压缩/解压",
       "compress.decompress.b419cc746e": "/ 压缩/解压",
       "compress.or.decompress.text.using.gzip.zlib.823088dc41": "使用 gzip、zlib 或 flate/deflate 压缩或解压缩文本。输入和输出均采用 Base64 编码，因此结果始终可以安全地复制为文本。",
-      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "使用密钥计算消息的 HMAC（SHA-1 或 SHA-256）。省略时算法默认为 sha256。",
+      "compute.an.hmac.sha.1.or.sha.256.of.a.messag.5bf7b90de2": "使用 32 字节密钥计算 HMAC-SHA-256。",
       "compute.flesch.reading.ease.flesch.kincaid.g.11441910e9": "计算文本的 Flesch 阅读轻松度、Flesch-Kincaid 等级和 Gunning Fog 分数。",
       "compute.the.difference.between.two.unix.time.25aeee5c19": "计算两个 Unix 时间戳之间的差异。",
       "config.files.0ca95db206": "配置文件",
@@ -1733,8 +1733,8 @@
       "generate.avatar.acb7c36abf": "生成头像",
       "generate.barcode.770148eee5": "生成条形码",
       "generate.canonical.license.text.optionally.s.faaad99f58": "生成规范的许可证文本，可以选择替换您的姓名和年份。",
-      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "使用 MD5、SHA-1、SHA-256、SHA-512 或 BLAKE3 生成任意文本的加密哈希值。",
-      "generate.cryptographic.hashes.using.various.65b3a4372d": "使用各种算法（MD5、SHA-1、SHA-256、SHA-512、BLAKE3）生成加密哈希。",
+      "generate.cryptographic.hashes.of.arbitrary.t.cce136820c": "使用 SHA-256、SHA-384 或 SHA-512 生成任意文本的加密哈希值。",
+      "generate.cryptographic.hashes.using.various.65b3a4372d": "使用 SHA-256、SHA-384 和 SHA-512 生成加密哈希。",
       "generate.cryptographically.secure.random.byt.3e2999286a": "生成加密安全的随机字节，以原始字节值和十六进制编码形式返回。",
       "generate.hash.2011743a57": "生成哈希",
       "generate.identicon.b44c58dd87": "生成标识符",
@@ -2763,7 +2763,7 @@
       "math.numbers.3836618314": "🔢 数学与数字",
       "matrix.calculator.dd2abfedf3": "矩阵计算器",
       "matrix.operations.add.multiply.determinant.45cff4e3f3": "矩阵运算（加法、乘法、行列式）",
-      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "MD5、SHA1、SHA256、SHA512、BLAKE3",
+      "md5.sha1.sha256.sha512.blake3.f3f5ddabd3": "SHA-256、SHA-384、SHA-512",
       "mean.median.mode.std.dev.variance.85f4670af0": "平均值、中位数、众数、标准差、方差",
       "meme.generator.02438a9615": "模因生成器",
       "message.d990e76b76": "〡〡〡",

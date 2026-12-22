@@ -4984,8 +4984,7 @@ type cryptoHMACParams struct {
 }
 
 // apiCryptoHMACHandler computes an HMAC of Message using Key, composing
-// crypto.HMACGenerate. Algorithm defaults to sha256; sha1 is also
-// supported.
+// crypto.HMACGenerate. Algorithm defaults to sha256.
 func apiCryptoHMACHandler(w http.ResponseWriter, r *http.Request) {
 	var body cryptoHMACRequest
 	if err := decodeJSONBody(r, &body); err != nil {
@@ -4997,6 +4996,10 @@ func apiCryptoHMACHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Algorithm == "" {
 		body.Algorithm = "sha256"
+	}
+	if len(body.Key) < 32 {
+		writeLocalizedAPIError(w, r, http.StatusBadRequest, "INVALID_HMAC_KEY")
+		return
 	}
 
 	mac, err := crypto.HMACGenerate(body.Algorithm, body.Key, body.Message)
