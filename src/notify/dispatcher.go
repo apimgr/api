@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"log"
 	"strings"
 	"sync"
@@ -45,13 +46,23 @@ func sendWithRetry(ctx context.Context, client HTTPDoer, hook Webhook, event Eve
 		if sendErr == nil {
 			return nil
 		}
+		var deliveryErr *webhookDeliveryError
+		if !errors.As(sendErr, &deliveryErr) || !deliveryErr.retryable() || ctx.Err() != nil {
+			return sendErr
+		}
 		delay, ok := RetryDelay(failedAttempts)
 		if !ok {
 			return sendErr
 		}
+		if deliveryErr.retryAfter > delay {
+			delay = deliveryErr.retryAfter
+		}
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < delay {
+			return sendErr
+		}
 		failedAttempts++
 		if !wait(ctx, delay) {
-			return ctx.Err()
+			return sendErr
 		}
 	}
 }

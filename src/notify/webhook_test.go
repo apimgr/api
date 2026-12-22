@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -180,13 +181,130 @@ func TestSendWithRetryKeepsPayloadTimeAndIDButRefreshesAttemptTime(t *testing.T)
 	}
 }
 
+func TestSendWithRetryUsesWebhookRetryStatusSet(t *testing.T) {
+	for _, test := range []struct {
+		status    int
+		retryable bool
+	}{
+		{status: http.StatusMovedPermanently},
+		{status: http.StatusBadRequest},
+		{status: http.StatusUnauthorized},
+		{status: http.StatusRequestTimeout, retryable: true},
+		{status: http.StatusTooManyRequests, retryable: true},
+		{status: http.StatusInternalServerError, retryable: true},
+		{status: http.StatusNetworkAuthenticationRequired, retryable: true},
+	} {
+		t.Run(http.StatusText(test.status), func(t *testing.T) {
+			client := &retryCaptureClient{statuses: []int{test.status, http.StatusOK}}
+			id, err := NewID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var waits []time.Duration
+			err = sendWithRetry(context.Background(), client,
+				Webhook{Transport: Generic, URL: "https://hooks.example.test", Secret: "secret"},
+				Event{Event: "test"}, id, func(_ context.Context, delay time.Duration) bool {
+					waits = append(waits, delay)
+					return true
+				}, time.Now)
+
+			wantAttempts := 1
+			if test.retryable {
+				wantAttempts = 2
+			}
+			if len(client.requests) != wantAttempts {
+				t.Fatalf("attempts = %d, want %d", len(client.requests), wantAttempts)
+			}
+			if test.retryable && len(waits) != 1 {
+				t.Fatalf("retry waits = %v, want one wait", waits)
+			}
+			if !test.retryable && len(waits) != 0 {
+				t.Fatalf("retry waits = %v, want none", waits)
+			}
+			if test.retryable && err != nil {
+				t.Fatalf("sendWithRetry() error = %v", err)
+			}
+			if !test.retryable && err == nil {
+				t.Fatal("sendWithRetry() returned nil for a permanent status")
+			}
+		})
+	}
+}
+
+func TestSendWithRetryHonorsOnlyLongerRetryAfter(t *testing.T) {
+	client := &retryCaptureClient{
+		statuses: []int{http.StatusServiceUnavailable, http.StatusInternalServerError, http.StatusOK},
+		headers: []http.Header{
+			{http.CanonicalHeaderKey("Retry-After"): []string{"3600"}},
+			{http.CanonicalHeaderKey("Retry-After"): []string{"2"}},
+		},
+	}
+	var waits []time.Duration
+	id, err := NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sendWithRetry(context.Background(), client,
+		Webhook{Transport: Generic, URL: "https://hooks.example.test", Secret: "secret"},
+		Event{Event: "test"}, id, func(_ context.Context, delay time.Duration) bool {
+			waits = append(waits, delay)
+			return true
+		}, time.Now)
+	if err != nil {
+		t.Fatalf("sendWithRetry() error = %v", err)
+	}
+	if want := []time.Duration{time.Hour, 5 * time.Minute}; !equalDurations(waits, want) {
+		t.Fatalf("retry waits = %v, want %v", waits, want)
+	}
+}
+
+func TestSendWithRetryRetriesTransportErrors(t *testing.T) {
+	client := &retryCaptureClient{statuses: []int{0, http.StatusOK}, errors: []error{errors.New("connection reset")}}
+	var waits []time.Duration
+	id, err := NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sendWithRetry(context.Background(), client,
+		Webhook{Transport: Generic, URL: "https://hooks.example.test", Secret: "secret"},
+		Event{Event: "test"}, id, func(_ context.Context, delay time.Duration) bool {
+			waits = append(waits, delay)
+			return true
+		}, time.Now)
+	if err != nil {
+		t.Fatalf("sendWithRetry() error = %v", err)
+	}
+	if len(client.requests) != 2 || !equalDurations(waits, []time.Duration{time.Minute}) {
+		t.Fatalf("attempts = %d, waits = %v; want 2 attempts and one-minute wait", len(client.requests), waits)
+	}
+}
+
+func equalDurations(got, want []time.Duration) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
 type retryCaptureClient struct {
 	statuses []int
+	headers  []http.Header
+	errors   []error
 	requests []*http.Request
 	bodies   [][]byte
 }
 
 func (c *retryCaptureClient) Do(request *http.Request) (*http.Response, error) {
+	requestNumber := len(c.requests)
+	if requestNumber < len(c.errors) && c.errors[requestNumber] != nil {
+		c.requests = append(c.requests, request.Clone(request.Context()))
+		return nil, c.errors[requestNumber]
+	}
 	body, err := io.ReadAll(request.Body)
 	if err != nil {
 		return nil, err
@@ -194,7 +312,11 @@ func (c *retryCaptureClient) Do(request *http.Request) (*http.Response, error) {
 	c.requests = append(c.requests, request.Clone(request.Context()))
 	c.bodies = append(c.bodies, body)
 	status := c.statuses[len(c.requests)-1]
-	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
+	header := make(http.Header)
+	if len(c.headers) > len(c.requests)-1 {
+		header = c.headers[len(c.requests)-1]
+	}
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("")), Header: header}, nil
 }
 
 func TestBuildRequestRejectsNonHTTPSURLs(t *testing.T) {

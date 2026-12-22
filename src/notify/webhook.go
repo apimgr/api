@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/apimgr/api/src/common/httputil"
 	"github.com/apimgr/api/src/common/requestid"
 	"github.com/google/uuid"
 )
@@ -288,16 +289,38 @@ func Send(client HTTPDoer, request *http.Request) error {
 	}
 	response, err := requestid.DoOutboundRequestWithID(client, request)
 	if err != nil {
-		return errors.New("webhook request failed")
+		return &webhookDeliveryError{network: !errors.Is(err, context.Canceled)}
 	}
 	if response.Body != nil {
 		_, _ = io.Copy(io.Discard, response.Body)
 		_ = response.Body.Close()
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("webhook returned HTTP status %d", response.StatusCode)
+		retryAfter, _ := httputil.ParseRetryAfter(response.Header.Get("Retry-After"), time.Now())
+		return &webhookDeliveryError{status: response.StatusCode, retryAfter: retryAfter}
 	}
 	return nil
+}
+
+type webhookDeliveryError struct {
+	status     int
+	retryAfter time.Duration
+	network    bool
+}
+
+func (e *webhookDeliveryError) Error() string {
+	if e.status != 0 {
+		return fmt.Sprintf("webhook returned HTTP status %d", e.status)
+	}
+	return "webhook request failed"
+}
+
+func (e *webhookDeliveryError) retryable() bool {
+	if e.network {
+		return true
+	}
+	return e.status == http.StatusRequestTimeout || e.status == http.StatusTooManyRequests ||
+		(e.status >= http.StatusInternalServerError && e.status < 600)
 }
 
 func parseHTTPSURL(raw string) (*url.URL, error) {
