@@ -1720,6 +1720,15 @@ func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
 			},
 		},
 		{
+			name: "empty path",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodGet},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":authority", Value: "example.test"},
+				{Name: ":path", Value: ""},
+			},
+		},
+		{
 			name: "duplicate path",
 			fields: []hpack.HeaderField{
 				{Name: ":method", Value: http.MethodGet},
