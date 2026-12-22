@@ -1151,6 +1151,59 @@ func TestRFC9113Section69DataExceedingStreamWindowCausesFlowControlError(t *test
 	}
 }
 
+func TestRFC9113Section692PaddedDataCountsTowardStreamWindow(t *testing.T) {
+	const (
+		framePayloadLen = 1 << 14
+		paddingLen      = 255
+		streamWindow    = framePayloadLen - paddingLen - 1
+	)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(started)
+		<-release
+	}), &http.HTTP2Config{
+		MaxReceiveBufferPerConnection: 1 << 20,
+		MaxReceiveBufferPerStream:     streamWindow,
+	})
+	t.Cleanup(func() { close(release) })
+
+	_, framer, settings := openRFC9113ConnectionWithSettings(t, server.Listener.Addr().String())
+	var advertisedWindow uint32
+	require.NoError(t, settings.ForeachSetting(func(setting http2.Setting) error {
+		if setting.ID == http2.SettingInitialWindowSize {
+			advertisedWindow = setting.Val
+		}
+		return nil
+	}))
+	require.Equal(t, uint32(streamWindow), advertisedWindow)
+	writeRFC9113RequestHeaders(t, framer, 1, false, nil)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request handler did not start")
+	}
+
+	payload := make([]byte, framePayloadLen)
+	payload[0] = paddingLen
+	require.Equal(t, streamWindow, len(payload)-int(payload[0])-1)
+	require.Greater(t, len(payload), streamWindow)
+	require.NoError(t, framer.WriteRawFrame(http2.FrameData, http2.FlagDataPadded, 1, payload))
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("padded DATA exceeding the stream window caused connection error %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeFlowControl, frame.ErrCode)
+				return
+			}
+		}
+	}
+}
+
 func TestRFC9113Section693InFlightDataAfterInitialWindowReductionUsesValidOutcome(t *testing.T) {
 	const bodySize = 60 * 1024
 	received := make(chan []byte, 1)
