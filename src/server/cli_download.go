@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/apimgr/api/src/config"
@@ -85,7 +86,8 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 			r.Header.Del("Range")
 		} else if rangeValues := r.Header.Values("Range"); len(rangeValues) > 0 {
 			rangeValue := strings.Join(rangeValues, ", ")
-			if !validByteRangeSet(rangeValue) {
+			rangeValue, valid := normalizeByteRangeSet(rangeValue, info.Size())
+			if !valid {
 				r.Header.Del("Range")
 			} else {
 				r.Header.Set("Range", rangeValue)
@@ -110,7 +112,7 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 
 func validByteRangeSet(value string) bool {
 	unit, ranges, ok := strings.Cut(strings.TrimSpace(value), "=")
-	if !ok || !strings.EqualFold(strings.TrimSpace(unit), "bytes") || strings.TrimSpace(ranges) == "" {
+	if !ok || !strings.EqualFold(unit, "bytes") || strings.TrimSpace(ranges) == "" {
 		return false
 	}
 	for _, item := range strings.Split(ranges, ",") {
@@ -121,6 +123,70 @@ func validByteRangeSet(value string) bool {
 		}
 	}
 	return true
+}
+
+func normalizeByteRangeSet(value string, size int64) (string, bool) {
+	if !validByteRangeSet(value) || size < 0 {
+		return "", false
+	}
+	_, ranges, _ := strings.Cut(strings.TrimSpace(value), "=")
+	sizeText := strconv.FormatInt(size, 10)
+	normalized := make([]string, 0, strings.Count(ranges, ",")+1)
+	for _, item := range strings.Split(ranges, ",") {
+		first, last, _ := strings.Cut(strings.TrimSpace(item), "-")
+		if first != "" {
+			first = normalizeDecimal(first)
+		}
+		if last != "" {
+			last = normalizeDecimal(last)
+		}
+		if first != "" && last != "" && compareDecimal(last, first) < 0 {
+			return "", false
+		}
+		if first == "" {
+			if compareDecimal(last, "0") == 0 {
+				first = sizeText
+				last = ""
+			} else if compareDecimal(last, sizeText) > 0 {
+				last = sizeText
+			}
+		} else if compareDecimal(first, sizeText) >= 0 {
+			first = sizeText
+			if last != "" {
+				last = sizeText
+			}
+		} else if last != "" && size > 0 {
+			lastLimit := strconv.FormatInt(size-1, 10)
+			if compareDecimal(last, lastLimit) > 0 {
+				last = lastLimit
+			}
+		}
+		if first == "" {
+			normalized = append(normalized, "-"+last)
+		} else {
+			normalized = append(normalized, first+"-"+last)
+		}
+	}
+	return "bytes=" + strings.Join(normalized, ","), true
+}
+
+func normalizeDecimal(value string) string {
+	value = strings.TrimLeft(value, "0")
+	if value == "" {
+		return "0"
+	}
+	return value
+}
+
+func compareDecimal(left, right string) int {
+	left, right = normalizeDecimal(left), normalizeDecimal(right)
+	if len(left) < len(right) {
+		return -1
+	}
+	if len(left) > len(right) {
+		return 1
+	}
+	return strings.Compare(left, right)
 }
 
 func validIfRangeValue(value string) bool {
