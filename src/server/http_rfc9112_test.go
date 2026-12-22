@@ -231,14 +231,29 @@ func TestRFC9112Section61TransferEncodingOverridesContentLengthAndClosesConnecti
 	require.EqualValues(t, 1, handledRequests.Load())
 }
 
-func TestRFC9112Section61NoTransferEncodingOn204Response(t *testing.T) {
+func TestRFC9112Section61NoTransferEncodingOnInformationalOr204Response(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Transfer-Encoding", "chunked")
+		w.WriteHeader(http.StatusEarlyHints)
 		w.Header().Set("Transfer-Encoding", "chunked")
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(server.Close)
 
-	response := sendRFC9112RawRequest(t, server, "GET / HTTP/1.1\r\nHost: example.test\r\n\r\n", false)
+	connection, err := net.DialTimeout("tcp", server.Listener.Addr().String(), 5*time.Second)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, connection.Close()) }()
+	_, err = io.WriteString(connection, "GET / HTTP/1.1\r\nHost: example.test\r\n\r\n")
+	require.NoError(t, err)
+	require.NoError(t, connection.SetReadDeadline(time.Now().Add(5*time.Second)))
+	reader := bufio.NewReader(connection)
+	informational, err := http.ReadResponse(reader, &http.Request{Method: http.MethodGet})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusEarlyHints, informational.StatusCode)
+	require.Empty(t, informational.Header.Get("Transfer-Encoding"))
+	require.NoError(t, informational.Body.Close())
+	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodGet})
+	require.NoError(t, err)
 	defer func() { require.NoError(t, response.Body.Close()) }()
 	require.Equal(t, http.StatusNoContent, response.StatusCode)
 	require.Empty(t, response.Header.Get("Transfer-Encoding"))
