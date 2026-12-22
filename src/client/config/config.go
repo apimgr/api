@@ -18,11 +18,11 @@ type ServerConfig struct {
 	VerifySSL string `yaml:"verify_ssl"`
 	// APIVersion is the route prefix segment and must match the server.
 	APIVersion string `yaml:"api_version"`
-	// Timeout is a Go duration string bounding each request.
+	// Timeout is a Go duration string bounding each HTTP request.
 	Timeout string `yaml:"timeout"`
-	// Retry is the number of attempts made after a failed request.
+	// Retry is the number of attempts after the first request.
 	Retry int `yaml:"retry"`
-	// RetryDelay is a Go duration string spacing successive retries.
+	// RetryDelay is the base Go duration for exponential retry backoff.
 	RetryDelay string `yaml:"retry_delay"`
 }
 

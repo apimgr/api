@@ -46,6 +46,8 @@ api-cli raw request DELETE /api/v1/server/preferences/tokens/TOKEN_ID
 
 For `GET`, `key=value` arguments become query parameters. For `POST`, `PUT`, `PATCH`, and `DELETE`, they form a JSON request body. The client applies the configured API version when a path uses `/api/v1/`.
 
+The `cli.yml` `server.retry` value counts retries after the first request (`3` means at most four attempts); `server.retry_delay` is the base exponential delay, with jitter. The client retries network errors and only HTTP `408`, `429`, `502`, `503`, and `504` responses. `GET`, `HEAD`, `PUT`, and `DELETE` may retry those failures after an ambiguous response. `POST` and `PATCH` retry network failures only when no request was written; they are not repeated after the peer may have acted. A valid `Retry-After` value in seconds or HTTP-date form replaces the computed delay, and the client stops before a delay would pass the request context deadline.
+
 For scripting, the client's process exit codes distinguish general failures (`1`), usage errors (`2`), connection (`3`), authentication (`4`), and missing resources (`5`). The server also uses exit code `2` for command-line usage errors.
 
 ## Server options

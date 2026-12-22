@@ -222,7 +222,7 @@ func TestGetNoServerConfigured(t *testing.T) {
 // listening) is wrapped with a "cannot connect" message rather than
 // leaking the raw net/http error unadorned.
 func TestConnectionRefused(t *testing.T) {
-	c := New("http://127.0.0.1:1", "")
+	c := NewWithOptions("http://127.0.0.1:1", "", DefaultTimeout, 0, 0)
 	_, err := c.Get("/x", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot connect to server")
@@ -251,13 +251,13 @@ func TestEncodePathSegment(t *testing.T) {
 	}
 }
 
-// TestRetry_RetriesServerErrors verifies a 5xx response is retried up to
-// the configured attempt count, per the cli.yml server.retry setting.
-func TestRetry_RetriesServerErrors(t *testing.T) {
+// TestRetry_RetriesServiceUnavailable verifies server.retry counts attempts
+// after the first request for an allowed transient status.
+func TestRetry_RetriesServiceUnavailable(t *testing.T) {
 	var calls int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if calls < 3 {
+		if calls < 4 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -268,13 +268,12 @@ func TestRetry_RetriesServerErrors(t *testing.T) {
 	c := NewWithOptions(srv.URL, "", DefaultTimeout, 3, 0)
 	body, err := c.Get("/api/v1/things", nil)
 	require.NoError(t, err)
-	assert.Equal(t, 3, calls)
+	assert.Equal(t, 4, calls)
 	assert.JSONEq(t, `{"ok":true}`, string(body))
 }
 
-// TestRetry_DoesNotRetryClientErrors verifies a 4xx response other than
-// 429 is returned on the first attempt, per PART 9's "4xx errors are
-// never retried" rule.
+// TestRetry_DoesNotRetryClientErrors verifies a non-retryable 4xx response
+// is returned on the first attempt.
 func TestRetry_DoesNotRetryClientErrors(t *testing.T) {
 	var calls int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -301,7 +300,7 @@ func TestRetry_RetriesRateLimited(t *testing.T) {
 	c := NewWithOptions(srv.URL, "", DefaultTimeout, 2, 0)
 	_, err := c.Get("/api/v1/things", nil)
 	require.Error(t, err)
-	assert.Equal(t, 2, calls)
+	assert.Equal(t, 3, calls)
 }
 
 type rfc9112ClientConnectionIDKey struct{}
