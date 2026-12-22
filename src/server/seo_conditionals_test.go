@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apimgr/api/src/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -120,6 +121,23 @@ func TestRFC9110Section1322PreconditionEvaluationOrder(t *testing.T) {
 			require.Equal(t, test.status, response.Code)
 		})
 	}
+}
+
+func TestRFC9110Section1315IfRangeIgnoredForResourceWithoutRangeSupport(t *testing.T) {
+	t.Setenv("DOMAIN", "")
+	cfg := config.DefaultConfig()
+	cfg.Server.Port = ""
+	handler := feedHandler(cfg, false)
+	request := httptest.NewRequest(http.MethodGet, "/feed.xml", nil)
+	request.Host = "site.example"
+	request.Header.Set("Range", "bytes=0-1")
+	request.Header.Set("If-Range", `"stale"`)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Empty(t, response.Header().Get("Content-Range"))
+	require.Greater(t, response.Body.Len(), 2, "the complete feed representation is returned")
 }
 
 func TestRFC9110Section1312IfNoneMatchUsesPreconditionFailedForUnsafeMethods(t *testing.T) {
