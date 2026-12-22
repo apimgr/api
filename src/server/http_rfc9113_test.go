@@ -1676,6 +1676,26 @@ func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
 		fields []hpack.HeaderField
 	}{
 		{
+			name: "duplicate scheme",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodGet},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":scheme", Value: "http"},
+				{Name: ":authority", Value: "example.test"},
+				{Name: ":path", Value: "/"},
+			},
+		},
+		{
+			name: "duplicate method",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodGet},
+				{Name: ":method", Value: http.MethodPost},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":authority", Value: "example.test"},
+				{Name: ":path", Value: "/"},
+			},
+		},
+		{
 			name: "missing scheme",
 			fields: []hpack.HeaderField{
 				{Name: ":method", Value: http.MethodGet},
