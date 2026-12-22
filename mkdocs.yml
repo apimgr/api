@@ -4,7 +4,7 @@
 site_name: API
 site_description: Self-hosted utility service with a server-rendered interface, REST API, GraphQL, and CLI client
 site_author: apimgr
-site_url: https://apimgr-api.readthedocs.io
+site_url: https://apimgr.github.io/api/
 repo_name: apimgr/api
 repo_url: https://github.com/apimgr/api
 edit_uri: edit/main/docs/
