@@ -17,12 +17,14 @@ func TestTorControlMiddlewareConcealsLoopbackAndTokenRejections(t *testing.T) {
 	}))
 
 	tests := []struct {
-		name       string
-		remoteAddr string
-		token      string
-		wantStatus int
+		name        string
+		remoteAddr  string
+		token       string
+		secondToken string
+		wantStatus  int
 	}{
 		{name: "authorized loopback", remoteAddr: "127.0.0.1:12345", token: "operator-secret", wantStatus: http.StatusNoContent},
+		{name: "repeated Authorization fields", remoteAddr: "127.0.0.1:12345", token: "operator-secret", secondToken: "wrong", wantStatus: http.StatusNotFound},
 		{name: "missing token", remoteAddr: "127.0.0.1:12345", wantStatus: http.StatusNotFound},
 		{name: "wrong token", remoteAddr: "[::1]:12345", token: "wrong", wantStatus: http.StatusNotFound},
 		{name: "non-loopback", remoteAddr: "192.0.2.5:12345", token: "operator-secret", wantStatus: http.StatusNotFound},
@@ -33,6 +35,9 @@ func TestTorControlMiddlewareConcealsLoopbackAndTokenRejections(t *testing.T) {
 			req.RemoteAddr = test.remoteAddr
 			if test.token != "" {
 				req.Header.Set("Authorization", "Bearer "+test.token)
+			}
+			if test.secondToken != "" {
+				req.Header.Add("Authorization", "Bearer "+test.secondToken)
 			}
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, req)

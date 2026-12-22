@@ -112,6 +112,15 @@ func TestRFC9110Section113DebugBearerChallengesAndOperatorAccess(t *testing.T) {
 	srv.Handler.ServeHTTP(recorder, request)
 	require.Equal(t, http.StatusOK, recorder.Code)
 
+	request = httptest.NewRequest(http.MethodGet, "/debug/memory", nil)
+	request.Header.Add("Authorization", "Bearer operator-secret")
+	request.Header.Add("Authorization", "Bearer invalid")
+	request.RemoteAddr = "192.0.2.99:1234"
+	recorder = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, recorder.Header().Get("WWW-Authenticate"))
+
 	request = httptest.NewRequest(http.MethodGet, "/debug/pprof", nil)
 	request.Header.Set("Authorization", "Bearer operator-secret")
 	recorder = httptest.NewRecorder()

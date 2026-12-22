@@ -66,7 +66,12 @@ func isValidRequestUUID(value string) bool {
 // requests from Sec-Fetch-Site cross-site rejection (a browser cannot
 // auto-attach a Bearer header the way it auto-attaches cookies).
 func hasBearerToken(r *http.Request) bool {
-	return strings.HasPrefix(strings.ToLower(r.Header.Get("Authorization")), "bearer ")
+	authorization, ok := singleAuthorizationValue(r)
+	if !ok {
+		return false
+	}
+	parts := strings.Fields(authorization)
+	return len(parts) == 2 && strings.EqualFold(parts[0], "Bearer")
 }
 
 // secFetchValidationMiddleware validates the browser-set Sec-Fetch-*

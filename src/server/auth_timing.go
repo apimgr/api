@@ -72,7 +72,7 @@ func isCredentialResponseFloorRequest(r *http.Request) bool {
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return false
 	}
-	if strings.TrimSpace(r.Header.Get("Authorization")) != "" &&
+	if len(r.Header.Values("Authorization")) > 0 &&
 		(strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/debug/") || path == "/mcp") &&
 		!strings.Contains(path, "/cli/binaries/") {
 		return true

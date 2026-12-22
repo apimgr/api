@@ -52,9 +52,8 @@ func torControlMiddleware(token string) func(http.Handler) http.Handler {
 				http.NotFound(w, r)
 				return
 			}
-			authorization := r.Header.Get("Authorization")
 			provided := ""
-			if strings.HasPrefix(authorization, "Bearer ") {
+			if authorization, ok := singleAuthorizationValue(r); ok && strings.HasPrefix(authorization, "Bearer ") {
 				provided = strings.TrimPrefix(authorization, "Bearer ")
 			}
 			actual := sha256.Sum256([]byte(provided))

@@ -204,7 +204,7 @@ func RateLimitMiddleware(cfg *config.ServerConfig) func(http.Handler) http.Handl
 			})))
 			var authenticatedCredential database.OwnerCredential
 			authenticated := false
-			if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); authHeader != "" {
+			if authHeader := strings.TrimSpace(strings.Join(r.Header.Values("Authorization"), ", ")); authHeader != "" {
 				validateToken := validateConfiguredOwnerToken
 				if r.Method == http.MethodHead {
 					validateToken = validateConfiguredOwnerTokenReadOnly

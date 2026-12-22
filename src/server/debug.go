@@ -140,9 +140,11 @@ func requireDebugOperatorToken(cfg *config.ServerConfig) func(http.Handler) http
 	expected := sha256.Sum256([]byte(cfg.Server.Token))
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			authorization := r.Header.Get("Authorization")
 			provided := ""
-			if strings.HasPrefix(authorization, "Bearer ") {
+			authorizationValues := r.Header.Values("Authorization")
+			if len(authorizationValues) > 1 {
+				provided = "\x00"
+			} else if authorization, ok := singleAuthorizationValue(r); ok && strings.HasPrefix(authorization, "Bearer ") {
 				provided = strings.TrimPrefix(authorization, "Bearer ")
 			}
 			got := sha256.Sum256([]byte(provided))

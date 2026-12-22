@@ -26,7 +26,7 @@ func apiCachePolicyMiddleware(routes func() []swagger.Route) func(http.Handler) 
 			}
 
 			private := route.Internal || r.Method != http.MethodGet && r.Method != http.MethodHead ||
-				strings.TrimSpace(r.Header.Get("Authorization")) != "" || len(r.Header.Values("Cookie")) > 0 ||
+				len(r.Header.Values("Authorization")) > 0 || len(r.Header.Values("Cookie")) > 0 ||
 				!apiCachePathIsVisitorIndependent(r.URL.Path)
 			if private {
 				w.Header().Set("Cache-Control", privateAPICacheControl)

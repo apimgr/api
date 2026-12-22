@@ -391,11 +391,27 @@ func validateConfiguredOwnerTokenWithUsage(ctx context.Context, cfg *config.Serv
 }
 
 func bearerToken(r *http.Request) string {
-	parts := strings.Fields(r.Header.Get("Authorization"))
+	values := r.Header.Values("Authorization")
+	if len(values) > 1 {
+		return "\x00"
+	}
+	if len(values) == 0 {
+		return ""
+	}
+	authorization := values[0]
+	parts := strings.Fields(authorization)
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return ""
 	}
 	return parts[1]
+}
+
+func singleAuthorizationValue(r *http.Request) (string, bool) {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
+		return "", false
+	}
+	return values[0], true
 }
 
 func ownerEncryptionKey(cfg *config.ServerConfig) []byte {

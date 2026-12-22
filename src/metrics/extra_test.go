@@ -133,6 +133,18 @@ func TestRFC9110Section113MetricsBearerChallenges(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("correct token: status = %d, want 200", rec.Code)
 	}
+
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Add("Authorization", "Bearer secret")
+	req.Header.Add("Authorization", "Bearer wrong")
+	rec = httptest.NewRecorder()
+	guarded.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("repeated Authorization fields: status = %d, want 401", rec.Code)
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != `Bearer realm="`+paths.ProjectName+`", error="invalid_token"` {
+		t.Fatalf("repeated Authorization fields: challenge = %q, want invalid-token challenge", got)
+	}
 }
 
 func TestMiddlewareRecordsRequest(t *testing.T) {

@@ -41,7 +41,20 @@ func AuthMiddleware(token string, allowUnauthenticated bool, next http.Handler) 
 		// success/failed, never the specific reason the check failed.
 		m := GetMetrics()
 
-		auth := r.Header.Get("Authorization")
+		authorizationValues := r.Header.Values("Authorization")
+		if len(authorizationValues) == 0 {
+			m.RecordAuthAttempt("api_token", "failed")
+			setBearerUnauthorizedChallenge(w, "")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if len(authorizationValues) > 1 {
+			m.RecordAuthAttempt("api_token", "failed")
+			setBearerUnauthorizedChallenge(w, "invalid")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		auth := authorizationValues[0]
 		if !strings.HasPrefix(auth, bearerPrefix) {
 			m.RecordAuthAttempt("api_token", "failed")
 			setBearerUnauthorizedChallenge(w, "")

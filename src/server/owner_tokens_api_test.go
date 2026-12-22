@@ -43,6 +43,9 @@ func TestRFC9110Section113PrimaryOwnerCredentialBearerChallenges(t *testing.T) {
 	cfg := newTestConfig(t)
 	require.NoError(t, database.InitDatabase(cfg.Server.Database, paths.DataDir()))
 	t.Cleanup(func() { _ = database.Close() })
+	require.NoError(t, database.EnsureAppSecrets(t.Context()))
+	validToken, _, err := database.IssueOwnerToken(t.Context(), database.GetServerDB(), ownerEncryptionKey(cfg))
+	require.NoError(t, err)
 
 	for _, test := range []struct {
 		name, token, want string
@@ -62,6 +65,16 @@ func TestRFC9110Section113PrimaryOwnerCredentialBearerChallenges(t *testing.T) {
 			require.Equal(t, test.want, recorder.Header().Get("WWW-Authenticate"))
 		})
 	}
+	t.Run("repeated Authorization fields are rejected", func(t *testing.T) {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/server/preferences/tokens", nil)
+		request.Header.Add("Authorization", "Bearer "+validToken)
+		request.Header.Add("Authorization", "Bearer invalid")
+		recorder := httptest.NewRecorder()
+		_, ok := primaryOwnerCredential(recorder, request, cfg)
+		require.False(t, ok)
+		require.Equal(t, http.StatusUnauthorized, recorder.Code)
+		require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, recorder.Header().Get("WWW-Authenticate"))
+	})
 	t.Run("rate limiting is not padded", func(t *testing.T) {
 		handler := authResponseTimeFloorMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusTooManyRequests)

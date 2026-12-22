@@ -40,6 +40,14 @@ func TestRFC9110Section113MCPBearerChallengeAndLegacyInitialize(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, invalid.Code)
 	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, invalid.Header().Get("WWW-Authenticate"))
 
+	repeated := httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPost, "http://example.test/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	request.Header.Add("Authorization", "Bearer valid")
+	request.Header.Add("Authorization", "Bearer invalid")
+	handler.ServeHTTP(repeated, request)
+	require.Equal(t, http.StatusUnauthorized, repeated.Code)
+	require.Equal(t, `Bearer realm="`+paths.ProjectName+`", error="invalid_token"`, repeated.Header().Get("WWW-Authenticate"))
+
 	legacy := httptest.NewRecorder()
 	request = httptest.NewRequest(http.MethodPost, "http://example.test/mcp?lang=es", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
 	request.Header.Set("Authorization", "Bearer valid")

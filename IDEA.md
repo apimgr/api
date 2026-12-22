@@ -83,6 +83,8 @@ owner_token: api_owner_token_suexgbvs
 
 The server ignores all incoming request trailer fields before handlers run. The RFC 9112 §7.1 conformance test covers trailer fields for framing (`Transfer-Encoding` and `Content-Length`), routing (`Host`), authentication (`Authorization`), response control (`Cache-Control`), and payload processing (`Content-Type`).
 
+Native bearer authentication rejects repeated `Authorization` field lines instead of selecting one value. Coverage includes owner-token, MCP, debug-operator, Tor-control, and metrics authentication; the bearer challenge tests verify that repeated owner, MCP, debug, and metrics credentials are rejected with `invalid_token`.
+
 This is a progress inventory, not a declaration that the FULL requirement is complete. The open work in `TODO.AI.md` covers every remaining relevant MUST clause group. Route-driven tests compare status, representation metadata, cookies, and body behavior for every enabled API GET route; stateful HEAD tests include valid CLI owner-token authentication and rejected owner tokens on debug routes. CLI binary downloads expose a strong SHA-256 ETag and test strong and weak entity-tag `If-Range` behavior, as well as ignoring `If-Range` when `Range` is absent. RFC 3986 relative-reference resolution is not a product feature: URL tools parse absolute URLs and do not resolve references against a base URI. RFC 9111 cache-recipient storage/reuse and proxy requirements are excluded because the API only generates origin responses.
 
 **RFC lineage (RFC Editor index metadata):**

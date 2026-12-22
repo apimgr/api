@@ -201,11 +201,11 @@ func authenticateMCPRequest(ctx context.Context, r *http.Request, authenticate m
 	if authenticate == nil {
 		return database.OwnerCredential{}, database.ErrInvalidOwnerToken
 	}
-	parts := strings.Fields(r.Header.Get("Authorization"))
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	token := bearerToken(r)
+	if token == "" {
 		return database.OwnerCredential{}, database.ErrInvalidOwnerToken
 	}
-	return authenticate(ctx, parts[1])
+	return authenticate(ctx, token)
 }
 
 func mcpOriginAllowed(cfg *config.ServerConfig, r *http.Request) bool {
