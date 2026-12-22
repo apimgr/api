@@ -488,6 +488,50 @@ func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section84ClientPushPromiseCausesConnectionProtocolError(t *testing.T) {
+	handlerStarted := make(chan struct{})
+	releaseHandler := make(chan struct{})
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(handlerStarted)
+		<-releaseHandler
+	}), nil)
+	t.Cleanup(func() { close(releaseHandler) })
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	select {
+	case <-handlerStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request handler did not start")
+	}
+	var promisedRequest bytes.Buffer
+	encoder := hpack.NewEncoder(&promisedRequest)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WritePushPromise(http2.PushPromiseParam{
+		StreamID:      1,
+		PromiseID:     2,
+		BlockFragment: promisedRequest.Bytes(),
+		EndHeaders:    true,
+	}))
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
+			return
+		}
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			t.Fatalf("client PUSH_PROMISE caused stream reset %v instead of a connection error", reset.ErrCode)
+		}
+	}
+}
+
 func TestRFC9113Section65SettingsAckWithPayloadCausesFrameSizeError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
