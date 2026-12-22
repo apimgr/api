@@ -42,6 +42,8 @@ require (
 	modernc.org/sqlite v1.34.5
 )
 
+replace golang.org/x/net => ./third_party/xnet
+
 require (
 	cloud.google.com/go/auth v0.24.1-0.20261001053825-dbc26066f70a // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.0 // indirect

@@ -24,8 +24,7 @@ import (
 func TestRFC9113Section32TLSALPNSelectsHTTP2(t *testing.T) {
 	appHandler := newRFCProtocolTestHandler(t)
 	httpServer := httptest.NewUnstartedServer(appHandler)
-	httpServer.EnableHTTP2 = true
-	httpServer.StartTLS()
+	configureRFC9113TestServer(t, httpServer)
 	t.Cleanup(httpServer.Close)
 
 	response, err := httpServer.Client().Get(httpServer.URL + "/api/v1/server/healthz")
@@ -42,8 +41,7 @@ func TestRFC9113Section32TLSALPNSelectsHTTP2(t *testing.T) {
 
 func TestRFC9113Section822HTTP2ResponseOmitsConnectionSpecificFields(t *testing.T) {
 	httpServer := httptest.NewUnstartedServer(newRFCProtocolTestHandler(t))
-	httpServer.EnableHTTP2 = true
-	httpServer.StartTLS()
+	configureRFC9113TestServer(t, httpServer)
 	t.Cleanup(httpServer.Close)
 
 	response, err := httpServer.Client().Get(httpServer.URL + "/api/v1/server/healthz")
@@ -62,8 +60,7 @@ func TestRFC9113Section822TEAllowsTrailers(t *testing.T) {
 		requestTE <- r.Header.Get("Te")
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	httpServer.EnableHTTP2 = true
-	httpServer.StartTLS()
+	configureRFC9113TestServer(t, httpServer)
 	t.Cleanup(httpServer.Close)
 
 	request, err := http.NewRequest(http.MethodGet, httpServer.URL, nil)

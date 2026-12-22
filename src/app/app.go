@@ -785,6 +785,9 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			TLSConfig: tlsConfig,
 			ConnState: server.TimeoutConnState,
 		}
+		if err := server.ConfigureHTTP2Server(httpsSrv); err != nil {
+			return &ExitError{Code: exConfig, Err: err}
+		}
 		if httpPort != "" {
 			// The HTTP listener stays up solely to answer ACME HTTP-01
 			// challenges; all normal traffic is served over HTTPS.

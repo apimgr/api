@@ -27,8 +27,7 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 
 	address := server.Listener.Addr().String()
@@ -93,8 +92,7 @@ func TestRFC9113Section34InvalidConnectionPrefaceIsRejected(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		called = true
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
@@ -134,8 +132,7 @@ func TestRFC9113Section34InvalidConnectionPrefaceIsRejected(t *testing.T) {
 
 func TestRFC9113Section42FrameExceedingMaximumCausesFrameSizeError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
 		InsecureSkipVerify: true,
@@ -183,8 +180,7 @@ func TestRFC9113Section41UnknownFrameTypesAreIgnored(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -219,8 +215,7 @@ func TestRFC9113Section41ReservedBitsAndUnknownFlagsAreIgnored(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	connection, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -258,8 +253,7 @@ func TestRFC9113Section811MalformedRequestUsesStreamErrorAndConnectionSurvives(t
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -329,8 +323,7 @@ func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *test
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -362,8 +355,7 @@ func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *test
 
 func TestRFC9113Section65SettingsOnNonzeroStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameSettings, 0, 1, nil))
@@ -380,8 +372,7 @@ func TestRFC9113Section65SettingsOnNonzeroStreamCausesConnectionError(t *testing
 
 func TestRFC9113Section652ServerNeverEnablesPush(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
@@ -422,8 +413,7 @@ func TestRFC9113Section652ServerNeverEnablesPush(t *testing.T) {
 
 func TestRFC9113Section652InvalidEnablePushValueCausesProtocolError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -449,8 +439,7 @@ func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -500,8 +489,7 @@ func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
 
 func TestRFC9113Section65SettingsAckWithPayloadCausesFrameSizeError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameSettings, http2.FlagSettingsAck, 0, make([]byte, 6)))
@@ -518,8 +506,7 @@ func TestRFC9113Section65SettingsAckWithPayloadCausesFrameSizeError(t *testing.T
 
 func TestRFC9113Section65SettingsPayloadMustContainCompleteEntries(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameSettings, 0, 0, make([]byte, 5)))
@@ -536,8 +523,7 @@ func TestRFC9113Section65SettingsPayloadMustContainCompleteEntries(t *testing.T)
 
 func TestRFC9113Section68GoAwayOnNonzeroStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameGoAway, 0, 1, make([]byte, 8)))
@@ -554,8 +540,7 @@ func TestRFC9113Section68GoAwayOnNonzeroStreamCausesConnectionError(t *testing.T
 
 func TestRFC9113Section68GoAwayMustContainFixedFields(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameGoAway, 0, 0, make([]byte, 7)))
@@ -572,8 +557,7 @@ func TestRFC9113Section68GoAwayMustContainFixedFields(t *testing.T) {
 
 func TestRFC9113Section652InitialWindowSizeOverflowCausesFlowControlError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -595,8 +579,7 @@ func TestRFC9113Section652InitialWindowSizeOverflowCausesFlowControlError(t *tes
 
 func TestRFC9113Section652SmallMaxFrameSizeCausesProtocolError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -618,8 +601,7 @@ func TestRFC9113Section652SmallMaxFrameSizeCausesProtocolError(t *testing.T) {
 
 func TestRFC9113Section652LargeMaxFrameSizeCausesProtocolError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -639,8 +621,7 @@ func TestRFC9113Section652LargeMaxFrameSizeCausesProtocolError(t *testing.T) {
 
 func TestRFC9113Section64ResetOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.AllowIllegalWrites = true
@@ -658,8 +639,7 @@ func TestRFC9113Section64ResetOnStreamZeroCausesConnectionError(t *testing.T) {
 
 func TestRFC9113Section64ResetOnIdleStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRSTStream(1, http2.ErrCodeCancel))
@@ -676,8 +656,7 @@ func TestRFC9113Section64ResetOnIdleStreamCausesConnectionError(t *testing.T) {
 
 func TestRFC9113Section64ResetMustBeFourBytes(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameRSTStream, 0, 1, make([]byte, 3)))
@@ -694,8 +673,7 @@ func TestRFC9113Section64ResetMustBeFourBytes(t *testing.T) {
 
 func TestRFC9113Section67PingIsAcknowledgedWithMatchingPayload(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -719,8 +697,7 @@ func TestRFC9113Section67PingIsAcknowledgedWithMatchingPayload(t *testing.T) {
 
 func TestRFC9113Section610InterleavedFrameDuringHeaderBlockCausesProtocolError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
@@ -740,8 +717,7 @@ func TestRFC9113Section610InterleavedFrameDuringHeaderBlockCausesProtocolError(t
 
 func TestRFC9113Section610ContinuationOnDifferentStreamCausesProtocolError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
@@ -762,8 +738,7 @@ func TestRFC9113Section610ContinuationOnDifferentStreamCausesProtocolError(t *te
 
 func TestRFC9113Section610ContinuationOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameContinuation, http2.FlagContinuationEndHeaders, 0, nil))
@@ -780,8 +755,7 @@ func TestRFC9113Section610ContinuationOnStreamZeroCausesConnectionError(t *testi
 
 func TestRFC9113Section67PingOnNonzeroStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FramePing, 0, 1, make([]byte, 8)))
@@ -798,8 +772,7 @@ func TestRFC9113Section67PingOnNonzeroStreamCausesConnectionError(t *testing.T) 
 
 func TestRFC9113Section67PingMustBeEightBytes(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FramePing, 0, 0, make([]byte, 7)))
@@ -817,8 +790,7 @@ func TestRFC9113Section67PingMustBeEightBytes(t *testing.T) {
 func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 	t.Run("idle-stream WINDOW_UPDATE causes GOAWAY", func(t *testing.T) {
 		server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-		server.EnableHTTP2 = true
-		server.StartTLS()
+		configureRFC9113TestServer(t, server)
 		t.Cleanup(server.Close)
 		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 		require.NoError(t, framer.WriteWindowUpdate(1, 1))
@@ -835,8 +807,7 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 
 	t.Run("connection-level WINDOW_UPDATE causes GOAWAY", func(t *testing.T) {
 		server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-		server.EnableHTTP2 = true
-		server.StartTLS()
+		configureRFC9113TestServer(t, server)
 		t.Cleanup(server.Close)
 		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 		framer.AllowIllegalWrites = true
@@ -854,8 +825,7 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 
 	t.Run("connection-level WINDOW_UPDATE overflow causes FLOW_CONTROL_ERROR", func(t *testing.T) {
 		server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-		server.EnableHTTP2 = true
-		server.StartTLS()
+		configureRFC9113TestServer(t, server)
 		t.Cleanup(server.Close)
 		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 		require.NoError(t, framer.WriteWindowUpdate(0, 1<<31-1))
@@ -878,8 +848,7 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 			<-releaseHandler
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		server.EnableHTTP2 = true
-		server.StartTLS()
+		configureRFC9113TestServer(t, server)
 		t.Cleanup(server.Close)
 		defer close(releaseHandler)
 		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
@@ -926,8 +895,7 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 			<-releaseHandler
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		server.EnableHTTP2 = true
-		server.StartTLS()
+		configureRFC9113TestServer(t, server)
 		t.Cleanup(server.Close)
 		defer close(releaseHandler)
 		_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
@@ -968,8 +936,7 @@ func TestRFC9113Section691ZeroWindowUpdateErrorsHaveCorrectScope(t *testing.T) {
 
 func TestRFC9113Section61DataOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.AllowIllegalWrites = true
@@ -987,8 +954,7 @@ func TestRFC9113Section61DataOnStreamZeroCausesConnectionError(t *testing.T) {
 
 func TestRFC9113Section61DataOnIdleStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.AllowIllegalWrites = true
@@ -1006,8 +972,7 @@ func TestRFC9113Section61DataOnIdleStreamCausesConnectionError(t *testing.T) {
 
 func TestRFC9113Section61DataPaddingCannotExceedPayload(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	var block bytes.Buffer
@@ -1037,8 +1002,7 @@ func TestRFC9113Section61DataPaddingCannotExceedPayload(t *testing.T) {
 
 func TestRFC9113Section69WindowUpdateMustBeFourBytes(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameWindowUpdate, 0, 0, make([]byte, 3)))
@@ -1060,24 +1024,24 @@ func TestRFC9113Section69DataExceedingStreamWindowCausesFlowControlError(t *test
 		close(started)
 		<-release
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server, &http.HTTP2Config{
+		MaxReceiveBufferPerConnection: 1 << 20,
+		MaxReceiveBufferPerStream:     65536,
+	})
 	t.Cleanup(func() {
 		close(release)
-		server.Close()
 	})
+	t.Cleanup(server.Close)
 
 	_, framer, settings := openRFC9113ConnectionWithSettings(t, server.Listener.Addr().String())
-	streamWindow := uint32(65535)
+	streamWindow := uint32(0)
 	require.NoError(t, settings.ForeachSetting(func(setting http2.Setting) error {
 		if setting.ID == http2.SettingInitialWindowSize {
 			streamWindow = setting.Val
 		}
 		return nil
 	}))
-	require.NoError(t, framer.WriteSettingsAck())
-	readRFC9113SettingsAck(t, framer)
-	require.NoError(t, framer.WriteWindowUpdate(0, streamWindow+1))
+	require.Equal(t, uint32(65536), streamWindow)
 
 	var block bytes.Buffer
 	encoder := hpack.NewEncoder(&block)
@@ -1121,10 +1085,86 @@ func TestRFC9113Section69DataExceedingStreamWindowCausesFlowControlError(t *test
 	}
 }
 
+func TestRFC9113Section691ConnectionWindowViolationCausesConnectionError(t *testing.T) {
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		started <- struct{}{}
+		<-release
+	}), &http.HTTP2Config{
+		MaxReceiveBufferPerConnection: 65536,
+		MaxReceiveBufferPerStream:     1 << 20,
+	})
+	t.Cleanup(func() {
+		close(release)
+	})
+
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	for _, streamID := range []uint32{1, 3} {
+		writeRFC9113RequestHeaders(t, framer, streamID, false, nil)
+	}
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("request handler did not start")
+		}
+	}
+	for _, data := range []struct {
+		streamID uint32
+		size     uint32
+	}{{streamID: 1, size: 32768}, {streamID: 3, size: 32769}} {
+		remaining := data.size
+		for remaining > 0 {
+			chunkSize := remaining
+			if chunkSize > 1<<14 {
+				chunkSize = 1 << 14
+			}
+			require.NoError(t, framer.WriteData(data.streamID, false, make([]byte, chunkSize)))
+			remaining -= chunkSize
+		}
+	}
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			require.Equal(t, http2.ErrCodeFlowControl, frame.ErrCode)
+			return
+		case *http2.RSTStreamFrame:
+			t.Fatalf("stream %d reset with %v instead of connection GOAWAY", frame.StreamID, frame.ErrCode)
+		}
+	}
+}
+
+func TestRFC9113Sections512And64LateResetKeepsConnectionUsable(t *testing.T) {
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}), nil)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, []hpack.HeaderField{{Name: "X-Uppercase", Value: "invalid"}})
+	require.NoError(t, framer.WriteRSTStream(1, http2.ErrCodeCancel))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("late reset closed the connection with %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeProtocol, frame.ErrCode)
+				writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+				readRFC9113Response(t, framer, 3)
+				return
+			}
+		}
+	}
+}
+
 func TestRFC9113Section62HeadersOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.AllowIllegalWrites = true
@@ -1146,8 +1186,7 @@ func TestRFC9113Section62HeadersPaddingCannotExceedPayload(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FrameHeaders,
@@ -1180,8 +1219,7 @@ func TestRFC9113Section62HeadersPaddingCannotExceedPayload(t *testing.T) {
 
 func TestRFC9113Section63PriorityOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.AllowIllegalWrites = true
@@ -1199,8 +1237,7 @@ func TestRFC9113Section63PriorityOnStreamZeroCausesConnectionError(t *testing.T)
 
 func TestRFC9113Section63PriorityMustBeFiveBytes(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FramePriority, 0, 1, make([]byte, 4)))
@@ -1223,8 +1260,7 @@ func TestRFC9113Section63PriorityDoesNotChangeStreamState(t *testing.T) {
 				handled.Add(1)
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			server.EnableHTTP2 = true
-			server.StartTLS()
+			configureRFC9113TestServer(t, server)
 			t.Cleanup(server.Close)
 			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -1276,8 +1312,7 @@ func TestRFC9113Section511ClientStreamIDsMustIncrease(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -1320,8 +1355,7 @@ func TestRFC9113Section511ClientStreamIDsMustBeOdd(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.AllowIllegalWrites = true
@@ -1366,13 +1400,7 @@ func TestRFC9113Section512ConcurrentStreamLimitIsEnforced(t *testing.T) {
 		<-release
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(true)
-	protocols.SetHTTP2(true)
-	server.Config.Protocols = protocols
-	server.Config.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 1}
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server, &http.HTTP2Config{MaxConcurrentStreams: 1})
 	t.Cleanup(server.Close)
 	t.Cleanup(func() { close(release) })
 
@@ -1431,6 +1459,7 @@ func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	require.NotNil(t, tlsConfig)
 
 	server := &http.Server{Handler: handler, TLSConfig: tlsConfig}
+	require.NoError(t, ConfigureHTTP2Server(server))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	go func() { _ = server.ServeTLS(listener, "", "") }()
@@ -1503,8 +1532,7 @@ func TestRFC9113Section823CookieFieldCrumbsAreReassembled(t *testing.T) {
 		gotCookies <- cookiePair{first: first.Value, second: second.Value}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -1591,8 +1619,7 @@ func TestRFC9113Section822RequestConnectionFieldsAreRejected(t *testing.T) {
 				called = true
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			server.EnableHTTP2 = true
-			server.StartTLS()
+			configureRFC9113TestServer(t, server)
 			t.Cleanup(server.Close)
 
 			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
@@ -1621,8 +1648,7 @@ func TestRFC9113Section831PseudoFieldsMustPrecedeRegularFields(t *testing.T) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
@@ -1674,8 +1700,7 @@ func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
 				called = true
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			server.EnableHTTP2 = true
-			server.StartTLS()
+			configureRFC9113TestServer(t, server)
 			t.Cleanup(server.Close)
 
 			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
@@ -1699,8 +1724,7 @@ func TestRFC9113Section831ConflictingHostAndAuthorityIsMalformed(t *testing.T) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	})))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
@@ -1728,8 +1752,7 @@ func TestRFC7541Sections43And61And63HTTP2DynamicTableRoundTrip(t *testing.T) {
 		values <- r.Header.Get("x-dynamic-value")
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
@@ -1764,8 +1787,7 @@ func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
@@ -1797,8 +1819,7 @@ func TestRFC7541Section61OutOfRangeIndexCausesCompressionError(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
@@ -1830,8 +1851,7 @@ func TestRFC7541Section52InvalidHuffmanCodeCausesCompressionError(t *testing.T) 
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	block := []byte{
@@ -1872,8 +1892,7 @@ func TestRFC7541Section52InvalidHuffmanPaddingCausesCompressionError(t *testing.
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	block := []byte{
@@ -1914,8 +1933,7 @@ func TestRFC7541Section52HuffmanEOSCausesCompressionError(t *testing.T) {
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	block := []byte{
@@ -1954,8 +1972,7 @@ func TestRFC7541Section42HeaderTableSizeChangeIsSignaledAfterSettingsAck(t *test
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.ReadMetaHeaders = nil
@@ -2015,8 +2032,7 @@ func TestRFC7541Section42MultipleHeaderTableSizeChangesSignalMinimumAndFinal(t *
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	framer.ReadMetaHeaders = nil
@@ -2080,8 +2096,7 @@ func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *t
 		called <- struct{}{}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	server.EnableHTTP2 = true
-	server.StartTLS()
+	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
@@ -2110,6 +2125,43 @@ func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *t
 func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Framer) {
 	connection, framer, _ := openRFC9113ConnectionWithSettings(t, address)
 	return connection, framer
+}
+
+func newConfiguredRFC9113Server(t *testing.T, handler http.Handler, config *http.HTTP2Config) *httptest.Server {
+	t.Helper()
+	server := httptest.NewUnstartedServer(handler)
+	configureRFC9113TestServer(t, server, config)
+	t.Cleanup(server.Close)
+	return server
+}
+
+func configureRFC9113TestServer(t *testing.T, server *httptest.Server, configs ...*http.HTTP2Config) {
+	t.Helper()
+	server.EnableHTTP2 = true
+	if len(configs) > 0 {
+		server.Config.HTTP2 = configs[0]
+	}
+	require.NoError(t, ConfigureHTTP2Server(server.Config))
+	server.TLS = server.Config.TLSConfig
+	server.StartTLS()
+}
+
+func writeRFC9113RequestHeaders(t *testing.T, framer *http2.Framer, streamID uint32, endStream bool, additional []hpack.HeaderField) {
+	t.Helper()
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	fields := append([]hpack.HeaderField{
+		{Name: ":method", Value: http.MethodPost},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	}, additional...)
+	for _, field := range fields {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: endStream,
+	}))
 }
 
 func openRFC9113ConnectionWithSettings(t *testing.T, address string) (*tls.Conn, *http2.Framer, *http2.SettingsFrame) {
