@@ -1151,6 +1151,123 @@ func TestRFC9113Section69DataExceedingStreamWindowCausesFlowControlError(t *test
 	}
 }
 
+func TestRFC9113Section693InFlightDataAfterInitialWindowReductionUsesValidOutcome(t *testing.T) {
+	const bodySize = 60 * 1024
+	received := make(chan []byte, 1)
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err == nil {
+			received <- body
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}), &http.HTTP2Config{
+		MaxReceiveBufferPerConnection: 1 << 20,
+		MaxReceiveBufferPerStream:     16 << 10,
+	})
+
+	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS12,
+		NextProtos:         []string{"h2"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.Equal(t, "h2", connection.ConnectionState().NegotiatedProtocol)
+	require.NoError(t, connection.SetDeadline(time.Now().Add(5*time.Second)))
+	_, err = io.WriteString(connection, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+	require.NoError(t, err)
+	framer := http2.NewFramer(connection, connection)
+	framer.ReadMetaHeaders = hpack.NewDecoder(4096, nil)
+	require.NoError(t, framer.WriteSettings())
+	writeRFC9113RequestHeaders(t, framer, 1, false, nil)
+	remaining := bodySize
+	for remaining > 0 {
+		chunkSize := remaining
+		if chunkSize > 1<<14 {
+			chunkSize = 1 << 14
+		}
+		remaining -= chunkSize
+		require.NoError(t, framer.WriteData(1, remaining == 0, make([]byte, chunkSize)))
+	}
+
+	var initialWindow uint32
+	streamReset := false
+	for initialWindow == 0 {
+		frame, readErr := framer.ReadFrame()
+		require.NoError(t, readErr)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("in-flight DATA caused connection error %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeFlowControl, frame.ErrCode)
+				streamReset = true
+			}
+		case *http2.SettingsFrame:
+			if frame.IsAck() {
+				continue
+			}
+			require.NoError(t, frame.ForeachSetting(func(setting http2.Setting) error {
+				if setting.ID == http2.SettingInitialWindowSize {
+					initialWindow = setting.Val
+				}
+				return nil
+			}))
+		}
+	}
+	require.Equal(t, uint32(16<<10), initialWindow)
+	if !streamReset {
+		responseReceived := false
+		for !responseReceived {
+			frame, readErr := framer.ReadFrame()
+			require.NoError(t, readErr)
+			switch frame := frame.(type) {
+			case *http2.GoAwayFrame:
+				t.Fatalf("in-flight DATA caused connection error %v", frame.ErrCode)
+			case *http2.RSTStreamFrame:
+				if frame.StreamID == 1 {
+					require.Equal(t, http2.ErrCodeFlowControl, frame.ErrCode)
+					streamReset = true
+					responseReceived = true
+				}
+			case *http2.MetaHeadersFrame:
+				if frame.StreamID == 1 {
+					for _, field := range frame.Fields {
+						if field.Name == ":status" {
+							require.Equal(t, "204", field.Value)
+							responseReceived = true
+						}
+					}
+				}
+			}
+		}
+	}
+	if !streamReset {
+		select {
+		case body := <-received:
+			require.Len(t, body, bodySize)
+		case <-time.After(5 * time.Second):
+			t.Fatal("server response arrived before it finished reading in-flight DATA")
+		}
+	}
+
+	ping := [8]byte{'p', 'i', 'n', 'g', 'p', 'i', 'n', 'g'}
+	require.NoError(t, framer.WritePing(false, ping))
+	for {
+		frame, readErr := framer.ReadFrame()
+		require.NoError(t, readErr)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("connection did not survive the in-flight DATA outcome: %v", frame.ErrCode)
+		case *http2.PingFrame:
+			if frame.IsAck() {
+				require.Equal(t, ping, frame.Data)
+				return
+			}
+		}
+	}
+}
+
 func TestRFC9113Section691ConnectionWindowViolationCausesConnectionError(t *testing.T) {
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
