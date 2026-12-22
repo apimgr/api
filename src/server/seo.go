@@ -363,7 +363,7 @@ func httpConditionalStatus(r *http.Request, etag string, lastModified time.Time)
 		if !entityTagListMatches(ifMatch, etag, false) {
 			return http.StatusPreconditionFailed
 		}
-	} else if since, err := http.ParseTime(r.Header.Get("If-Unmodified-Since")); err == nil && lastModified.After(since) {
+	} else if since, ok := parseHTTPDateFieldValues(r.Header.Values("If-Unmodified-Since")); ok && lastModified.After(since) {
 		return http.StatusPreconditionFailed
 	}
 
@@ -375,11 +375,19 @@ func httpConditionalStatus(r *http.Request, etag string, lastModified time.Time)
 			return http.StatusPreconditionFailed
 		}
 	} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		if since, err := http.ParseTime(r.Header.Get("If-Modified-Since")); err == nil && !lastModified.After(since) {
+		if since, ok := parseHTTPDateFieldValues(r.Header.Values("If-Modified-Since")); ok && !lastModified.After(since) {
 			return http.StatusNotModified
 		}
 	}
 	return 0
+}
+
+func parseHTTPDateFieldValues(values []string) (time.Time, bool) {
+	if len(values) == 0 {
+		return time.Time{}, false
+	}
+	since, err := http.ParseTime(strings.Join(values, ", "))
+	return since, err == nil
 }
 
 func entityTagListMatches(header, current string, weakComparison bool) bool {
