@@ -123,6 +123,38 @@ func TestRFC9110Section1322PreconditionEvaluationOrder(t *testing.T) {
 	}
 }
 
+func TestRFC9110Section1313IfModifiedSinceIgnoredForMethodsOtherThanGetAndHead(t *testing.T) {
+	modified := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
+	document := atomDocument{
+		XMLNS:   "http://www.w3.org/2005/Atom",
+		Title:   "fixed feed",
+		ID:      "https://example.test/feed.xml",
+		Updated: modified.Format(time.RFC3339),
+	}
+	tests := []struct {
+		method string
+		status int
+	}{
+		{method: http.MethodGet, status: http.StatusNotModified},
+		{method: http.MethodHead, status: http.StatusNotModified},
+		{method: http.MethodPost, status: http.StatusOK},
+		{method: http.MethodPut, status: http.StatusOK},
+		{method: http.MethodPatch, status: http.StatusOK},
+		{method: http.MethodDelete, status: http.StatusOK},
+		{method: http.MethodOptions, status: http.StatusOK},
+	}
+
+	for _, test := range tests {
+		t.Run(test.method, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/feed.xml", nil)
+			request.Header.Set("If-Modified-Since", modified.Add(time.Hour).Format(http.TimeFormat))
+			response := httptest.NewRecorder()
+			writeXMLDocument(response, request, document, modified, "application/atom+xml")
+			require.Equal(t, test.status, response.Code)
+		})
+	}
+}
+
 func TestRFC9110Section1315IfRangeIgnoredForResourceWithoutRangeSupport(t *testing.T) {
 	t.Setenv("DOMAIN", "")
 	cfg := config.DefaultConfig()
