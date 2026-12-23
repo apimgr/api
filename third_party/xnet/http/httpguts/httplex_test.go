@@ -129,6 +129,32 @@ func TestValidHeaderFieldName(t *testing.T) {
 	}
 }
 
+func TestValidHeaderFieldValue(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{name: "empty", in: "", want: true},
+		{name: "ordinary", in: "value", want: true},
+		{name: "internal whitespace", in: "value \tcontinued", want: true},
+		{name: "leading space", in: " value", want: false},
+		{name: "leading tab", in: "\tvalue", want: false},
+		{name: "trailing space", in: "value ", want: false},
+		{name: "trailing tab", in: "value\t", want: false},
+		{name: "carriage return", in: "value\r", want: false},
+		{name: "line feed", in: "value\n", want: false},
+		{name: "NUL", in: "value\x00", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ValidHeaderFieldValue(tt.in); got != tt.want {
+				t.Errorf("ValidHeaderFieldValue(%q) = %t; want %t", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func BenchmarkValidHeaderFieldName(b *testing.B) {
 	names := []string{
 		"",

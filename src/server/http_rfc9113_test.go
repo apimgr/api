@@ -88,6 +88,50 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 	require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
 }
 
+func TestRFC9113Section821FieldValueWhitespaceIsRejected(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		value string
+	}{
+		{name: "leading space", value: " value"},
+		{name: "leading tab", value: "\tvalue"},
+		{name: "trailing space", value: "value "},
+		{name: "trailing tab", value: "value\t"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			called := make(chan struct{}, 1)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called <- struct{}{}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			configureRFC9113TestServer(t, server)
+			t.Cleanup(server.Close)
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+			writeRFC9113RequestHeaders(t, framer, 1, true, []hpack.HeaderField{{Name: "x-test", Value: testCase.value}})
+
+			streamReset := false
+			for {
+				frame, err := framer.ReadFrame()
+				require.NoError(t, err)
+				if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 1 {
+					t.Fatal("request with whitespace at a field value boundary reached the handler")
+				}
+				if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+					require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+					streamReset = true
+					break
+				}
+			}
+			require.True(t, streamReset, "invalid field values require a stream-level PROTOCOL_ERROR")
+			select {
+			case <-called:
+				t.Fatal("request with whitespace at a field value boundary reached the handler")
+			default:
+			}
+		})
+	}
+}
+
 func TestRFC9113Section34InvalidConnectionPrefaceIsRejected(t *testing.T) {
 	called := false
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
