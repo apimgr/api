@@ -873,6 +873,8 @@
     "running_in_mode": "Ejecutando en modo: {app_mode}",
     "listening_on": "Escuchando en {proto}://{fqdn}:{port}",
     "server_started_on": "Servidor iniciado en {startup_datetime}",
+    "banner_admin_token_label": "token",
+    "banner_shown_once": "mostrado una vez",
     "server_started_ok": "Servidor iniciado exitosamente",
     "received_signal": "Recibida señal {signal}, iniciando apagado graceful...",
     "received_sigusr1": "Recibida SIGUSR1, reabriendo registros...",

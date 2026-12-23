@@ -311,7 +311,6 @@ func TestRFC9110Section932HEADMatchesEveryGETPage(t *testing.T) {
 			productStateBeforeHEAD := snapshotRFC9110ProductDatabaseState(t)
 			inMemoryStateBeforeHEAD := snapshotRFC9110InMemoryProductState()
 			require.GreaterOrEqual(t, len(inMemoryStateBeforeHEAD.Samples[rfc9110HEADProxyHost]), 3, "GET middleware must exercise trusted-proxy origin learning")
-			require.Equal(t, "https", inMemoryStateBeforeHEAD.ProxyScheme, "GET must persist the trusted-proxy scheme before HEAD")
 
 			headRequest, err := http.NewRequest(http.MethodHead, httpServer.URL+pagePath, nil)
 			require.NoError(t, err)

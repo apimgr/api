@@ -48,9 +48,9 @@
           <button class="btn btn-secondary" type="button" popovertarget="rotate-primary-confirm">{{t .Lang "page_text.text.rotate.c3613b1704"}}</button>
         </div>
         <div id="rotate-primary-confirm" class="modal" popover>
-          <h3>{{t .Lang "page_text.text.rotate.primary.token.95b5b92c24"}}</h3>
-          <p>{{tf .Lang "owner_tokens.rotate_warning" (dict "resources" .ResourcePlural)}}</p>
-          <form action="{{path .BaseURL "/server/preferences/token/rotate"}}" method="POST">{{csrfField .CSRFToken}}<input type="hidden" name="confirm" value="rotate"><button class="btn btn-danger" type="submit">{{t .Lang "page_text.text.rotate.token.4ade788283"}}</button></form>
+          <div class="modal-header"><h3>{{t .Lang "page_text.text.rotate.primary.token.95b5b92c24"}}</h3></div>
+          <div class="modal-body"><p>{{tf .Lang "owner_tokens.rotate_warning" (dict "resources" .ResourcePlural)}}</p></div>
+          <div class="modal-actions"><form action="{{path .BaseURL "/server/preferences/token/rotate"}}" method="POST">{{csrfField .CSRFToken}}<input type="hidden" name="confirm" value="rotate"><button class="btn btn-danger" type="submit">{{t .Lang "page_text.text.rotate.token.4ade788283"}}</button></form></div>
         </div>
         {{end}}
       </section>
@@ -71,7 +71,11 @@
         <h2 id="this-browser-heading">{{t .Lang "page_text.text.this.browser.101f4d9537"}}</h2>
         <p>{{tf .Lang "owner_tokens.saved_browser" (dict "resources" .ResourcePlural)}}</p>
         <button class="btn btn-danger" type="button" popovertarget="forget-token-confirm">{{t .Lang "page_text.text.forget.saved.token.e6d844ef54"}}</button>
-        <div id="forget-token-confirm" class="modal" popover><h3>{{t .Lang "page_text.text.forget.saved.token.31d36b04e7"}}</h3><p>{{tf .Lang "owner_tokens.forget_warning" (dict "resources" .ResourcePlural)}}</p><form action="{{path .BaseURL "/server/preferences/token/forget"}}" method="POST">{{csrfField .CSRFToken}}<button class="btn btn-danger" type="submit">{{t .Lang "page_text.text.forget.token.ef4db61624"}}</button></form></div>
+        <div id="forget-token-confirm" class="modal" popover>
+          <div class="modal-header"><h3>{{t .Lang "page_text.text.forget.saved.token.31d36b04e7"}}</h3></div>
+          <div class="modal-body"><p>{{tf .Lang "owner_tokens.forget_warning" (dict "resources" .ResourcePlural)}}</p></div>
+          <div class="modal-actions"><form action="{{path .BaseURL "/server/preferences/token/forget"}}" method="POST">{{csrfField .CSRFToken}}<button class="btn btn-danger" type="submit">{{t .Lang "page_text.text.forget.token.ef4db61624"}}</button></form></div>
+        </div>
       </section>
 
       <section class="section-card alert alert-error" aria-labelledby="revoke-primary-heading">
@@ -79,14 +83,14 @@
         <p>{{tf .Lang "owner_tokens.delete_owner_warning" (dict "resources" .ResourcePlural)}}</p>
         <button class="btn btn-danger" type="button" popovertarget="revoke-primary-confirm">{{t .Lang "page_text.text.revoke.primary.token.and.delete.everything.38c8ebef2d"}}</button>
         <div id="revoke-primary-confirm" class="modal" popover>
-          <h3>{{t .Lang "page_text.text.delete.this.owner.e020c69fc4"}}</h3>
-          <p>{{t .Lang "page_text.text.this.action.cannot.be.undone.3d6a452672"}}</p>
-          <form action="{{path .BaseURL "/server/preferences/token/revoke"}}" method="POST">
+          <div class="modal-header"><h3>{{t .Lang "page_text.text.delete.this.owner.e020c69fc4"}}</h3></div>
+          <div class="modal-body"><p>{{t .Lang "page_text.text.this.action.cannot.be.undone.3d6a452672"}}</p></div>
+          <div class="modal-actions"><form action="{{path .BaseURL "/server/preferences/token/revoke"}}" method="POST">
             {{csrfField .CSRFToken}}
             <label class="form-group-label" for="confirm-primary-last4">{{tf .Lang "owner_tokens.confirm_last4" (dict "last4" .PrimaryToken.Last4)}}</label>
             <input class="input" id="confirm-primary-last4" name="confirm_last4" maxlength="4" required>
             <button class="btn btn-danger" type="submit">{{t .Lang "page_text.text.delete.owner.and.everything.4a778fec69"}}</button>
-          </form>
+          </form></div>
         </div>
       </section>
     </div>
@@ -111,7 +115,11 @@
             <details><summary>{{t $.Lang "page_text.text.edit.464c4ffd01"}}</summary><form action="{{path $.BaseURL (printf "/server/preferences/tokens/%s/update" .ID)}}" method="POST">{{csrfField $.CSRFToken}}<label class="form-group-label" for="token-name-{{.ID}}">{{t $.Lang "page_text.text.name.dcd1d5223f"}}</label><input class="input" id="token-name-{{.ID}}" name="name" value="{{.Name}}" maxlength="64" required><label class="form-group-label" for="token-expiry-{{.ID}}">{{t $.Lang "page_text.text.expiry.6956d81401"}}</label><select class="input" id="token-expiry-{{.ID}}" name="expiry"><option value="never"{{if not .ExpiresAt}} selected{{end}}>{{t $.Lang "page_text.text.never.6300ef800b"}}</option><option value="7d">{{t $.Lang "page_text.text.7.days.7f920bb639"}}</option><option value="30d">{{t $.Lang "page_text.text.30.days.ffd7280513"}}</option><option value="90d">{{t $.Lang "page_text.text.90.days.38825b0f64"}}</option><option value="1y">{{t $.Lang "page_text.text.1.year.91647badc3"}}</option><option value="custom">{{t $.Lang "page_text.text.custom.date.43bce05349"}}</option></select><button class="btn btn-primary" type="submit">{{t $.Lang "page_text.text.save.1509f561f2"}}</button></form></details>
             <button class="btn btn-danger" type="button" popovertarget="revoke-linked-{{.ID}}">{{t $.Lang "page_text.text.revoke.87e6d00bbf"}}</button>
           </div>
-          <div id="revoke-linked-{{.ID}}" class="modal" popover><h4>{{tf $.Lang "owner_tokens.revoke_prompt" (dict "name" .Name)}}</h4><p>{{t $.Lang "page_text.text.this.token.stops.working.immediately.a94281d6e5"}}</p><form action="{{path $.BaseURL (printf "/server/preferences/tokens/%s/revoke" .ID)}}" method="POST">{{csrfField $.CSRFToken}}<button class="btn btn-danger" type="submit">{{t $.Lang "page_text.text.revoke.token.14683b3793"}}</button></form></div>
+          <div id="revoke-linked-{{.ID}}" class="modal" popover>
+            <div class="modal-header"><h4>{{tf $.Lang "owner_tokens.revoke_prompt" (dict "name" .Name)}}</h4></div>
+            <div class="modal-body"><p>{{t $.Lang "page_text.text.this.token.stops.working.immediately.a94281d6e5"}}</p></div>
+            <div class="modal-actions"><form action="{{path $.BaseURL (printf "/server/preferences/tokens/%s/revoke" .ID)}}" method="POST">{{csrfField $.CSRFToken}}<button class="btn btn-danger" type="submit">{{t $.Lang "page_text.text.revoke.token.14683b3793"}}</button></form></div>
+          </div>
           {{end}}
         </li>
         {{end}}

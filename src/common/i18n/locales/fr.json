@@ -869,6 +869,8 @@
     "running_in_mode": "Exécution en mode : {app_mode}",
     "listening_on": "En écoute sur {proto}://{fqdn}:{port}",
     "server_started_on": "Serveur démarré le {startup_datetime}",
+    "banner_admin_token_label": "jeton",
+    "banner_shown_once": "affiché une fois",
     "server_started_ok": "Serveur démarré avec succès",
     "received_signal": "Signal {signal} reçu, arrêt gracieux en cours...",
     "received_sigusr1": "SIGUSR1 reçu, réouverture des journaux...",

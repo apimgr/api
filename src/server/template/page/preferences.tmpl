@@ -48,9 +48,9 @@
     <button class="btn btn-primary" type="submit">{{t .Lang "common.save"}}</button>
   </div>
   <div id="reset-preferences" class="modal" popover>
-    <h3>{{t .Lang "page_text.text.forget.these.preferences.8c965f7367"}}</h3>
-    <p>{{t .Lang "page_text.text.this.erases.this.site.s.non.credential.cooki.353bf506e3"}}</p>
-    <div class="form-actions">
+    <div class="modal-header"><h3>{{t .Lang "page_text.text.forget.these.preferences.8c965f7367"}}</h3></div>
+    <div class="modal-body"><p>{{t .Lang "page_text.text.this.erases.this.site.s.non.credential.cooki.353bf506e3"}}</p></div>
+    <div class="modal-actions">
       <button class="btn btn-secondary" type="button" popovertarget="reset-preferences" popovertargetaction="hide">{{t .Lang "page_text.text.keep.preferences.6d410e1ca4"}}</button>
       <button class="btn btn-danger" type="submit" name="action" value="reset">{{t .Lang "page_text.text.erase.everything.240a9adadc"}}</button>
     </div>

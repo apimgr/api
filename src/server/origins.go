@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"net"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/apimgr/api/src/config"
-	"github.com/apimgr/api/src/database"
 	"github.com/apimgr/api/src/i2p"
 	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
@@ -23,10 +21,6 @@ import (
 )
 
 var activeURLConfig atomic.Pointer[config.ServerConfig]
-var learnedProxyScheme atomic.Value
-var learnedProxySchemeMu sync.Mutex
-
-const learnedProxySchemeKey = "url_detection.proxy_scheme"
 
 // ConfigureURLResolver atomically publishes the current URL-related server
 // configuration for request and startup URL resolution.
@@ -39,48 +33,6 @@ func effectiveURLConfig(fallback *config.ServerConfig) *config.ServerConfig {
 		return cfg
 	}
 	return fallback
-}
-
-// LoadPersistedProxyScheme restores the trusted-proxy scheme used by startup
-// URL resolution.
-func LoadPersistedProxyScheme(ctx context.Context) error {
-	scheme, err := database.GetServerState(ctx, learnedProxySchemeKey)
-	if err != nil {
-		return err
-	}
-	setLearnedProxyScheme(scheme)
-	return nil
-}
-
-func setLearnedProxyScheme(scheme string) {
-	if scheme != "http" && scheme != "https" {
-		scheme = ""
-	}
-	learnedProxyScheme.Store(scheme)
-}
-
-func getLearnedProxyScheme() string {
-	scheme, _ := learnedProxyScheme.Load().(string)
-	return scheme
-}
-
-func persistLearnedProxyScheme(ctx context.Context, scheme string) {
-	if scheme != "http" && scheme != "https" {
-		return
-	}
-	if database.GetServerDB() == nil {
-		return
-	}
-	learnedProxySchemeMu.Lock()
-	defer learnedProxySchemeMu.Unlock()
-	if getLearnedProxyScheme() == scheme {
-		return
-	}
-	if err := database.SetServerState(ctx, learnedProxySchemeKey, scheme); err != nil {
-		log.Printf("URL detection: could not persist trusted-proxy scheme: %v", err)
-		return
-	}
-	setLearnedProxyScheme(scheme)
 }
 
 // GetURLVars resolves the public origin for a request. Forwarded values are
@@ -252,10 +204,7 @@ func BuildStartupURL(path string) (string, bool) {
 	default:
 		return "", false
 	}
-	learnedHTTPS := proto == "http" && cfg.URLDetection.Learning && cfg.URLDetection.LiveReload && getLearnedProxyScheme() == "https"
-	if learnedHTTPS {
-		proto, port = "https", ""
-	} else if !validPort(port) {
+	if !validPort(port) {
 		return "", false
 	}
 	if port == "80" && proto == "http" || port == "443" && proto == "https" {
@@ -837,8 +786,6 @@ func learnedOrigins(cfg *config.ServerConfig, r *http.Request) []string {
 				if fwHost != "" && (scheme == "http" || scheme == "https") {
 					result = append(result, learnedOriginStore.previewAdd(scheme+"://"+fwHost, settings.MinSamples, settings.SampleWindowDuration(), time.Now())...)
 				}
-			} else {
-				persistLearnedProxyScheme(r.Context(), scheme)
 			}
 			if r.Method != http.MethodHead && fwHost != "" {
 				if scheme == "http" || scheme == "https" {

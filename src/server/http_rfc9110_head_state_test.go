@@ -19,7 +19,6 @@ type rfc9110InMemoryProductState struct {
 	Samples           map[string][]time.Time
 	LastSeen          map[string]time.Time
 	Seen              map[string]string
-	ProxyScheme       string
 	ContactForms      map[string]time.Time
 	ContactReviews    map[string]time.Time
 	ContactDuplicates map[string]contactDuplicateEntry
@@ -36,7 +35,6 @@ func snapshotRFC9110InMemoryProductState() rfc9110InMemoryProductState {
 		Samples:     make(map[string][]time.Time, len(learnedOriginStore.samples)),
 		LastSeen:    make(map[string]time.Time, len(learnedOriginStore.lastSeen)),
 		Seen:        make(map[string]string, len(learnedOriginStore.seen)),
-		ProxyScheme: getLearnedProxyScheme(),
 	}
 	for host, samples := range learnedOriginStore.samples {
 		state.Samples[host] = append([]time.Time(nil), samples...)
@@ -97,7 +95,6 @@ func restoreRFC9110InMemoryProductState(state rfc9110InMemoryProductState) {
 		learnedOriginStore.seen[host] = origin
 	}
 	learnedOriginStore.mu.Unlock()
-	setLearnedProxyScheme(state.ProxyScheme)
 
 	contactWorkflowTokens.Lock()
 	contactWorkflowTokens.forms = make(map[string]time.Time, len(state.ContactForms))

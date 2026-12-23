@@ -220,6 +220,22 @@
   box-shadow: var(--shadow-lg);
 }
 
+.modal-header {
+  margin-block-end: var(--space-4);
+}
+
+.modal-body {
+  margin-block-end: var(--space-4);
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .modal::backdrop {
   background: var(--color-overlay);
 }

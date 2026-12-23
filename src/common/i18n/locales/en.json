@@ -873,6 +873,8 @@
     "running_in_mode": "Running in mode: {app_mode}",
     "listening_on": "Listening on {proto}://{fqdn}:{port}",
     "server_started_on": "Server started at {startup_datetime}",
+    "banner_admin_token_label": "token",
+    "banner_shown_once": "shown once",
     "server_started_ok": "Server started successfully",
     "received_signal": "Received signal {signal}, starting graceful shutdown...",
     "received_sigusr1": "Received SIGUSR1, reopening logs...",

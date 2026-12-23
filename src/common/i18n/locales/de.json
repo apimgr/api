@@ -869,6 +869,8 @@
     "running_in_mode": "Läuft im Modus: {app_mode}",
     "listening_on": "Lauscht auf {proto}://{fqdn}:{port}",
     "server_started_on": "Server gestartet am {startup_datetime}",
+    "banner_admin_token_label": "Token",
+    "banner_shown_once": "einmal angezeigt",
     "server_started_ok": "Server erfolgreich gestartet",
     "received_signal": "Signal {signal} empfangen, ordnungsgemäßes Herunterfahren wird eingeleitet...",
     "received_sigusr1": "SIGUSR1 empfangen, Protokolle werden neu geöffnet...",

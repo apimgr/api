@@ -655,13 +655,6 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			logger.LogAudit("update.installed", map[string]interface{}{"previous_version": startupPreviousVersion, "new_version": startupNewVersion})
 		}
 	}
-	for _, key := range cfg.GeneratedSecrets {
-		if key == "server.token" {
-			_, _ = fmt.Fprintf(os.Stdout, "First-start operator token (save this now): %s\n", cfg.Server.Token)
-			break
-		}
-	}
-
 	// Record any first-run IDEA.md → Header Tightening Auto-Map changes to
 	// the setup audit log now that the logger is available (config.Load(args)
 	// runs before InitLogger, so it can't log directly — see
@@ -890,12 +883,6 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 
 	server.ConfigureURLResolver(cfg)
 	defer server.ConfigureURLResolver(nil)
-	if databaseReady {
-		if err := server.LoadPersistedProxyScheme(context.Background()); err != nil {
-			log.Printf("URL detection: could not load persisted trusted-proxy scheme: %v", err)
-		}
-	}
-
 	// Start config file watcher for hot reload
 	configWatcher := config.NewConfigWatcherWithAuditCallbacks(func(newCfg *config.ServerConfig) {
 		log.Printf("Configuration reloaded")
@@ -1458,10 +1445,17 @@ func printStartup(cfg *config.ServerConfig, binaryName string) error {
 	if baseURL, ok := server.BuildStartupURL(""); ok {
 		urls = append(urls, baseURL, baseURL+"/server/docs/swagger", baseURL+"/server/docs/graphql")
 	}
+	adminToken := ""
+	for _, key := range cfg.GeneratedSecrets {
+		if key == "server.token" {
+			adminToken = cfg.Server.Token
+			break
+		}
+	}
 	lang := appmode.GetLang()
 	return banner.PrintStartup(banner.BannerConfig{
 		AppName: binaryName, Version: Version, AppMode: cfg.Server.Mode,
-		Debug: appmode.IsDebugEnabled(), URLs: urls, Writer: os.Stdout, Lang: lang,
+		Debug: appmode.IsDebugEnabled(), URLs: urls, AdminToken: adminToken, Writer: os.Stdout, Lang: lang,
 		Emojis: emojiEnabled, Colors: colorEnabled,
 		Terminal:    display.DetectDisplayEnv(),
 		StartupTime: time.Now().Format("January 02, 2006 at 15:04:05 MST"),

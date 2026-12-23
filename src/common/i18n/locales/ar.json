@@ -897,6 +897,8 @@
     "running_in_mode": "قيد التشغيل في الوضع: {app_mode}",
     "listening_on": "يستمع على {proto}://{fqdn}:{port}",
     "server_started_on": "تم بدء تشغيل الخادم في {startup_datetime}",
+    "banner_admin_token_label": "رمز",
+    "banner_shown_once": "يظهر مرة واحدة",
     "server_started_ok": "تم بدء تشغيل الخادم بنجاح",
     "received_signal": "تم استلام الإشارة {signal}، جارٍ بدء إيقاف التشغيل الآمن...",
     "received_sigusr1": "تم استلام SIGUSR1، جارٍ إعادة فتح السجلات...",

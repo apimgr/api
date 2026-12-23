@@ -862,6 +862,8 @@
     "running_in_mode": "実行モード: {app_mode}",
     "listening_on": "{proto}://{fqdn}:{port} でリッスン中",
     "server_started_on": "サーバーは{startup_datetime}に開始しました",
+    "banner_admin_token_label": "トークン",
+    "banner_shown_once": "一度だけ表示",
     "server_started_ok": "サーバーが正常に開始しました",
     "received_signal": "シグナル{signal}を受信しました。正常終了処理を開始します...",
     "received_sigusr1": "SIGUSR1を受信しました。ログを再オープンします...",

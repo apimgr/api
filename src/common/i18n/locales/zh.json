@@ -862,6 +862,8 @@
     "running_in_mode": "运行模式：{app_mode}",
     "listening_on": "正在监听 {proto}://{fqdn}:{port}",
     "server_started_on": "服务器启动于 {startup_datetime}",
+    "banner_admin_token_label": "令牌",
+    "banner_shown_once": "仅显示一次",
     "server_started_ok": "服务器启动成功",
     "received_signal": "收到信号 {signal}，开始优雅关闭……",
     "received_sigusr1": "收到 SIGUSR1，正在重新打开日志……",

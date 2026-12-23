@@ -880,6 +880,8 @@
     "running_in_mode": "Modalità di esecuzione: {app_mode}",
     "listening_on": "In ascolto su {proto}://{fqdn}:{port}",
     "server_started_on": "Server avviato il {startup_datetime}",
+    "banner_admin_token_label": "token",
+    "banner_shown_once": "mostrato una volta",
     "server_started_ok": "Il server è stato avviato correttamente",
     "received_signal": "Segnale {signal} ricevuto. Avvio dell’arresto graduale…",
     "received_sigusr1": "SIGUSR1 ricevuto. Riapertura dei log…",
