@@ -1767,7 +1767,7 @@ func (sc *serverConn) processData(f *DataFrame) error {
 		sc.sendWindowUpdate(nil, int(f.Length)) // conn-level
 
 		st.body.CloseWithError(fmt.Errorf("sender tried to send more than declared Content-Length of %d bytes", st.declBodyBytes))
-		// RFC 7540, sec 8.1.2.6: A request or response is also malformed if the
+		// RFC 9113, sec 8.1.2.6: A request or response is also malformed if the
 		// value of a content-length header field does not equal the sum of the
 		// DATA frame payload lengths that form the body.
 		return sc.countError("send_too_much", streamError(id, ErrCodeProtocol))
@@ -1808,7 +1808,7 @@ func (sc *serverConn) processData(f *DataFrame) error {
 		sc.sendWindowUpdate32(st, pad)
 	}
 	if f.StreamEnded() {
-		st.endStream()
+		return st.endStream()
 	}
 	return nil
 }
@@ -1834,18 +1834,20 @@ func (st *stream) isPushed() bool {
 
 // endStream closes a Request.Body's pipe. It is called when a DATA
 // frame says a request body is over (or after trailers).
-func (st *stream) endStream() {
+func (st *stream) endStream() error {
 	sc := st.sc
 	sc.serveG.check()
 
 	if st.declBodyBytes != -1 && st.declBodyBytes != st.bodyBytes {
 		st.body.CloseWithError(fmt.Errorf("request declared a Content-Length of %d but only wrote %d bytes",
 			st.declBodyBytes, st.bodyBytes))
+		return sc.countError("content_length_mismatch", streamError(st.id, ErrCodeProtocol))
 	} else {
 		st.body.closeWithErrorAndCode(io.EOF, st.copyTrailersToHandlerRequest)
 		st.body.CloseWithError(io.EOF)
 	}
 	st.state = stateHalfClosedRemote
+	return nil
 }
 
 // copyTrailersToHandlerRequest is run in the Handler's goroutine in
@@ -2060,8 +2062,7 @@ func (st *stream) processTrailerHeaders(f *MetaHeadersFrame) error {
 			st.trailer[key] = append(st.trailer[key], hf.Value)
 		}
 	}
-	st.endStream()
-	return nil
+	return st.endStream()
 }
 
 func (sc *serverConn) checkPriority(streamID uint32, p PriorityParam) error {

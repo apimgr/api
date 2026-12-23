@@ -389,6 +389,41 @@ func TestRFC9113Section81PseudoHeaderFieldsInTrailersAreMalformed(t *testing.T) 
 	}
 }
 
+func TestRFC9113Section8126ContentLengthMismatchResetsStream(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodPost},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+		{Name: "content-length", Value: "2"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true,
+	}))
+	require.NoError(t, framer.WriteData(1, true, []byte("x")))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+			return
+		}
+	}
+}
+
 func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
