@@ -468,6 +468,68 @@ func TestRFC9113Section8126ContentLengthMismatchResetsStream(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section8126ResponseContentLengthMismatchResetsStream(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "2")
+		_, _ = io.WriteString(w, "x")
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeProtocol, frame.ErrCode)
+				return
+			}
+		case *http2.MetaHeadersFrame:
+			if frame.StreamID == 1 && frame.StreamEnded() {
+				t.Fatal("response with a short Content-Length ended normally")
+			}
+		case *http2.DataFrame:
+			if frame.StreamID == 1 && frame.StreamEnded() {
+				t.Fatal("response with a short Content-Length ended normally")
+			}
+		}
+	}
+}
+
+func TestRFC9113Section8126ResponseContentLengthOverflowResetsStream(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "1")
+		_, _ = io.WriteString(w, "xx")
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				require.Equal(t, http2.ErrCodeProtocol, frame.ErrCode)
+				return
+			}
+		case *http2.MetaHeadersFrame:
+			if frame.StreamID == 1 && frame.StreamEnded() {
+				t.Fatal("response exceeding Content-Length ended normally")
+			}
+		case *http2.DataFrame:
+			if frame.StreamID == 1 && frame.StreamEnded() {
+				t.Fatal("response exceeding Content-Length ended normally")
+			}
+		}
+	}
+}
+
 func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

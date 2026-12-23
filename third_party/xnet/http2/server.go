@@ -2527,8 +2527,10 @@ type responseWriterState struct {
 	sentHeader    bool        // have we sent the header frame?
 	handlerDone   bool        // handler has finished
 
-	sentContentLen int64 // non-zero if handler set a Content-Length header
-	wroteBytes     int64
+	sentContentLen       int64
+	hasSentContentLen    bool
+	wroteBytes           int64
+	contentLengthMismatch bool
 
 	closeNotifierMu sync.Mutex // guards closeNotifierCh
 	closeNotifierCh chan bool  // nil until first used
@@ -2593,6 +2595,7 @@ func (rws *responseWriterState) writeChunk(p []byte) (n int, err error) {
 			rws.snapHeader.Del("Content-Length")
 			if cl, err := strconv.ParseUint(clen, 10, 63); err == nil {
 				rws.sentContentLen = int64(cl)
+				rws.hasSentContentLen = true
 			} else {
 				clen = ""
 			}
@@ -2926,31 +2929,78 @@ func (w *responseWriter) write(lenData int, dataB []byte, dataS string) (n int, 
 	if rws == nil {
 		panic("Write called after Handler finished")
 	}
+	if rws.contentLengthMismatch {
+		return 0, errors.New("http2: handler wrote a mismatched Content-Length")
+	}
 	if !rws.wroteHeader {
 		w.WriteHeader(200)
 	}
 	if !bodyAllowedForStatus(rws.status) {
 		return 0, http.ErrBodyNotAllowed
 	}
-	rws.wroteBytes += int64(len(dataB)) + int64(len(dataS)) // only one can be set
-	if rws.sentContentLen != 0 && rws.wroteBytes > rws.sentContentLen {
-		// TODO: send a RST_STREAM
+	if contentLength, hasContentLength := rws.responseContentLength(); hasContentLength && rws.req.Method != http.MethodHead && int64(lenData) > contentLength-rws.wroteBytes {
+		rws.resetForContentLengthMismatch()
 		return 0, errors.New("http2: handler wrote more than declared Content-Length")
 	}
 
+	var written int
 	if dataB != nil {
-		return rws.bw.Write(dataB)
+		written, err = rws.bw.Write(dataB)
 	} else {
-		return rws.bw.WriteString(dataS)
+		written, err = rws.bw.WriteString(dataS)
 	}
+	rws.wroteBytes += int64(written)
+	return written, err
 }
 
 func (w *responseWriter) handlerDone() {
 	rws := w.rws
 	rws.handlerDone = true
+	if rws.contentLengthMismatch {
+		w.rws = nil
+		responseWriterStatePool.Put(rws)
+		return
+	}
+	if !rws.wroteHeader {
+		rws.writeHeader(http.StatusOK)
+	}
+	if rws.req.Method != http.MethodHead && bodyAllowedForStatus(rws.status) {
+		if contentLength, hasContentLength := rws.responseContentLength(); hasContentLength && rws.wroteBytes != contentLength {
+			rws.resetForContentLengthMismatch()
+			w.rws = nil
+			responseWriterStatePool.Put(rws)
+			return
+		}
+	}
 	w.Flush()
 	w.rws = nil
 	responseWriterStatePool.Put(rws)
+}
+
+func (rws *responseWriterState) responseContentLength() (int64, bool) {
+	if rws.sentHeader {
+		return rws.sentContentLen, rws.hasSentContentLen
+	}
+	if rws.snapHeader == nil {
+		return 0, false
+	}
+	clen := rws.snapHeader.Get("Content-Length")
+	if clen == "" {
+		return 0, false
+	}
+	contentLength, err := strconv.ParseUint(clen, 10, 63)
+	if err != nil {
+		return 0, false
+	}
+	return int64(contentLength), true
+}
+
+func (rws *responseWriterState) resetForContentLengthMismatch() {
+	rws.contentLengthMismatch = true
+	rws.conn.writeFrameFromHandler(FrameWriteRequest{
+		write: StreamError{StreamID: rws.stream.id, Code: ErrCodeProtocol},
+		stream: rws.stream,
+	})
 }
 
 var _ http.Pusher = (*responseWriter)(nil)
