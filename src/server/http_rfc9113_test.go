@@ -562,6 +562,30 @@ func TestRFC9113Section65DuplicateSettingsAreProcessedInOrder(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section652MaximumHeaderTableSizeIsAccepted(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	require.NoError(t, framer.WriteSettings(http2.Setting{
+		ID:  http2.SettingHeaderTableSize,
+		Val: ^uint32(0),
+	}))
+	readRFC9113SettingsAck(t, framer)
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	readRFC9113Response(t, framer, 1)
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request after maximum SETTINGS_HEADER_TABLE_SIZE was not handled")
+	}
+}
+
 func TestRFC9113Section65MoreThan100SettingsAreAcknowledged(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
