@@ -1988,7 +1988,7 @@ func (sc *serverConn) processHeaders(f *MetaHeadersFrame) error {
 		// Their header list was too long. Send a 431 error.
 		handler = handleHeaderListTooLong
 	} else if err := checkValidHTTP2RequestHeaders(req.Header); err != nil {
-		handler = new400Handler(err)
+		return sc.countError("invalid_http2_request_header", streamError(st.id, ErrCodeProtocol))
 	}
 
 	// The net/http package sets the read deadline from the
@@ -3285,12 +3285,6 @@ func checkValidHTTP2RequestHeaders(h http.Header) error {
 		return errors.New(`request header "TE" may only be "trailers" in HTTP/2`)
 	}
 	return nil
-}
-
-func new400Handler(err error) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-	}
 }
 
 // h1ServerKeepAlivesDisabled reports whether hs has its keep-alives

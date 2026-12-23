@@ -434,6 +434,38 @@ func TestRFC9113Section81PseudoHeaderFieldsInTrailersAreMalformed(t *testing.T) 
 	}
 }
 
+func TestRFC9113Section822InvalidTEValueUsesStreamErrorAndConnectionSurvives(t *testing.T) {
+	requestHandled := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requestHandled <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	writeRFC9113RequestHeaders(t, framer, 1, true, []hpack.HeaderField{{Name: "te", Value: "gzip"}})
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("invalid TE value closed the HTTP/2 connection with %v", goAway.ErrCode)
+		}
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+			break
+		}
+	}
+
+	writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+	readRFC9113Response(t, framer, 3)
+	select {
+	case <-requestHandled:
+	default:
+		t.Fatal("valid request after invalid TE value did not reach the handler")
+	}
+}
+
 func TestRFC9113Section8126ContentLengthMismatchResetsStream(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
