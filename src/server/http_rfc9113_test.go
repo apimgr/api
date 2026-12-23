@@ -1052,6 +1052,19 @@ func TestRFC9113Section68GoAwayMustContainFixedFields(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section68GoAwayReservedLastStreamIDBitIsIgnored(t *testing.T) {
+	frameBytes := []byte{
+		0, 0, 8, byte(http2.FrameGoAway), 0, 0, 0, 0, 0,
+		0x80, 0, 0, 1, 0, 0, 0, 0,
+	}
+	framer := http2.NewFramer(nil, bytes.NewReader(frameBytes))
+	frame, err := framer.ReadFrame()
+	require.NoError(t, err)
+	goAway, ok := frame.(*http2.GoAwayFrame)
+	require.True(t, ok)
+	require.Equal(t, uint32(1), goAway.LastStreamID)
+}
+
 func TestRFC9113Section652InitialWindowSizeOverflowCausesFlowControlError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
