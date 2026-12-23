@@ -348,6 +348,47 @@ func TestRFC9113Section811MalformedRequestUsesStreamErrorAndConnectionSurvives(t
 	}
 }
 
+func TestRFC9113Section81PseudoHeaderFieldsInTrailersAreMalformed(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	writeHeaderBlock := func(streamID uint32, fields []hpack.HeaderField, endStream bool) {
+		block.Reset()
+		for _, field := range fields {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: endStream,
+		}))
+	}
+	baseFields := []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	}
+	writeHeaderBlock(1, baseFields, false)
+	writeHeaderBlock(1, []hpack.HeaderField{{Name: ":path", Value: "/trailer"}}, true)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("malformed trailer closed the HTTP/2 connection with %v", goAway.ErrCode)
+		}
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+			break
+		}
+	}
+}
+
 func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
