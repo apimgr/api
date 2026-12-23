@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,10 @@ const binName = "api-cli"
 // runCompletions implements `api-cli --shell completions [SHELL]` and
 // `--shell init [SHELL]`, per AI.md PART 32 Shell Completions.
 func runCompletions(action, shell string) error {
+	return runCompletionsTo(action, shell, os.Stdout)
+}
+
+func runCompletionsTo(action, shell string, stdout io.Writer) error {
 	if shell == "" {
 		shell = detectShell()
 	}
@@ -22,17 +27,15 @@ func runCompletions(action, shell string) error {
 
 	switch action {
 	case "help":
-		printCompletionsHelp()
-		return nil
+		return writeShellOutput(stdout, i18n.TranslateFormat(outputLanguage, "cli.shell_help", map[string]string{"binary_name": binName}))
 	case "completions":
 		script, err := completionScript(shell)
 		if err != nil {
 			return err
 		}
-		fmt.Print(script)
-		return nil
+		return writeShellOutput(stdout, script)
 	case "init":
-		return printInitSnippet(shell)
+		return printInitSnippetTo(stdout, shell)
 	default:
 		return fmt.Errorf("unknown --shell action %q (expected completions, init, or help)", action)
 	}
@@ -57,34 +60,48 @@ func normalizeShell(shell string) string {
 	}
 }
 
-func printCompletionsHelp() {
-	fmt.Printf(`%s shell completions
-
-Usage:
-  %s --shell completions [SHELL]   Print a completion script to stdout
-  %s --shell init [SHELL]          Print the line to add to your shell rc file
-  %s --shell help                  Show this help
-
-Completions: bash, zsh, fish, powershell, pwsh
-Init: bash, zsh, fish, sh, dash, ksh, powershell, pwsh
-If SHELL is omitted, it is detected from $SHELL.
-`, binName, binName, binName, binName)
+func printInitSnippet(shell string) error {
+	return printInitSnippetTo(os.Stdout, shell)
 }
 
-func printInitSnippet(shell string) error {
+func printInitSnippetTo(stdout io.Writer, shell string) error {
+	var output string
 	switch shell {
 	case "bash":
-		fmt.Printf("source <(%s --shell completions bash)\n", binName)
+		output = fmt.Sprintf("source <(%s --shell completions bash)\n", binName)
 	case "zsh":
-		fmt.Printf("source <(%s --shell completions zsh)\n", binName)
+		output = fmt.Sprintf("source <(%s --shell completions zsh)\n", binName)
 	case "fish":
-		fmt.Printf("%s --shell completions fish | source\n", binName)
+		output = fmt.Sprintf("%s --shell completions fish | source\n", binName)
 	case "sh", "dash", "ksh":
-		fmt.Printf("# %s: %s has no programmable completion, nothing to load\n", binName, shell)
+		output = fmt.Sprintf("# %s: %s has no programmable completion, nothing to load\n", binName, shell)
 	case "powershell":
-		fmt.Printf("%s --shell completions powershell | Out-String | Invoke-Expression\n", binName)
+		output = fmt.Sprintf("%s --shell completions powershell | Out-String | Invoke-Expression\n", binName)
 	default:
 		return fmt.Errorf("unsupported shell %q", shell)
+	}
+	return writeShellOutput(stdout, output)
+}
+
+type shellOutputWriteError struct {
+	err error
+}
+
+func (e *shellOutputWriteError) Error() string {
+	return fmt.Sprintf("cannot write to standard output: %v", e.err)
+}
+
+func (e *shellOutputWriteError) Unwrap() error {
+	return e.err
+}
+
+func writeShellOutput(stdout io.Writer, output string) error {
+	n, err := io.WriteString(stdout, output)
+	if err == nil && n != len(output) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		return &shellOutputWriteError{err: err}
 	}
 	return nil
 }

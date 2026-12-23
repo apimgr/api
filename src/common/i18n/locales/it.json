@@ -1147,7 +1147,7 @@
     "maintenance_help": "{binary_name} comandi di manutenzione\n\nUso:\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nCodici setup: 77 permesso negato/già completato; 78 configurazione non valida o non disponibile.\n\nRotazione segreti: --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} gestione aggiornamenti\n\nUso:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (alias)\n  {binary_name} --update --help\n\nComando predefinito: yes\nVersione: {version}\nRamo: stable (predefinito; --update check legge quello configurato)\nUltimo: non verificato\n",
     "tor_help": "Gestione di Tor\n\n  {binary_name} --maintenance tor status                         Mostra lo stato del servizio nascosto\n  {binary_name} --maintenance tor validate                       Convalida la configurazione Tor\n  {binary_name} --maintenance tor restart                        Riavvia Tor\n  {binary_name} --maintenance tor regenerate [--yes]             Rigenera l’indirizzo .onion\n  {binary_name} --maintenance tor vanity start <prefix> [--workers N]  Avvia una ricerca in background\n  {binary_name} --maintenance tor vanity stop                    Annulla la ricerca\n  {binary_name} --maintenance tor vanity apply [address] [--yes] Applica un indirizzo trovato\n  {binary_name} --maintenance tor import-keys <path> [--yes]     Importa una directory di chiavi\n  {binary_name} --maintenance tor --help                         Mostra questo aiuto\n\nI comandi che modificano Tor richiedono un server attivo e l’autorizzazione dell’operatore.\n",
-    "shell_help": "{binary_name} integrazione shell\n\nUso:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShell: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSe omessa, SHELL viene rilevata da $SHELL.\n",
+    "shell_help": "{binary_name} integrazione shell\n\nUso:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShell: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nSe omessa, SHELL viene rilevata da $SHELL.\n\nCodici di uscita (0 successo, 1 errore, 2 uso; codici superiori possibili):\n74  errore I/O (impossibile scrivere l’output)\n",
     "service_state_unknown": "sconosciuto",
     "status_service_state": "Stato del gestore dei servizi: {state}\n",
     "status_process_unknown": "Stato del processo: sconosciuto\n",
@@ -1238,7 +1238,8 @@
       "vanity_stopped": "Ricerca vanity annullata",
       "vanity_not_running": "Nessuna ricerca vanity in esecuzione",
       "keys_imported": "Chiavi Tor importate"
-    }
+    },
+    "error_stdout_write": "Errore: impossibile scrivere nell’output standard: {reason}"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

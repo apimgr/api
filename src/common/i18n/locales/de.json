@@ -1136,7 +1136,7 @@
     "maintenance_help": "{binary_name} Wartungsbefehle\n\nVerwendung:\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nSetup-Exitcodes: 77 Zugriff verweigert/bereits abgeschlossen; 78 ungültige oder nicht verfügbare Konfiguration.\n\nGeheimnisrotation: --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} Updateverwaltung\n\nVerwendung:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (Alias)\n  {binary_name} --update --help\n\nStandardbefehl: yes\nVersion: {version}\nZweig: stable (Standard; --update check liest den konfigurierten Zweig)\nNeueste: nicht geprüft\n",
     "tor_help": "Tor-Verwaltung\n\n  {binary_name} --maintenance tor status                         Status des verborgenen Dienstes anzeigen\n  {binary_name} --maintenance tor validate                       Tor-Konfiguration prüfen\n  {binary_name} --maintenance tor restart                        Tor neu starten\n  {binary_name} --maintenance tor regenerate [--yes]             .onion-Adresse neu erzeugen\n  {binary_name} --maintenance tor vanity start <prefix> [--workers N]  Hintergrundsuche starten\n  {binary_name} --maintenance tor vanity stop                    Suche abbrechen\n  {binary_name} --maintenance tor vanity apply [address] [--yes] Gefundene Adresse übernehmen\n  {binary_name} --maintenance tor import-keys <path> [--yes]     Schlüsselverzeichnis importieren\n  {binary_name} --maintenance tor --help                         Diese Hilfe anzeigen\n\nÄndernde Befehle erfordern einen laufenden Server und Betreiberautorisierung.\n",
-    "shell_help": "{binary_name} Shell-Integration\n\nVerwendung:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nOhne Angabe wird SHELL aus $SHELL erkannt.\n",
+    "shell_help": "{binary_name} Shell-Integration\n\nVerwendung:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShells: bash, zsh, fish, sh, dash, ksh, powershell, pwsh\nOhne Angabe wird SHELL aus $SHELL erkannt.\n\nExit-Codes (0 Erfolg, 1 Fehler, 2 Verwendung; höhere Codes dieses Befehls):\n74  I/O-Fehler (Ausgabe konnte nicht geschrieben werden)\n",
     "service_state_unknown": "unbekannt",
     "status_service_state": "Status des Dienstmanagers: {state}\n",
     "status_process_unknown": "Prozessstatus: unbekannt\n",
@@ -1227,7 +1227,8 @@
       "vanity_stopped": "Vanity-Suche abgebrochen",
       "vanity_not_running": "Vanity-Suche lief nicht",
       "keys_imported": "Tor-Schlüssel importiert"
-    }
+    },
+    "error_stdout_write": "Fehler: Ausgabe auf Standardausgabe nicht möglich: {reason}"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,6 +26,20 @@ func TestSitemapHandlerUsesRequestOriginAndPublicRoutes(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Header().Get("Content-Type"), "application/xml")
+	assert.Empty(t, rec.Header().Get("Last-Modified"))
+	conditionalRequest := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
+	conditionalRequest.Host = "site.example"
+	conditionalRequest.Header.Set("If-Modified-Since", "Wed, 31 Dec 2099 23:59:59 GMT")
+	conditionalResponse := httptest.NewRecorder()
+	sitemapHandler(cfg).ServeHTTP(conditionalResponse, conditionalRequest)
+	assert.Equal(t, http.StatusOK, conditionalResponse.Code)
+	assert.Equal(t, rec.Header().Get("ETag"), conditionalResponse.Header().Get("ETag"))
+	etagRequest := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
+	etagRequest.Host = "site.example"
+	etagRequest.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+	etagResponse := httptest.NewRecorder()
+	sitemapHandler(cfg).ServeHTTP(etagResponse, etagRequest)
+	assert.Equal(t, http.StatusNotModified, etagResponse.Code)
 	assert.Contains(t, rec.Body.String(), "http://site.example/")
 	assert.Contains(t, rec.Body.String(), "http://site.example/server/docs/swagger")
 	assert.Contains(t, rec.Body.String(), "http://site.example/server/terms")
@@ -35,6 +51,103 @@ func TestSitemapHandlerUsesRequestOriginAndPublicRoutes(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "http://site.example/server/preferences/sync")
 	assert.NotContains(t, rec.Body.String(), "http://site.example/server/preferences/tokens")
 	assert.NotContains(t, rec.Body.String(), "http://site.example/api/")
+	assert.NotContains(t, rec.Body.String(), "<lastmod>")
+	assert.NotContains(t, rec.Body.String(), "xmlns:image=")
+}
+
+func TestSitemapImagesUseAbsoluteEligiblePrimaryImageURLs(t *testing.T) {
+	t.Setenv("DOMAIN", "")
+	cases := []struct {
+		name     string
+		image    string
+		want     string
+		unwanted string
+	}{
+		{name: "local image", image: "/branding/og-image", want: "http://site.example/branding/og-image"},
+		{name: "external https image", image: "https://images.example/og.png", want: "https://images.example/og.png"},
+		{name: "external http image is served as local branding asset", image: "http://images.example/og.png", want: "http://site.example/branding/og-image", unwanted: "http://images.example/og.png"},
+		{name: "relative image is served as local branding asset", image: "images/og.png", want: "http://site.example/branding/og-image", unwanted: "images/og.png"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := config.DefaultConfig()
+			cfg.Server.Port = ""
+			cfg.Server.SEO.Sitemap.IncludeImages = true
+			cfg.Server.SEO.OGImage = test.image
+			request := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
+			request.Host = "site.example"
+			response := httptest.NewRecorder()
+			sitemapHandler(cfg).ServeHTTP(response, request)
+
+			require.Equal(t, http.StatusOK, response.Code)
+			assert.Contains(t, response.Body.String(), `xmlns:image="`+sitemapImageNamespace+`"`)
+			assert.NotContains(t, response.Body.String(), "<lastmod>")
+			if test.want != "" {
+				assert.Contains(t, response.Body.String(), "<image:loc>"+test.want+"</image:loc>")
+			} else {
+				assert.NotContains(t, response.Body.String(), "<image:image>")
+			}
+			if test.unwanted != "" {
+				assert.NotContains(t, response.Body.String(), test.unwanted)
+			}
+		})
+	}
+}
+
+func TestSitemapSplitsIntoBoundedFiles(t *testing.T) {
+	t.Setenv("DOMAIN", "")
+	cfg := config.DefaultConfig()
+	cfg.Server.Port = ""
+	cfg.Server.SEO.Sitemap.MaxURLs = 2
+	req := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
+	req.Host = "site.example"
+	rec := httptest.NewRecorder()
+	sitemapHandler(cfg).ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var index sitemapIndexDocument
+	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &index))
+	require.Greater(t, len(index.Files), 1)
+	require.Contains(t, rec.Body.String(), "<sitemapindex")
+
+	shardHandler := sitemapShardHandler(cfg)
+	for i, file := range index.Files {
+		require.Contains(t, file.Location, "/sitemap-"+strconv.Itoa(i+1)+".xml")
+		shardRequest := httptest.NewRequest(http.MethodGet, "/sitemap-"+strconv.Itoa(i+1)+".xml", nil)
+		shardRequest.Host = "site.example"
+		shardResponse := httptest.NewRecorder()
+		shardHandler.ServeHTTP(shardResponse, shardRequest)
+		require.Equal(t, http.StatusOK, shardResponse.Code)
+		var shard sitemapDocument
+		require.NoError(t, xml.Unmarshal(shardResponse.Body.Bytes(), &shard))
+		require.NotEmpty(t, shard.URLs)
+		require.LessOrEqual(t, len(shard.URLs), cfg.Server.SEO.Sitemap.MaxURLs)
+	}
+
+	missingShard := httptest.NewRecorder()
+	missingRequest := httptest.NewRequest(http.MethodGet, "/sitemap-"+strconv.Itoa(len(index.Files)+1)+".xml", nil)
+	shardHandler.ServeHTTP(missingShard, missingRequest)
+	require.Equal(t, http.StatusNotFound, missingShard.Code)
+}
+
+func TestSitemapShardRouteIsMountedAndReturnsNotFoundWhenUnsplit(t *testing.T) {
+	cfg := newTestConfig(t)
+	router := newTestServer(t, cfg).Handler
+	request := httptest.NewRequest(http.MethodGet, "/sitemap-1.xml", nil)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+
+	methodRequest := httptest.NewRequest(http.MethodTrace, "/sitemap-1.xml", nil)
+	methodResponse := httptest.NewRecorder()
+	router.ServeHTTP(methodResponse, methodRequest)
+	require.Equal(t, http.StatusMethodNotAllowed, methodResponse.Code)
+	require.Equal(t, "GET, HEAD", methodResponse.Header().Get("Allow"))
+
+	unrelatedRequest := httptest.NewRequest(http.MethodGet, "/not-a-sitemap.xml", nil)
+	unrelatedResponse := httptest.NewRecorder()
+	router.ServeHTTP(unrelatedResponse, unrelatedRequest)
+	require.Equal(t, http.StatusNotFound, unrelatedResponse.Code)
 }
 
 func TestRFC9110Sections1312And1545FeedValidationAndRFC9111Section5221MaxAge(t *testing.T) {

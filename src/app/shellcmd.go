@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,12 @@ var serverFlags = []string{
 // handleShellCommand implements `--shell completions|init|help [SHELL]`,
 // per AI.md PART 8 shared flags.
 func handleShellCommand(action, shell, binaryName string) {
+	if code := handleShellCommandWithIO(action, shell, binaryName, os.Stdout, os.Stderr); code != 0 {
+		os.Exit(code)
+	}
+}
+
+func handleShellCommandWithIO(action, shell, binaryName string, stdout, stderr io.Writer) int {
 	if shell == "" {
 		shell = detectShell()
 	}
@@ -30,23 +37,37 @@ func handleShellCommand(action, shell, binaryName string) {
 
 	switch action {
 	case "help":
-		printShellHelp(binaryName)
+		return writeShellCommandOutput(stdout, stderr, shellHelpText(binaryName))
 	case "completions":
 		script, err := shellCompletionScript(binaryName, shell)
 		if err != nil {
-			fmt.Println("❌", err)
-			os.Exit(1)
+			_, _ = fmt.Fprintln(stderr, "❌", err)
+			return 1
 		}
-		fmt.Print(script)
+		return writeShellCommandOutput(stdout, stderr, script)
 	case "init":
-		if err := printShellInitSnippet(binaryName, shell); err != nil {
-			fmt.Println("❌", err)
-			os.Exit(1)
+		snippet, err := shellInitSnippet(binaryName, shell)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "❌", err)
+			return 1
 		}
+		return writeShellCommandOutput(stdout, stderr, snippet)
 	default:
-		fmt.Printf("Unknown --shell action %q (expected completions, init, or help)\n", action)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "Unknown --shell action %q (expected completions, init, or help)\n", action)
+		return 1
 	}
+}
+
+func writeShellCommandOutput(stdout, stderr io.Writer, output string) int {
+	n, err := io.WriteString(stdout, output)
+	if err == nil && n != len(output) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, i18n.TranslateFormat(appmode.GetLang(), "cli.error_stdout_write", map[string]string{"reason": err.Error()}))
+		return exIOErr
+	}
+	return 0
 }
 
 // detectShell infers the caller's shell from $SHELL when none is given
@@ -70,25 +91,30 @@ func normalizeShell(shell string) string {
 }
 
 func printShellHelp(binaryName string) {
-	fmt.Printf("%s", i18n.TranslateFormat(appmode.GetLang(), "cli.shell_help", map[string]string{"binary_name": binaryName}))
+	if code := writeShellCommandOutput(os.Stdout, os.Stderr, shellHelpText(binaryName)); code != 0 {
+		os.Exit(code)
+	}
 }
 
-func printShellInitSnippet(binaryName, shell string) error {
+func shellHelpText(binaryName string) string {
+	return i18n.TranslateFormat(appmode.GetLang(), "cli.shell_help", map[string]string{"binary_name": binaryName})
+}
+
+func shellInitSnippet(binaryName, shell string) (string, error) {
 	switch shell {
 	case "bash":
-		fmt.Printf("source <(%s --shell completions bash)\n", binaryName)
+		return fmt.Sprintf("source <(%s --shell completions bash)\n", binaryName), nil
 	case "zsh":
-		fmt.Printf("source <(%s --shell completions zsh)\n", binaryName)
+		return fmt.Sprintf("source <(%s --shell completions zsh)\n", binaryName), nil
 	case "fish":
-		fmt.Printf("%s --shell completions fish | source\n", binaryName)
+		return fmt.Sprintf("%s --shell completions fish | source\n", binaryName), nil
 	case "sh":
-		fmt.Printf(". <(%s --shell completions sh)\n", binaryName)
+		return fmt.Sprintf(". <(%s --shell completions sh)\n", binaryName), nil
 	case "powershell":
-		fmt.Printf("%s --shell completions powershell | Out-String | Invoke-Expression\n", binaryName)
+		return fmt.Sprintf("%s --shell completions powershell | Out-String | Invoke-Expression\n", binaryName), nil
 	default:
-		return fmt.Errorf("unsupported shell %q", shell)
+		return "", fmt.Errorf("unsupported shell %q", shell)
 	}
-	return nil
 }
 
 func shellCompletionScript(binaryName, shell string) (string, error) {

@@ -782,6 +782,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 		apiRouteDefinition("*", "/api/mcp"),
 		apiRouteDefinition("*", APIBasePath(cfg)+"/server/mcp"),
 	)
+	r.Get("/{sitemapShard:sitemap-[0-9]+\\.xml}", sitemapShardHandler(cfg))
 	r.NotFound(frontendNotFoundHandler(cfg))
 	r.MethodNotAllowed(func(w http.ResponseWriter, request *http.Request) {
 		if methods, matched := routeMethods(r, request, false); matched {

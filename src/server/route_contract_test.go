@@ -50,13 +50,22 @@ func TestAPIRouteContractDrift(t *testing.T) {
 			method = http.MethodPost
 		}
 		normalized := normalizeContractPath(path, cfg)
+		if method == http.MethodGet && strings.Contains(path, "sitemap-[0-9]+") {
+			// Chi's segment regexp matches only numbered sitemap shard files.
+			normalized = "/sitemap-{param}.xml"
+		}
 		if method != "*" {
 			key := routeKey(method, normalized)
 			// Browser pages and form fallbacks have their own page-registry
 			// conformance checks. Compare every API route so an undocumented
 			// router addition cannot disappear from the contract check.
 			_, documented := want[key]
-			if (documented || isAPIContractPath(normalized)) && RoutePatternMatches(router, method, path) {
+			matched := RoutePatternMatches(router, method, path)
+			if method == http.MethodGet && strings.Contains(path, "sitemap-[0-9]+") {
+				ctx := chi.NewRouteContext()
+				matched = router.Match(ctx, method, "/sitemap-1.xml") && canonicalRoutePattern(ctx.RoutePattern()) == canonicalRoutePattern(path)
+			}
+			if (documented || isAPIContractPath(normalized)) && matched {
 				gotRouter[key] = struct{}{}
 			}
 		}

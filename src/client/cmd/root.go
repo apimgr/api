@@ -5,7 +5,9 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,6 +34,7 @@ const (
 	ExitAuth     = 77
 	ExitNotFound = 66
 	ExitUsageBad = 2
+	ExitIO       = 74
 )
 
 // BuildInfo carries version metadata injected at build time via -ldflags.
@@ -70,11 +73,7 @@ func Execute(argv []string, build BuildInfo) int {
 		return ExitSuccess
 	}
 	if flags.Shell != "" {
-		if err := runCompletions(flags.Shell, flags.ShellArg); err != nil {
-			printCLIError(cliText("cli.client.shell_failure", "Shell integration could not be generated.") + ": " + err.Error())
-			return ExitUsageBad
-		}
-		return ExitSuccess
+		return runShellCommand(flags.Shell, flags.ShellArg, os.Stdout, os.Stderr)
 	}
 
 	if err := paths.EnsureDirs(); err != nil {
@@ -352,11 +351,28 @@ func exitCodeForError(err error) int {
 }
 
 func printCLIError(message string) {
+	printCLIErrorTo(os.Stderr, message)
+}
+
+func printCLIErrorTo(stderr io.Writer, message string) {
 	label := i18n.Translate(outputLanguage, "common.error")
 	if label == "" {
 		label = "Error"
 	}
-	fmt.Fprintf(os.Stderr, "%s: %s\n", label, message)
+	_, _ = fmt.Fprintf(stderr, "%s: %s\n", label, message)
+}
+
+func runShellCommand(action, shell string, stdout, stderr io.Writer) int {
+	if err := runCompletionsTo(action, shell, stdout); err != nil {
+		var writeErr *shellOutputWriteError
+		if errors.As(err, &writeErr) {
+			_, _ = fmt.Fprintln(stderr, i18n.TranslateFormat(outputLanguage, "cli.error_stdout_write", map[string]string{"reason": writeErr.err.Error()}))
+			return ExitIO
+		}
+		printCLIErrorTo(stderr, cliText("cli.client.shell_failure", "Shell integration could not be generated.")+": "+err.Error())
+		return ExitUsageBad
+	}
+	return ExitSuccess
 }
 
 // resolveToken applies the PART 32 auth token priority: --token flag,

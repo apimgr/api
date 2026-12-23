@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -17,6 +18,7 @@ import (
 )
 
 const sitemapNamespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
+const sitemapImageNamespace = "http://www.google.com/schemas/sitemap-image/1.1"
 
 type verificationMetaTag struct {
 	Name     string
@@ -152,16 +154,32 @@ func websiteJSONLD(name, description, canonical string) template.HTML {
 }
 
 type sitemapDocument struct {
-	XMLName xml.Name     `xml:"urlset"`
-	XMLNS   string       `xml:"xmlns,attr"`
-	URLs    []sitemapURL `xml:"url"`
+	XMLName    xml.Name     `xml:"urlset"`
+	XMLNS      string       `xml:"xmlns,attr"`
+	XMLNSImage string       `xml:"xmlns:image,attr,omitempty"`
+	URLs       []sitemapURL `xml:"url"`
 }
 
 type sitemapURL struct {
-	Location   string `xml:"loc"`
-	LastMod    string `xml:"lastmod,omitempty"`
-	ChangeFreq string `xml:"changefreq"`
-	Priority   string `xml:"priority"`
+	Location   string         `xml:"loc"`
+	LastMod    string         `xml:"lastmod,omitempty"`
+	ChangeFreq string         `xml:"changefreq"`
+	Priority   string         `xml:"priority"`
+	Images     []sitemapImage `xml:"image:image,omitempty"`
+}
+
+type sitemapImage struct {
+	Location string `xml:"image:loc"`
+}
+
+type sitemapIndexDocument struct {
+	XMLName xml.Name            `xml:"sitemapindex"`
+	XMLNS   string              `xml:"xmlns,attr"`
+	Files   []sitemapIndexEntry `xml:"sitemap"`
+}
+
+type sitemapIndexEntry struct {
+	Location string `xml:"loc"`
 }
 
 type atomDocument struct {
@@ -210,46 +228,107 @@ type rssItem struct {
 func sitemapHandler(cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r = requestWithServerConfig(r, cfg)
-		lastmod := ""
-		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05Z", "2006-01-02"} {
-			if built, err := time.Parse(layout, BuildDate); err == nil {
-				lastmod = built.UTC().Format("2006-01-02")
-				break
+		urls := sitemapURLs(cfg, r)
+		maxURLs := sitemapMaxURLs(cfg)
+		if len(urls) > maxURLs {
+			index := sitemapIndexDocument{XMLNS: sitemapNamespace}
+			for shard := 1; shard <= sitemapShardCount(len(urls), maxURLs); shard++ {
+				index.Files = append(index.Files, sitemapIndexEntry{Location: BuildURL(r, "/sitemap-"+strconv.Itoa(shard)+".xml")})
 			}
+			writeXMLDocument(w, r, index, time.Time{}, "application/xml; charset=utf-8")
+			return
 		}
-		paths := publicSitemapPaths()
-		registeredPages := registeredServerPages(i18n.LangFromRequest(r)).Preferences
-		privatePages := make(map[string]struct{}, len(registeredPages))
-		for _, page := range registeredPages {
-			privatePages[page.Path] = struct{}{}
-		}
-		doc := sitemapDocument{XMLNS: sitemapNamespace}
-		for _, path := range paths {
-			if _, registered := privatePages[path]; registered {
-				continue
-			}
-			if !robotsAllowsPath(cfg, path) {
-				continue
-			}
-			entry := sitemapURL{Location: BuildURL(r, path), LastMod: lastmod, ChangeFreq: "weekly", Priority: "0.8"}
-			switch path {
-			case "/":
-				entry.ChangeFreq = "daily"
-				entry.Priority = "1.0"
-			case "/server/docs/swagger", "/server/docs/graphql":
-				entry.Priority = "0.7"
-			}
-			doc.URLs = append(doc.URLs, entry)
-			if cfg.Server.SEO.Sitemap.MaxURLs > 0 && len(doc.URLs) >= cfg.Server.SEO.Sitemap.MaxURLs {
-				break
-			}
-		}
-		modified := time.Now().UTC().Truncate(time.Second)
-		if lastmod != "" {
-			modified, _ = time.Parse("2006-01-02", lastmod)
-		}
-		writeXMLDocument(w, r, doc, modified, "application/xml; charset=utf-8")
+		writeXMLDocument(w, r, sitemapDocument{XMLNS: sitemapNamespace, XMLNSImage: sitemapImagesNamespace(cfg), URLs: urls}, time.Time{}, "application/xml; charset=utf-8")
 	}
+}
+
+func sitemapShardHandler(cfg *config.ServerConfig) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r = requestWithServerConfig(r, cfg)
+		shard, ok := sitemapShardNumber(r.URL.Path)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		urls := sitemapURLs(cfg, r)
+		maxURLs := sitemapMaxURLs(cfg)
+		shardCount := sitemapShardCount(len(urls), maxURLs)
+		if len(urls) <= maxURLs || shard > shardCount {
+			http.NotFound(w, r)
+			return
+		}
+		start := (shard - 1) * maxURLs
+		end := min(start+maxURLs, len(urls))
+		writeXMLDocument(w, r, sitemapDocument{XMLNS: sitemapNamespace, XMLNSImage: sitemapImagesNamespace(cfg), URLs: urls[start:end]}, time.Time{}, "application/xml; charset=utf-8")
+	}
+}
+
+func sitemapURLs(cfg *config.ServerConfig, r *http.Request) []sitemapURL {
+	registeredPages := registeredServerPages(i18n.LangFromRequest(r)).Preferences
+	privatePages := make(map[string]struct{}, len(registeredPages))
+	for _, page := range registeredPages {
+		privatePages[page.Path] = struct{}{}
+	}
+	urls := make([]sitemapURL, 0, len(publicSitemapPaths()))
+	for _, path := range publicSitemapPaths() {
+		if _, registered := privatePages[path]; registered || !robotsAllowsPath(cfg, path) {
+			continue
+		}
+		entry := sitemapURL{Location: BuildURL(r, path), ChangeFreq: "weekly", Priority: "0.8", Images: sitemapImageLocations(cfg, r)}
+		switch path {
+		case "/":
+			entry.ChangeFreq = "daily"
+			entry.Priority = "1.0"
+		case "/server/docs/swagger", "/server/docs/graphql":
+			entry.Priority = "0.7"
+		}
+		urls = append(urls, entry)
+	}
+	return urls
+}
+
+func sitemapImagesNamespace(cfg *config.ServerConfig) string {
+	if cfg.Server.SEO.Sitemap.IncludeImages {
+		return sitemapImageNamespace
+	}
+	return ""
+}
+
+func sitemapImageLocations(cfg *config.ServerConfig, r *http.Request) []sitemapImage {
+	if !cfg.Server.SEO.Sitemap.IncludeImages || strings.TrimSpace(cfg.Server.SEO.OGImage) == "" {
+		return nil
+	}
+	image := brandingAssetURL(cfg.Server.SEO.OGImage, brandingOGImageRoute, "")
+	if strings.HasPrefix(image, "https://") {
+		return []sitemapImage{{Location: image}}
+	}
+	if strings.HasPrefix(image, "/") {
+		return []sitemapImage{{Location: BuildURL(r, image)}}
+	}
+	return nil
+}
+
+func sitemapMaxURLs(cfg *config.ServerConfig) int {
+	maxURLs := cfg.Server.SEO.Sitemap.MaxURLs
+	if maxURLs <= 0 || maxURLs > 50000 {
+		return 50000
+	}
+	return maxURLs
+}
+
+func sitemapShardCount(urlCount, maxURLs int) int {
+	if urlCount <= 0 || maxURLs <= 0 {
+		return 0
+	}
+	return (urlCount + maxURLs - 1) / maxURLs
+}
+
+func sitemapShardNumber(path string) (int, bool) {
+	if !strings.HasPrefix(path, "/sitemap-") || !strings.HasSuffix(path, ".xml") {
+		return 0, false
+	}
+	number, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(path, "/sitemap-"), ".xml"))
+	return number, err == nil && number > 0
 }
 
 func publicSitemapPaths() []string {
@@ -337,15 +416,14 @@ func writeXMLDocument(w http.ResponseWriter, r *http.Request, document any, modi
 	}
 	body = append([]byte(xml.Header), body...)
 	lastModified := modified.UTC().Truncate(time.Second)
-	if lastModified.IsZero() {
-		lastModified = time.Now().UTC().Truncate(time.Second)
-	}
 	digest := sha256.Sum256(body)
 	etag := `"` + hex.EncodeToString(digest[:]) + `"`
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.Header().Set("ETag", etag)
-	w.Header().Set("Last-Modified", lastModified.Format(http.TimeFormat))
+	if !lastModified.IsZero() {
+		w.Header().Set("Last-Modified", lastModified.Format(http.TimeFormat))
+	}
 	w.Header().Add("Vary", "Host, X-Forwarded-Host, X-Forwarded-Proto, X-Forwarded-Port, X-Forwarded-Prefix")
 	if status := httpConditionalStatus(r, etag, lastModified); status != 0 {
 		w.WriteHeader(status)
@@ -363,8 +441,10 @@ func httpConditionalStatus(r *http.Request, etag string, lastModified time.Time)
 		if !entityTagListMatches(ifMatch, etag, false) {
 			return http.StatusPreconditionFailed
 		}
-	} else if since, ok := parseHTTPDateFieldValues(r.Header.Values("If-Unmodified-Since")); ok && lastModified.After(since) {
-		return http.StatusPreconditionFailed
+	} else if !lastModified.IsZero() {
+		if since, ok := parseHTTPDateFieldValues(r.Header.Values("If-Unmodified-Since")); ok && lastModified.After(since) {
+			return http.StatusPreconditionFailed
+		}
 	}
 
 	if ifNoneMatch := strings.Join(r.Header.Values("If-None-Match"), ","); ifNoneMatch != "" {
@@ -374,7 +454,7 @@ func httpConditionalStatus(r *http.Request, etag string, lastModified time.Time)
 			}
 			return http.StatusPreconditionFailed
 		}
-	} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
+	} else if !lastModified.IsZero() && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 		if since, ok := parseHTTPDateFieldValues(r.Header.Values("If-Modified-Since")); ok && !lastModified.After(since) {
 			return http.StatusNotModified
 		}
@@ -460,6 +540,14 @@ func cleanXMLValues(document any) any {
 	case sitemapDocument:
 		for i := range value.URLs {
 			value.URLs[i].Location = clean(value.URLs[i].Location)
+			for imageIndex := range value.URLs[i].Images {
+				value.URLs[i].Images[imageIndex].Location = clean(value.URLs[i].Images[imageIndex].Location)
+			}
+		}
+		return value
+	case sitemapIndexDocument:
+		for i := range value.Files {
+			value.Files[i].Location = clean(value.Files[i].Location)
 		}
 		return value
 	case atomDocument:

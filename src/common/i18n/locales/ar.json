@@ -1164,7 +1164,7 @@
     "maintenance_help": "{binary_name} أوامر الصيانة\n\nالاستخدام:\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\nرموز الإعداد: 77 رفض الإذن أو اكتمال الإعداد؛ 78 إعداد غير صالح أو غير متاح.\n\nتدوير الأسرار: --maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} إدارة التحديثات\n\nالاستخدام:\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd] (اسم مستعار)\n  {binary_name} --update --help\n\nالأمر الافتراضي: yes\nالإصدار: {version}\nالفرع: stable (الافتراضي؛ يقرأ --update check الفرع المضبوط)\nالأحدث: لم يتم التحقق\n",
     "tor_help": "إدارة Tor\n\n  {binary_name} --maintenance tor status                         عرض حالة الخدمة المخفية\n  {binary_name} --maintenance tor validate                       التحقق من إعداد Tor\n  {binary_name} --maintenance tor restart                        إعادة تشغيل Tor\n  {binary_name} --maintenance tor regenerate [--yes]             إنشاء عنوان .onion جديد\n  {binary_name} --maintenance tor vanity start <prefix> [--workers N]  بدء البحث في الخلفية\n  {binary_name} --maintenance tor vanity stop                    إلغاء البحث\n  {binary_name} --maintenance tor vanity apply [address] [--yes] تطبيق عنوان تم العثور عليه\n  {binary_name} --maintenance tor import-keys <path> [--yes]     استيراد مجلد المفاتيح\n  {binary_name} --maintenance tor --help                         عرض هذه المساعدة\n\nتتطلب أوامر تعديل Tor خادماً قيد التشغيل وتفويض المشغّل.\n",
-    "shell_help": "{binary_name} تكامل الصدفة\n\nالاستخدام:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nالصدفات: bash وzsh وfish وsh وdash وksh وpowershell وpwsh\nإذا لم يحدد SHELL، فيتم اكتشافه من $SHELL.\n",
+    "shell_help": "{binary_name} تكامل الصدفة\n\nالاستخدام:\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nالصدفات: bash وzsh وfish وsh وdash وksh وpowershell وpwsh\nإذا لم يحدد SHELL، فيتم اكتشافه من $SHELL.\n\nرموز الخروج (0 نجاح، 1 خطأ، 2 استخدام؛ الرموز الأعلى لهذا الأمر):\n74  خطأ إدخال/إخراج (تعذرت كتابة المخرجات)\n",
     "service_state_unknown": "غير معروفة",
     "status_service_state": "حالة مدير الخدمة: {state}\n",
     "status_process_unknown": "حالة العملية: غير معروفة\n",
@@ -1255,7 +1255,8 @@
       "vanity_stopped": "تم إيقاف بحث Vanity",
       "vanity_not_running": "لم يكن بحث Vanity قيد التشغيل",
       "keys_imported": "تم استيراد مفاتيح Tor"
-    }
+    },
+    "error_stdout_write": "خطأ: تعذرت الكتابة إلى الإخراج القياسي: {reason}"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

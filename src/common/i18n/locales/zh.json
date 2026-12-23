@@ -1129,7 +1129,7 @@
     "maintenance_help": "{binary_name} 维护命令\n\n用法：\n  {binary_name} --maintenance backup [file]\n  {binary_name} --maintenance restore <file>\n  {binary_name} --maintenance update <command>\n  {binary_name} --maintenance mode <mode>\n  {binary_name} --maintenance setup\n  {binary_name} --maintenance security <action>\n  {binary_name} --maintenance pgp <action>\n  {binary_name} --maintenance tor <action>\n  {binary_name} --maintenance scheduler list\n  {binary_name} --maintenance scheduler show <id>\n  {binary_name} --maintenance scheduler run <id>\n  {binary_name} --maintenance scheduler enable <id>\n  {binary_name} --maintenance scheduler disable <id>\n  {binary_name} --maintenance scheduler history <id>\n  {binary_name} --maintenance help\n\n设置退出码：77 权限拒绝或已完成；78 配置无效或不可用。\n\n密钥轮换：--maintenance secret rotate installation_secret|encryption_key\n",
     "update_help": "{binary_name} 更新管理\n\n用法：\n  {binary_name} --update [check|yes|branch NAME]\n  {binary_name} --maintenance update [cmd]（别名）\n  {binary_name} --update --help\n\n默认命令：yes\n版本：{version}\n分支：stable（默认；--update check 读取已配置分支）\n最新：尚未检查\n",
     "tor_help": "Tor 管理\n\n  {binary_name} --maintenance tor status                         显示隐藏服务状态\n  {binary_name} --maintenance tor validate                       验证 Tor 配置\n  {binary_name} --maintenance tor restart                        重启 Tor\n  {binary_name} --maintenance tor regenerate [--yes]             重新生成 .onion 地址\n  {binary_name} --maintenance tor vanity start <prefix> [--workers N]  在后台开始搜索\n  {binary_name} --maintenance tor vanity stop                    取消搜索\n  {binary_name} --maintenance tor vanity apply [address] [--yes] 应用找到的地址\n  {binary_name} --maintenance tor import-keys <path> [--yes]     导入密钥目录\n  {binary_name} --maintenance tor --help                         显示此帮助\n\n修改命令需要正在运行的服务器和操作员授权。\n",
-    "shell_help": "{binary_name} Shell 集成\n\n用法：\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShell：bash、zsh、fish、sh、dash、ksh、powershell、pwsh\n未指定时从 $SHELL 检测。\n",
+    "shell_help": "{binary_name} Shell 集成\n\n用法：\n  {binary_name} --shell completions [SHELL]\n  {binary_name} --shell init [SHELL]\n  {binary_name} --shell help\n\nShell：bash、zsh、fish、sh、dash、ksh、powershell、pwsh\n未指定时从 $SHELL 检测。\n\n退出代码（0 成功，1 错误，2 用法；此命令可能返回的更高代码）：\n74  I/O 错误（无法写入输出）\n",
     "service_state_unknown": "未知",
     "status_service_state": "服务管理器状态：{state}\n",
     "status_process_unknown": "进程状态：未知\n",
@@ -1220,7 +1220,8 @@
       "vanity_stopped": "Vanity 搜索已停止",
       "vanity_not_running": "Vanity 搜索未运行",
       "keys_imported": "Tor 密钥已导入"
-    }
+    },
+    "error_stdout_write": "错误：无法写入标准输出：{reason}"
   },
   "version": {
     "name_version": "{project_name} {project_version}",

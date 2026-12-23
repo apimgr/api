@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -10,6 +11,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type failingShellWriter struct {
+	err error
+}
+
+func (w failingShellWriter) Write([]byte) (int, error) {
+	return 0, w.err
+}
+
+type shortShellWriter struct{}
+
+func (shortShellWriter) Write([]byte) (int, error) {
+	return 0, nil
+}
 
 // captureStdout redirects os.Stdout for the duration of fn and returns
 // whatever was written to it.
@@ -139,10 +154,14 @@ func TestPowershellCompletionScript(t *testing.T) {
 
 // TestPrintCompletionsHelp verifies the help text names all three actions.
 func TestPrintCompletionsHelp(t *testing.T) {
-	out := captureStdout(t, printCompletionsHelp)
+	out := captureStdout(t, func() {
+		require.NoError(t, runCompletionsTo("help", "", os.Stdout))
+	})
 	assert.Contains(t, out, "completions [SHELL]")
 	assert.Contains(t, out, "init [SHELL]")
 	assert.Contains(t, out, "help")
+	assert.Contains(t, out, "Exit Codes")
+	assert.Contains(t, out, "74  I/O error")
 }
 
 // TestPrintInitSnippet covers every supported shell's snippet plus the
@@ -238,4 +257,34 @@ func TestRunCompletions(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unknown --shell action")
 	})
+}
+
+func TestRunShellCommandOutputFailuresReturnIOError(t *testing.T) {
+	writeErr := errors.New("closed pipe")
+	for _, action := range []string{"help", "completions", "init"} {
+		t.Run(action, func(t *testing.T) {
+			var stderr bytes.Buffer
+			code := runShellCommand(action, "bash", failingShellWriter{err: writeErr}, &stderr)
+			require.Equal(t, ExitIO, code)
+			require.Equal(t, "Error: cannot write to standard output: closed pipe\n", stderr.String())
+		})
+	}
+
+	t.Run("short write", func(t *testing.T) {
+		var stderr bytes.Buffer
+		code := runShellCommand("init", "bash", shortShellWriter{}, &stderr)
+		require.Equal(t, ExitIO, code)
+		require.Equal(t, "Error: cannot write to standard output: short write\n", stderr.String())
+	})
+}
+
+func TestRunShellCommandOutputFailureIsLocalized(t *testing.T) {
+	previous := outputLanguage
+	outputLanguage = "es"
+	t.Cleanup(func() { outputLanguage = previous })
+
+	var stderr bytes.Buffer
+	code := runShellCommand("init", "bash", failingShellWriter{err: errors.New("closed pipe")}, &stderr)
+	require.Equal(t, ExitIO, code)
+	require.Equal(t, "Error: no se puede escribir en la salida estándar: closed pipe\n", stderr.String())
 }
