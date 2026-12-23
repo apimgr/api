@@ -398,6 +398,91 @@ func earlyServerSettingsOnly(values map[string]interface{}) map[string]interface
 	return map[string]interface{}{"server": filtered}
 }
 
+// EarlyDNSCredentialFilePath reads only the configured DNS key-file path from
+// server.yml and ordered server.d drop-ins. It never reads secrets.yml.
+func EarlyDNSCredentialFilePath() (string, error) {
+	configDir := paths.ConfigDir()
+	merged := map[string]interface{}{}
+	readPath := func(path string, contained bool) {
+		values, ok := readDNSCredentialPathConfigFile(path, contained, configDropInDir(configDir))
+		if !ok {
+			return
+		}
+		canonical := canonicalConfigMap(values)
+		server, ok := canonical["server"].(map[string]interface{})
+		if !ok {
+			return
+		}
+		ssl, _ := server["ssl"].(map[string]interface{})
+		letsencrypt, _ := ssl["letsencrypt"].(map[string]interface{})
+		credentials, _ := letsencrypt["dns_credentials"].(map[string]interface{})
+		if value, exists := credentials["DNSUPDATE_TSIG_FILE"]; exists {
+			setConfigPath(merged, "server.ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE", value)
+		}
+	}
+	readPath(filepath.Join(configDir, "server.yml"), false)
+	dropDir := configDropInDir(configDir)
+	if entries, err := os.ReadDir(dropDir); err == nil {
+		var files []string
+		for _, entry := range entries {
+			name := entry.Name()
+			ext := strings.ToLower(filepath.Ext(name))
+			if entry.IsDir() || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".bak") || strings.HasSuffix(name, "~") || strings.HasSuffix(name, ".orig") || (ext != ".yml" && ext != ".yaml") {
+				continue
+			}
+			files = append(files, filepath.Join(dropDir, name))
+		}
+		sort.Slice(files, func(i, j int) bool { return filepath.Base(files[i]) < filepath.Base(files[j]) })
+		for _, path := range files {
+			readPath(path, true)
+		}
+	}
+	value, exists := getConfigPath(merged, "server.ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE")
+	if !exists || value == nil || strings.TrimSpace(fmt.Sprint(value)) == "" {
+		return "", nil
+	}
+	path, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("configured path is not a string")
+	}
+	return strings.TrimSpace(path), nil
+}
+
+func readDNSCredentialPathConfigFile(path string, allowContainedSymlink bool, dropDir string) (map[string]interface{}, bool) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, false
+	}
+	resolved := path
+	if info.Mode()&os.ModeSymlink != 0 {
+		if !allowContainedSymlink {
+			return nil, false
+		}
+		resolved, err = filepath.EvalSymlinks(path)
+		if err != nil {
+			return nil, false
+		}
+		resolvedDir, dirErr := filepath.EvalSymlinks(dropDir)
+		relative, relErr := filepath.Rel(resolvedDir, resolved)
+		if dirErr != nil || relErr != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+			return nil, false
+		}
+		info, err = os.Stat(resolved)
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	data, err := os.ReadFile(resolved)
+	if err != nil {
+		return nil, false
+	}
+	values := make(map[string]interface{})
+	if yaml.Unmarshal(data, &values) != nil {
+		return nil, false
+	}
+	return values, true
+}
+
 // ensureBackupPasswordEncryptionKey creates the shared at-rest key when a
 // plaintext backup password needs migration and no key has been provisioned.
 func ensureBackupPasswordEncryptionKey(merged map[string]interface{}, defaults *ServerConfig) error {
@@ -523,6 +608,9 @@ func protectDNSCredentialsWithPersistence(merged map[string]interface{}, persist
 	key, _ := keyValue.(string)
 	needsKey := false
 	for name, raw := range credentials {
+		if name == "DNSUPDATE_TSIG_FILE" {
+			continue
+		}
 		credential, ok := raw.(string)
 		if !ok {
 			return fmt.Errorf("%s.%s must be a string", credentialsPath, name)
@@ -550,6 +638,9 @@ func protectDNSCredentialsWithPersistence(merged map[string]interface{}, persist
 	security, _ := securityValue.(map[string]interface{})
 	previous, _ := security["encryption_key_previous"].(string)
 	for name, raw := range credentials {
+		if name == "DNSUPDATE_TSIG_FILE" {
+			continue
+		}
 		credential := raw.(string)
 		plain, err := DecryptDNSCredential(credential, key, previous)
 		if err != nil {
@@ -635,7 +726,21 @@ func migrateConfigFiles(_ map[string]interface{}, merged map[string]interface{})
 			continue
 		}
 		fileChanged := false
-		migrationPaths := append([]string(nil), secretConfigPaths...)
+		migrationPaths := make([]string, 0, len(secretConfigPaths))
+		for _, secretPath := range secretConfigPaths {
+			if secretPath != "server.ssl.letsencrypt.dns_credentials" {
+				migrationPaths = append(migrationPaths, secretPath)
+			}
+		}
+		if credentialValue, found := getSourceConfigPath(values, "server.ssl.letsencrypt.dns_credentials"); found {
+			if credentialMap, ok := credentialValue.(map[string]interface{}); ok {
+				for name := range credentialMap {
+					if name != "DNSUPDATE_TSIG_FILE" {
+						migrationPaths = append(migrationPaths, "server.ssl.letsencrypt.dns_credentials."+name)
+					}
+				}
+			}
+		}
 		for _, role := range []string{"admin", "security", "dpo", "abuse", "general"} {
 			for _, transport := range []string{"telegram", "discord", "slack", "mattermost", "pushover", "gotify", "generic"} {
 				migrationPaths = append(migrationPaths,
@@ -825,7 +930,7 @@ func saveConfig(cfg *ServerConfig) error {
 				}
 				value = sealed
 			}
-			if strings.HasPrefix(keyPath, "server.ssl.letsencrypt.dns_credentials.") {
+			if secret && strings.HasPrefix(keyPath, "server.ssl.letsencrypt.dns_credentials.") {
 				credential, ok := value.(string)
 				if !ok {
 					return fmt.Errorf("%s must be a string", keyPath)
@@ -1055,6 +1160,9 @@ func configSourceFiles(configDir string) []string {
 }
 
 func isSecretConfigPath(path string, value interface{}, exists bool) bool {
+	if path == "server.ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE" {
+		return false
+	}
 	if path == "server.metrics.loki.token.push" || path == "server.metrics.loki.username" || path == "server.metrics.loki.password" {
 		return true
 	}

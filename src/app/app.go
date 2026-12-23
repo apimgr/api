@@ -272,6 +272,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	// and privileges are dropped further down, once the first-run config
 	// has been written and the listeners are bound.
 	var serviceUID, serviceGID int
+	var dnsFileImport *config.DNSCredentialFileImport
 	if testListener == nil {
 		serviceUID, serviceGID, err = sysservice.RootSetup()
 		if err != nil {
@@ -292,6 +293,20 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 				log.Printf("Update: staged update could not be applied: %v", applyErr)
 			} else {
 				log.Printf("Update: staged update restart returned unexpectedly")
+			}
+		}
+	}
+	if paths.IsElevated() && runtime.GOOS != "windows" {
+		filePath, pathErr := config.EarlyDNSCredentialFilePath()
+		if pathErr != nil {
+			log.Printf("ERROR: ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE <invalid-path>: invalid")
+		} else if filePath != "" {
+			resolved := config.ResolveDNSCredentialFilePath(filePath)
+			imported, importErr := config.ReadDNSCredentialFile(resolved)
+			if importErr != nil {
+				log.Printf("ERROR: ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE %s: %s", resolved, importErr.Error())
+			} else {
+				dnsFileImport = imported
 			}
 		}
 	}
@@ -318,6 +333,20 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		}
 	} else if (*daemon || cfg.Server.Daemonize) && runtime.GOOS == "windows" {
 		log.Printf("Daemonization is unavailable on Windows; continuing in the foreground")
+	}
+	if !paths.IsElevated() {
+		filePath, pathErr := config.EarlyDNSCredentialFilePath()
+		if pathErr != nil {
+			log.Printf("ERROR: ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE <invalid-path>: invalid")
+		} else if filePath != "" {
+			resolved := config.ResolveDNSCredentialFilePath(filePath)
+			imported, importErr := config.ReadDNSCredentialFile(resolved)
+			if importErr != nil {
+				log.Printf("ERROR: ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE %s: %s", resolved, importErr.Error())
+			} else {
+				dnsFileImport = imported
+			}
+		}
 	}
 
 	// Bind the listening sockets while still elevated, so privileged ports
@@ -425,6 +454,14 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		log.Printf("Failed to load full configuration: %v", err)
 		return &ExitError{Code: exConfig, Err: err}
 	}
+	var importedDNSKeys []string
+	if dnsFileImport != nil {
+		importedDNSKeys, err = config.ApplyDNSCredentialFileImport(cfg, dnsFileImport)
+		if err != nil {
+			log.Printf("ERROR: ssl.letsencrypt.dns_credentials.DNSUPDATE_TSIG_FILE import: invalid")
+			importedDNSKeys = nil
+		}
+	}
 	if cfg.Server.Backup.EncryptionPassword == "" && !cfg.Server.Backup.EncryptionPasswordUnreadable && !cfg.Server.Compliance.AnyEnabled() {
 		log.Printf("Warning: backup encryption is not configured; scheduled backups will be unencrypted. Set backup.encryption.password in secrets.yml.")
 	}
@@ -469,6 +506,15 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		}
 	}()
 	cacheReadOnlyOffline := !databaseReady || database.CacheReadOnlyOffline()
+	if len(importedDNSKeys) > 0 {
+		if databaseReady && !cacheReadOnlyOffline {
+			if auditErr := database.WriteAuditEventWithSource(context.Background(), "config.updated", "system", "", "startup", map[string]any{"changed_keys": importedDNSKeys}); auditErr != nil {
+				log.Printf("Failed to record DNS credential import audit event: %v", auditErr)
+			}
+		} else {
+			log.Printf("Failed to record DNS credential import audit event: database unavailable")
+		}
+	}
 	if cacheReadOnlyOffline {
 		if databaseReady {
 			log.Printf("Database: remote is unavailable; serving from the fresh local cache in read-only mode")

@@ -387,3 +387,75 @@ func TestRunServesAndShutsDownWithInjectedListener(t *testing.T) {
 		t.Fatal("server did not stop after context cancellation")
 	}
 }
+
+func TestRunImportsDNSCredentialFileAtStartupAndLeavesFileUnchanged(t *testing.T) {
+	configDir := t.TempDir()
+	dataDir := t.TempDir()
+	logDir := t.TempDir()
+	t.Setenv("CONFIG_DIR", configDir)
+	t.Setenv("DATA_DIR", dataDir)
+	t.Setenv("LOG_DIR", logDir)
+	t.Setenv("CACHE_DIR", t.TempDir())
+	t.Setenv("BACKUP_DIR", t.TempDir())
+	t.Setenv("DATABASE_DIR", filepath.Join(dataDir, "db"))
+	paths.SetApplicationPathOverrides(configDir, dataDir, logDir)
+	paths.InitCache(t.TempDir())
+	paths.InitBackup(t.TempDir())
+	sslDir := filepath.Join(configDir, "ssl")
+	require.NoError(t, os.MkdirAll(sslDir, 0700))
+	keyPath := filepath.Join(sslDir, "dns.key")
+	firstKey := []byte(`key "first." { algorithm hmac-sha256.; secret "c2VjcmV0"; };`)
+	require.NoError(t, os.WriteFile(keyPath, firstKey, 0600))
+	configSource := []byte("ssl:\n  letsencrypt:\n    dns_credentials:\n      DNSUPDATE_TSIG_FILE: dns.key\n")
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "server.yml"), configSource, 0600))
+
+	startAndStop := func() {
+		cfg, err := config.Load(nil)
+		require.NoError(t, err)
+		cfg.Server.Address = "127.0.0.1"
+		cfg.Server.Port = "0"
+		cfg.Server.Database.Driver = "sqlite"
+		cfg.Server.Token = "test-only-operator-token"
+		cfg.Server.GeoIP.Enabled = false
+		cfg.Server.Tor.Expose = false
+		cfg.Server.I2P.Enabled = false
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		ready := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		result := make(chan error, 1)
+		go func() { result <- run(ctx, cfg, listener, ready) }()
+		select {
+		case <-ready:
+		case <-time.After(15 * time.Second):
+			cancel()
+			t.Fatal("server did not become ready")
+		}
+		cancel()
+		select {
+		case err := <-result:
+			require.NoError(t, err)
+		case <-time.After(30 * time.Second):
+			t.Fatal("server did not stop after context cancellation")
+		}
+	}
+
+	startAndStop()
+	loaded, err := config.Load(nil)
+	require.NoError(t, err)
+	require.Equal(t, "first.", loaded.Server.SSL.LetsEncrypt.DNSCredentials["DNSUPDATE_TSIG_KEY"])
+	stored, err := os.ReadFile(keyPath)
+	require.NoError(t, err)
+	require.Equal(t, firstKey, stored)
+
+	secondKey := []byte(`key "second." { algorithm hmac-sha512.; secret "bmV3LXNlY3JldA=="; };`)
+	require.NoError(t, os.WriteFile(keyPath, secondKey, 0600))
+	startAndStop()
+	loaded, err = config.Load(nil)
+	require.NoError(t, err)
+	require.Equal(t, "second.", loaded.Server.SSL.LetsEncrypt.DNSCredentials["DNSUPDATE_TSIG_KEY"])
+	require.Equal(t, "hmac-sha512.", loaded.Server.SSL.LetsEncrypt.DNSCredentials["DNSUPDATE_TSIG_ALGORITHM"])
+	stored, err = os.ReadFile(keyPath)
+	require.NoError(t, err)
+	require.Equal(t, secondKey, stored)
+}

@@ -113,7 +113,7 @@ ssl:
       CF_DNS_API_TOKEN: "replace-with-provider-token"
 ```
 
-For RFC 2136, select `rfc2136` (also `dnsupdate`) and provide `DNSUPDATE_NAMESERVER`; the older `RFC2136_*` variable spelling is accepted. TSIG and GSS-TSIG credential values receive the same encryption and redaction handling.
+For RFC 2136, select `rfc2136` (also `dnsupdate`) and provide `DNSUPDATE_NAMESERVER`; the older `RFC2136_*` variable spelling is accepted. TSIG and GSS-TSIG credential values receive the same encryption and redaction handling. You can set `DNSUPDATE_TSIG_FILE` to a `tsig-keygen` BIND key file or certbot `dns-rfc2136` credentials file. An absolute path is used directly; a relative path is resolved under `{config_dir}/ssl/`. System startup reads the file while still root; user-mode startup reads it as the service user. The server imports supported SHA TSIG keys and saves the key, secret and algorithm through the normal encrypted settings writer. Certbot server and port fill `DNSUPDATE_NAMESERVER` only when it is empty. The key file must be regular, is never changed, and should be owner-only readable; group or other read access produces a warning. A missing or invalid file logs one sanitized error and startup continues with the configured credentials. File edits take effect at the next restart.
 
 ## External security data
 
@@ -475,7 +475,7 @@ Defaults with installation-dependent values are shown symbolically or described 
 | `ssl.letsencrypt.staging` | `false` | Use staging server for testing |
 | `ssl.letsencrypt.domains` | `[]` | Certificate domains |
 | `ssl.letsencrypt.dns_provider` | `""` | DNS provider ID; used by the `dns-01` challenge only |
-| `ssl.letsencrypt.dns_credentials` | `{}` | ONE flat map of the provider's lego environment variable names to string values (secrets, kept in `secrets.yml`), for example `DNSUPDATE_TSIG_KEY: "acme"` |
+| `ssl.letsencrypt.dns_credentials` | `{}` | ONE flat map of the provider's lego environment variable names to string values; credential values are encrypted in `secrets.yml`, while `DNSUPDATE_TSIG_FILE` is a non-secret path kept in `server.yml` |
 | `limit.read.requests` | `120` | per minute per IP (per token when authenticated) |
 | `limit.read.window` | `60` | Window in seconds of the `read` class |
 | `limit.write.requests` | `10` | per minute per IP (per token when authenticated) |
