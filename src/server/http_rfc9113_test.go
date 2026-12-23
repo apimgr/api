@@ -992,6 +992,40 @@ func TestRFC9113Section652LargeMaxFrameSizeCausesProtocolError(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section652ValidMaxFrameSizeBoundariesAreAccepted(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		value uint32
+	}{
+		{name: "minimum", value: 1 << 14},
+		{name: "maximum", value: (1 << 24) - 1},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			called := make(chan struct{}, 1)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called <- struct{}{}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			configureRFC9113TestServer(t, server)
+			t.Cleanup(server.Close)
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+			require.NoError(t, framer.WriteSettings(http2.Setting{
+				ID:  http2.SettingMaxFrameSize,
+				Val: testCase.value,
+			}))
+			readRFC9113SettingsAck(t, framer)
+			writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+			readRFC9113Response(t, framer, 1)
+			select {
+			case <-called:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("request after valid SETTINGS_MAX_FRAME_SIZE=%d was not handled", testCase.value)
+			}
+		})
+	}
+}
+
 func TestRFC9113Section64ResetOnStreamZeroCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
