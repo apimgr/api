@@ -1281,6 +1281,40 @@ func TestRFC9113Section64ResetMustBeFourBytes(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section7UnknownResetErrorCodeKeepsConnectionUsable(t *testing.T) {
+	requestCount := atomic.Int32{}
+	activeRequestStarted := make(chan struct{})
+	activeRequestCanceled := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestCount.Add(1) == 1 {
+			close(activeRequestStarted)
+			<-r.Context().Done()
+			close(activeRequestCanceled)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	select {
+	case <-activeRequestStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("active request did not reach the handler")
+	}
+	require.NoError(t, framer.WriteRSTStream(1, http2.ErrCode(0xdeadbeef)))
+	select {
+	case <-activeRequestCanceled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("unknown RST_STREAM error code did not cancel the active request")
+	}
+
+	writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+	readRFC9113Response(t, framer, 3)
+}
+
 func TestRFC9113Section67PingIsAcknowledgedWithMatchingPayload(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
