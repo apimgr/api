@@ -11,11 +11,18 @@ import (
 // Match net/http's automatic Content-Length behavior for unflushed responses.
 const headResponseContentLengthLimit = 2 * 1024
 
+// Reject request targets larger than one mebibyte before route matching.
+const maxRequestTargetBytes = 1 << 20
+
 type headAwareRouter struct {
 	*chi.Mux
 }
 
 func (router headAwareRouter) ServeHTTP(w http.ResponseWriter, request *http.Request) {
+	if len(request.RequestURI) > maxRequestTargetBytes {
+		http.Error(w, http.StatusText(http.StatusRequestURITooLong), http.StatusRequestURITooLong)
+		return
+	}
 	if request.Method != http.MethodHead {
 		router.Mux.ServeHTTP(w, request)
 		return

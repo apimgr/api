@@ -118,6 +118,34 @@ func TestRFC9112Section32MalformedRequestTargetsRejected(t *testing.T) {
 	}
 }
 
+func TestRFC9112Section32OverlongRequestTargetReturnsURIToolong(t *testing.T) {
+	handlerCalled := make(chan struct{}, 1)
+	mux := chi.NewRouter()
+	mux.Get("/*", func(w http.ResponseWriter, _ *http.Request) {
+		handlerCalled <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	httpServer := httptest.NewServer(headAwareRouter{Mux: mux})
+	t.Cleanup(httpServer.Close)
+
+	connection, err := net.DialTimeout("tcp", httpServer.Listener.Addr().String(), 5*time.Second)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, connection.Close()) }()
+
+	request := "GET /" + strings.Repeat("a", (1<<20)+1) + " HTTP/1.1\r\nHost: example.test\r\n\r\n"
+	_, err = io.WriteString(connection, request)
+	require.NoError(t, err)
+	response, err := http.ReadResponse(bufio.NewReader(connection), &http.Request{Method: http.MethodGet})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	require.Equal(t, http.StatusRequestURITooLong, response.StatusCode)
+	select {
+	case <-handlerCalled:
+		t.Fatal("handler was called for an overlong request target")
+	default:
+	}
+}
+
 func TestRFC9112Section63ConflictingContentLengthRejected(t *testing.T) {
 	httpServer := httptest.NewServer(newRFCProtocolTestHandler(t))
 	t.Cleanup(httpServer.Close)
