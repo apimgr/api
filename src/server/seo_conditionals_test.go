@@ -294,3 +294,23 @@ func TestRFC9110Section1314IfUnmodifiedSincePreconditionFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestRFC9110Section1314IfUnmodifiedSinceAppliesToMutationMethods(t *testing.T) {
+	modified := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		for _, test := range []struct {
+			name   string
+			value  time.Time
+			status int
+		}{
+			{name: "stale date rejects mutation", value: modified.Add(-time.Second), status: http.StatusPreconditionFailed},
+			{name: "future date allows mutation", value: modified.Add(time.Hour), status: 0},
+		} {
+			t.Run(method+"/"+test.name, func(t *testing.T) {
+				request := httptest.NewRequest(method, "/resource", nil)
+				request.Header.Set("If-Unmodified-Since", test.value.Format(http.TimeFormat))
+				require.Equal(t, test.status, httpConditionalStatus(request, `"resource-v1"`, modified))
+			})
+		}
+	}
+}
