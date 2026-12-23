@@ -2527,10 +2527,11 @@ type responseWriterState struct {
 	sentHeader    bool        // have we sent the header frame?
 	handlerDone   bool        // handler has finished
 
-	sentContentLen       int64
-	hasSentContentLen    bool
-	wroteBytes           int64
-	contentLengthMismatch bool
+	sentContentLen         int64
+	hasSentContentLen      bool
+	contentLengthNominated bool
+	wroteBytes             int64
+	contentLengthMismatch  bool
 
 	closeNotifierMu sync.Mutex // guards closeNotifierCh
 	closeNotifierCh chan bool  // nil until first used
@@ -2589,6 +2590,11 @@ func (rws *responseWriterState) writeChunk(p []byte) (n int, err error) {
 
 	isHeadResp := rws.req.Method == "HEAD"
 	if !rws.sentHeader {
+		closeConnection, contentLengthNominated := removeConnectionSpecificResponseHeaders(rws.snapHeader)
+		rws.contentLengthNominated = contentLengthNominated
+		if closeConnection {
+			rws.conn.startGracefulShutdown()
+		}
 		rws.sentHeader = true
 		var ctype, clen string
 		if clen = rws.snapHeader.Get("Content-Length"); clen != "" {
@@ -2601,7 +2607,7 @@ func (rws *responseWriterState) writeChunk(p []byte) (n int, err error) {
 			}
 		}
 		_, hasContentLength := rws.snapHeader["Content-Length"]
-		if !hasContentLength && clen == "" && rws.handlerDone && bodyAllowedForStatus(rws.status) && (len(p) > 0 || !isHeadResp) {
+		if !hasContentLength && clen == "" && !rws.contentLengthNominated && rws.handlerDone && bodyAllowedForStatus(rws.status) && (len(p) > 0 || !isHeadResp) {
 			clen = strconv.Itoa(len(p))
 		}
 		_, hasContentType := rws.snapHeader["Content-Type"]
@@ -2620,19 +2626,6 @@ func (rws *responseWriterState) writeChunk(p []byte) (n int, err error) {
 
 		for _, v := range rws.snapHeader["Trailer"] {
 			foreachHeaderElement(v, rws.declareTrailer)
-		}
-
-		// "Connection" headers aren't allowed in HTTP/2 (RFC 7540, 8.1.2.2),
-		// but respect "Connection" == "close" to mean sending a GOAWAY and tearing
-		// down the TCP connection when idle, like we do for HTTP/1.
-		// TODO: remove more Connection-specific header fields here, in addition
-		// to "Connection".
-		if _, ok := rws.snapHeader["Connection"]; ok {
-			v := rws.snapHeader.Get("Connection")
-			delete(rws.snapHeader, "Connection")
-			if v == "close" {
-				rws.conn.startGracefulShutdown()
-			}
 		}
 
 		endStream := (rws.handlerDone && !rws.hasTrailers() && len(p) == 0) || isHeadResp
@@ -2978,6 +2971,9 @@ func (w *responseWriter) handlerDone() {
 }
 
 func (rws *responseWriterState) responseContentLength() (int64, bool) {
+	if rws.contentLengthNominated || connectionNominatesHeaderField(rws.snapHeader, "Content-Length") {
+		return 0, false
+	}
 	if rws.sentHeader {
 		return rws.sentContentLen, rws.hasSentContentLen
 	}
@@ -2995,10 +2991,27 @@ func (rws *responseWriterState) responseContentLength() (int64, bool) {
 	return int64(contentLength), true
 }
 
+func connectionNominatesHeaderField(h http.Header, target string) bool {
+	nominated := false
+	for name, values := range h {
+		if !strings.EqualFold(name, "Connection") {
+			continue
+		}
+		for _, value := range values {
+			foreachHeaderElement(value, func(token string) {
+				if strings.EqualFold(token, target) {
+					nominated = true
+				}
+			})
+		}
+	}
+	return nominated
+}
+
 func (rws *responseWriterState) resetForContentLengthMismatch() {
 	rws.contentLengthMismatch = true
 	rws.conn.writeFrameFromHandler(FrameWriteRequest{
-		write: StreamError{StreamID: rws.stream.id, Code: ErrCodeProtocol},
+		write:  StreamError{StreamID: rws.stream.id, Code: ErrCodeProtocol},
 		stream: rws.stream,
 	})
 }
@@ -3211,6 +3224,42 @@ func foreachHeaderElement(v string, fn func(string)) {
 			fn(f)
 		}
 	}
+}
+
+// removeConnectionSpecificResponseHeaders strips hop-by-hop and nominated response fields.
+func removeConnectionSpecificResponseHeaders(h http.Header) (closeConnection, contentLengthNominated bool) {
+	connectionFields := make(map[string]struct{})
+	for name, values := range h {
+		if !strings.EqualFold(name, "Connection") {
+			continue
+		}
+		for _, value := range values {
+			foreachHeaderElement(value, func(token string) {
+				token = strings.ToLower(token)
+				if token == "close" {
+					closeConnection = true
+					return
+				}
+				if token == "content-length" {
+					contentLengthNominated = true
+				}
+				connectionFields[token] = struct{}{}
+			})
+		}
+	}
+	for name := range h {
+		lowerName := strings.ToLower(name)
+		_, nominated := connectionFields[lowerName]
+		switch lowerName {
+		case "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te":
+			delete(h, name)
+		default:
+			if nominated {
+				delete(h, name)
+			}
+		}
+	}
+	return closeConnection, contentLengthNominated
 }
 
 // From http://httpwg.org/specs/rfc7540.html#rfc.section.8.1.2.2

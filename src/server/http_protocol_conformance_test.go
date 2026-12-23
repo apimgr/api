@@ -40,11 +40,19 @@ func TestRFC9113Section32TLSALPNSelectsHTTP2(t *testing.T) {
 }
 
 func TestRFC9113Section822HTTP2ResponseOmitsConnectionSpecificFields(t *testing.T) {
-	httpServer := httptest.NewUnstartedServer(newRFCProtocolTestHandler(t))
+	httpServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Connection", "keep-alive, X-Hop")
+		w.Header().Set("Keep-Alive", "timeout=5")
+		w.Header().Set("Proxy-Connection", "keep-alive")
+		w.Header().Set("Transfer-Encoding", "chunked")
+		w.Header().Set("Upgrade", "websocket")
+		w.Header().Set("X-Hop", "remove")
+		w.WriteHeader(http.StatusOK)
+	}))
 	configureRFC9113TestServer(t, httpServer)
 	t.Cleanup(httpServer.Close)
 
-	response, err := httpServer.Client().Get(httpServer.URL + "/api/v1/server/healthz")
+	response, err := httpServer.Client().Get(httpServer.URL)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, response.Body.Close()) }()
 	require.Equal(t, http.StatusOK, response.StatusCode)

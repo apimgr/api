@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -2600,6 +2601,100 @@ func TestRFC9113Section822RequestConnectionFieldsAreRejected(t *testing.T) {
 			}))
 			require.True(t, readRFC9113MalformedRequest(t, framer), "invalid request fields must be rejected")
 			require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
+		})
+	}
+}
+
+func TestRFC9113Section822ResponseConnectionFieldsAreOmittedOnWire(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Connection", "keep-alive, X-Hop, Content-Length")
+		w.Header().Set("Keep-Alive", "timeout=5")
+		w.Header().Set("Proxy-Connection", "keep-alive")
+		w.Header().Set("Transfer-Encoding", "chunked")
+		w.Header().Set("Upgrade", "websocket")
+		w.Header().Set("Te", "trailers")
+		w.Header().Set("Content-Length", "2")
+		w.Header().Set("X-Hop", "remove")
+		_, _ = io.WriteString(w, "ok")
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		response, ok := frame.(*http2.MetaHeadersFrame)
+		if !ok || response.StreamID != 1 {
+			continue
+		}
+		fields := make(map[string][]string, len(response.Fields))
+		for _, field := range response.Fields {
+			fields[field.Name] = append(fields[field.Name], field.Value)
+		}
+		require.Equal(t, []string{"200"}, fields[":status"])
+		for _, name := range []string{"connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "content-length", "x-hop"} {
+			require.Empty(t, fields[name], "HTTP/2 response must omit connection-specific field %s", name)
+		}
+		return
+	}
+}
+
+func TestRFC9113Section822ConnectionNominatedContentLengthDoesNotConstrainResponse(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		contentLength string
+		body          string
+	}{
+		{name: "short", contentLength: "2", body: "x"},
+		{name: "oversized", contentLength: "1", body: "xx"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Connection", "Content-Length")
+				w.Header().Set("Content-Length", test.contentLength)
+				_, _ = io.WriteString(w, test.body)
+			}))
+			configureRFC9113TestServer(t, server)
+			t.Cleanup(server.Close)
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+			writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+
+			var body strings.Builder
+			for {
+				frame, err := framer.ReadFrame()
+				require.NoError(t, err)
+				switch frame := frame.(type) {
+				case *http2.RSTStreamFrame:
+					if frame.StreamID == 1 {
+						t.Fatalf("connection-nominated Content-Length reset the response: %v", frame.ErrCode)
+					}
+				case *http2.MetaHeadersFrame:
+					if frame.StreamID != 1 {
+						continue
+					}
+					fields := make(map[string][]string, len(frame.Fields))
+					for _, field := range frame.Fields {
+						fields[field.Name] = append(fields[field.Name], field.Value)
+					}
+					require.Equal(t, []string{"200"}, fields[":status"])
+					require.Empty(t, fields["content-length"])
+					if frame.StreamEnded() {
+						require.Equal(t, test.body, body.String())
+						return
+					}
+				case *http2.DataFrame:
+					if frame.StreamID != 1 {
+						continue
+					}
+					body.Write(frame.Data())
+					if frame.StreamEnded() {
+						require.Equal(t, test.body, body.String())
+						return
+					}
+				}
+			}
 		})
 	}
 }
