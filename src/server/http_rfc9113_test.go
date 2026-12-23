@@ -89,7 +89,7 @@ func TestRFC9113Section821UppercaseFieldNameIsRejected(t *testing.T) {
 	require.False(t, called, "invalid HTTP/2 fields must not reach the handler")
 }
 
-func TestRFC9113Section821FieldValueWhitespaceIsRejected(t *testing.T) {
+func TestRFC9113Section821FieldValuesRejectWhitespaceAndControlCharacters(t *testing.T) {
 	for _, testCase := range []struct {
 		name  string
 		value string
@@ -98,6 +98,9 @@ func TestRFC9113Section821FieldValueWhitespaceIsRejected(t *testing.T) {
 		{name: "leading tab", value: "\tvalue"},
 		{name: "trailing space", value: "value "},
 		{name: "trailing tab", value: "value\t"},
+		{name: "carriage return", value: "value\rvalue"},
+		{name: "line feed", value: "value\nvalue"},
+		{name: "NUL", value: "value\x00value"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			called := make(chan struct{}, 1)
@@ -110,24 +113,27 @@ func TestRFC9113Section821FieldValueWhitespaceIsRejected(t *testing.T) {
 			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 			writeRFC9113RequestHeaders(t, framer, 1, true, []hpack.HeaderField{{Name: "x-test", Value: testCase.value}})
 
-			streamReset := false
 			for {
 				frame, err := framer.ReadFrame()
 				require.NoError(t, err)
+				if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+					t.Fatalf("invalid field value closed the HTTP/2 connection with %v", goAway.ErrCode)
+				}
 				if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 1 {
-					t.Fatal("request with whitespace at a field value boundary reached the handler")
+					t.Fatal("request with an invalid field value reached the handler")
 				}
 				if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
 					require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
-					streamReset = true
 					break
 				}
 			}
-			require.True(t, streamReset, "invalid field values require a stream-level PROTOCOL_ERROR")
+
+			writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+			readRFC9113Response(t, framer, 3)
 			select {
 			case <-called:
-				t.Fatal("request with whitespace at a field value boundary reached the handler")
-			default:
+			case <-time.After(5 * time.Second):
+				t.Fatal("valid request after invalid field value did not reach the handler")
 			}
 		})
 	}
