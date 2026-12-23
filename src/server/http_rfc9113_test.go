@@ -504,6 +504,77 @@ func TestRFC9113Sections65And652UnknownSettingsAreAcknowledgedAndIgnored(t *test
 	}
 }
 
+func TestRFC9113Section65DuplicateSettingsAreProcessedInOrder(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	framer.ReadMetaHeaders = nil
+
+	require.NoError(t, framer.WriteSettings(
+		http2.Setting{ID: http2.SettingHeaderTableSize, Val: 0},
+		http2.Setting{ID: http2.SettingHeaderTableSize, Val: 64},
+	))
+	readRFC9113SettingsAck(t, framer)
+
+	var requestBlock bytes.Buffer
+	encoder := hpack.NewEncoder(&requestBlock)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: requestBlock.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	var responseBlock []byte
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.HeadersFrame:
+			if frame.StreamID != 1 {
+				continue
+			}
+			responseBlock = append(responseBlock, frame.HeaderBlockFragment()...)
+			if frame.HeadersEnded() {
+				require.GreaterOrEqual(t, len(responseBlock), 3)
+				require.Equal(t, []byte{0x20, 0x3f, 0x21}, responseBlock[:3], "the last duplicate setting value must control the table size")
+				return
+			}
+		case *http2.ContinuationFrame:
+			if frame.StreamID != 1 {
+				continue
+			}
+			responseBlock = append(responseBlock, frame.HeaderBlockFragment()...)
+			if frame.HeadersEnded() {
+				require.GreaterOrEqual(t, len(responseBlock), 3)
+				require.Equal(t, []byte{0x20, 0x3f, 0x21}, responseBlock[:3], "the last duplicate setting value must control the table size")
+				return
+			}
+		}
+	}
+}
+
+func TestRFC9113Section65MoreThan100SettingsAreAcknowledged(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	settings := make([]http2.Setting, 101)
+	for index := range settings {
+		settings[index] = http2.Setting{ID: http2.SettingID(0xf000 + index), Val: 1}
+	}
+	require.NoError(t, framer.WriteSettings(settings...))
+	readRFC9113SettingsAck(t, framer)
+}
+
 func TestRFC9113Section65SettingsOnNonzeroStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
