@@ -656,6 +656,15 @@ func TestRFC9113Section652InvalidEnablePushValueCausesProtocolError(t *testing.T
 }
 
 func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
+	testRFC9113ClientEnablePushSetting(t, 0, true)
+}
+
+func TestRFC9113Section652ClientCanEnableServerPush(t *testing.T) {
+	testRFC9113ClientEnablePushSetting(t, 1, false)
+}
+
+func testRFC9113ClientEnablePushSetting(t *testing.T, value uint32, expectNoPush bool) {
+	t.Helper()
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called <- struct{}{}
@@ -669,7 +678,7 @@ func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
 	readRFC9113SettingsAck(t, framer)
 	require.NoError(t, framer.WriteSettings(http2.Setting{
 		ID:  http2.SettingEnablePush,
-		Val: 0,
+		Val: value,
 	}))
 	readRFC9113SettingsAck(t, framer)
 
@@ -690,7 +699,7 @@ func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
 	for !responseReceived {
 		frame, err := framer.ReadFrame()
 		require.NoError(t, err)
-		if _, ok := frame.(*http2.PushPromiseFrame); ok {
+		if _, ok := frame.(*http2.PushPromiseFrame); ok && expectNoPush {
 			t.Fatal("server sent PUSH_PROMISE after the client disabled push")
 		}
 		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 1 {
@@ -705,7 +714,7 @@ func TestRFC9113Section652ClientCanDisableServerPush(t *testing.T) {
 	select {
 	case <-called:
 	case <-time.After(5 * time.Second):
-		t.Fatal("request after SETTINGS_ENABLE_PUSH=0 was not handled")
+		t.Fatalf("request after SETTINGS_ENABLE_PUSH=%d was not handled", value)
 	}
 }
 
