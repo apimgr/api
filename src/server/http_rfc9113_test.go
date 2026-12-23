@@ -1752,19 +1752,52 @@ func TestRFC9113Section63PriorityOnStreamZeroCausesConnectionError(t *testing.T)
 }
 
 func TestRFC9113Section63PriorityMustBeFiveBytes(t *testing.T) {
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FramePriority, 0, 1, make([]byte, 4)))
 
+	streamReset := false
 	for {
 		frame, err := framer.ReadFrame()
 		require.NoError(t, err)
 		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
-			require.Equal(t, http2.ErrCodeFrameSize, goAway.ErrCode)
-			return
+			t.Fatalf("malformed PRIORITY closed the connection with %v", goAway.ErrCode)
 		}
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeFrameSize, reset.ErrCode)
+			streamReset = true
+			break
+		}
+	}
+	require.True(t, streamReset, "a malformed PRIORITY payload on a nonzero stream requires a stream-level FRAME_SIZE_ERROR")
+
+	writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+	responseReceived := false
+	for !responseReceived {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("connection closed after resetting the malformed PRIORITY stream with %v", goAway.ErrCode)
+		}
+		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 3 {
+			for _, field := range headers.Fields {
+				if field.Name == ":status" {
+					require.Equal(t, "204", field.Value)
+					responseReceived = true
+				}
+			}
+		}
+	}
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid request on stream 3 did not reach the handler after PRIORITY reset")
 	}
 }
 

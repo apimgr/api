@@ -1264,7 +1264,11 @@ func parsePriorityFrame(_ *frameCache, fh FrameHeader, countError func(string), 
 	}
 	if len(payload) != 5 {
 		countError("frame_priority_bad_length")
-		return nil, connError{ErrCodeFrameSize, fmt.Sprintf("PRIORITY frame payload size was %d; want 5", len(payload))}
+		return nil, StreamError{
+			StreamID: fh.StreamID,
+			Code:     ErrCodeFrameSize,
+			Cause:    fmt.Errorf("PRIORITY frame payload size was %d; want 5", len(payload)),
+		}
 	}
 	v := binary.BigEndian.Uint32(payload[:4])
 	streamID := v & 0x7fffffff // mask off high bit
