@@ -822,7 +822,7 @@ func TestRFC9113Section68ValidGoAwayAllowsActiveStreamToFinish(t *testing.T) {
 		t.Fatal("request did not reach the handler")
 	}
 
-	require.NoError(t, framer.WriteGoAway(1, http2.ErrCodeNo, nil))
+	require.NoError(t, framer.WriteGoAway(0, http2.ErrCodeNo, nil))
 	goAwayReceived := false
 	for !goAwayReceived {
 		frame, err := framer.ReadFrame()
@@ -835,6 +835,71 @@ func TestRFC9113Section68ValidGoAwayAllowsActiveStreamToFinish(t *testing.T) {
 
 	close(releaseResponse)
 	readRFC9113Response(t, framer, 1)
+}
+
+func TestRFC9113Section68GoAwayKeepsHPACKSynchronizedForDiscardedStreams(t *testing.T) {
+	requestStarted := make(chan struct{})
+	observedTrailer := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(requestStarted)
+		_, _ = io.Copy(io.Discard, r.Body)
+		observedTrailer <- r.Trailer.Get("x-dynamic")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	writeHeaders := func(streamID uint32, endStream bool, fields ...hpack.HeaderField) {
+		block.Reset()
+		for _, field := range fields {
+			require.NoError(t, encoder.WriteField(field))
+		}
+		require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+			StreamID: streamID, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: endStream,
+		}))
+	}
+	writeHeaders(1, false,
+		hpack.HeaderField{Name: ":method", Value: http.MethodPost},
+		hpack.HeaderField{Name: ":scheme", Value: "https"},
+		hpack.HeaderField{Name: ":authority", Value: "example.test"},
+		hpack.HeaderField{Name: ":path", Value: "/"},
+		hpack.HeaderField{Name: "trailer", Value: "x-dynamic"},
+	)
+	select {
+	case <-requestStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not reach the handler")
+	}
+
+	require.NoError(t, framer.WriteGoAway(0, http2.ErrCodeNo, nil))
+	goAwayReceived := false
+	for !goAwayReceived {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeNo, goAway.ErrCode)
+			goAwayReceived = true
+		}
+	}
+
+	writeHeaders(3, true,
+		hpack.HeaderField{Name: ":method", Value: http.MethodGet},
+		hpack.HeaderField{Name: ":scheme", Value: "https"},
+		hpack.HeaderField{Name: ":authority", Value: "example.test"},
+		hpack.HeaderField{Name: ":path", Value: "/discarded"},
+		hpack.HeaderField{Name: "x-dynamic", Value: "synchronized"},
+	)
+	writeHeaders(1, true, hpack.HeaderField{Name: "x-dynamic", Value: "synchronized"})
+	readRFC9113Response(t, framer, 1)
+	select {
+	case value := <-observedTrailer:
+		require.Equal(t, "synchronized", value)
+	case <-time.After(5 * time.Second):
+		t.Fatal("active stream did not observe the trailer decoded after the discarded stream")
+	}
 }
 
 func TestRFC9113Section68GoAwayMustContainFixedFields(t *testing.T) {
