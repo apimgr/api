@@ -950,27 +950,37 @@ func TestRFC9113Section652InitialWindowSizeOverflowCausesFlowControlError(t *tes
 	}
 }
 
-func TestRFC9113Section652MaximumInitialWindowSizeIsAccepted(t *testing.T) {
-	called := make(chan struct{}, 1)
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		called <- struct{}{}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	configureRFC9113TestServer(t, server)
-	t.Cleanup(server.Close)
-	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+func TestRFC9113Section652ValidInitialWindowSizeBoundariesAreAccepted(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		value uint32
+	}{
+		{name: "minimum", value: 0},
+		{name: "maximum", value: (1 << 31) - 1},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			called := make(chan struct{}, 1)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called <- struct{}{}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			configureRFC9113TestServer(t, server)
+			t.Cleanup(server.Close)
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 
-	require.NoError(t, framer.WriteSettings(http2.Setting{
-		ID:  http2.SettingInitialWindowSize,
-		Val: (1 << 31) - 1,
-	}))
-	readRFC9113SettingsAck(t, framer)
-	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
-	readRFC9113Response(t, framer, 1)
-	select {
-	case <-called:
-	case <-time.After(5 * time.Second):
-		t.Fatal("request after valid SETTINGS_INITIAL_WINDOW_SIZE maximum was not handled")
+			require.NoError(t, framer.WriteSettings(http2.Setting{
+				ID:  http2.SettingInitialWindowSize,
+				Val: testCase.value,
+			}))
+			readRFC9113SettingsAck(t, framer)
+			writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+			readRFC9113Response(t, framer, 1)
+			select {
+			case <-called:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("request after valid SETTINGS_INITIAL_WINDOW_SIZE=%d was not handled", testCase.value)
+			}
+		})
 	}
 }
 
