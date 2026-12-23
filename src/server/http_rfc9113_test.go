@@ -804,6 +804,39 @@ func TestRFC9113Section68GoAwayOnNonzeroStreamCausesConnectionError(t *testing.T
 	}
 }
 
+func TestRFC9113Section68ValidGoAwayAllowsActiveStreamToFinish(t *testing.T) {
+	requestStarted := make(chan struct{})
+	releaseResponse := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(requestStarted)
+		<-releaseResponse
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	select {
+	case <-requestStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not reach the handler")
+	}
+
+	require.NoError(t, framer.WriteGoAway(1, http2.ErrCodeNo, nil))
+	goAwayReceived := false
+	for !goAwayReceived {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeNo, goAway.ErrCode)
+			goAwayReceived = true
+		}
+	}
+
+	close(releaseResponse)
+	readRFC9113Response(t, framer, 1)
+}
+
 func TestRFC9113Section68GoAwayMustContainFixedFields(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
