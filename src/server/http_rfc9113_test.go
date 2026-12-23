@@ -2806,6 +2806,41 @@ func TestRFC7541Section42DynamicTableSizeAboveMaximumCausesCompressionError(t *t
 	}
 }
 
+func TestRFC7541Section42LateDynamicTableSizeUpdateAfterZeroCausesCompressionError(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	headerBlock := []byte{0x20, 0x82, 0x87, 0x01, 0x0c}
+	headerBlock = append(headerBlock, []byte("example.test")...)
+	headerBlock = append(headerBlock, 0x84)
+	headerBlock = append(headerBlock, 0x21)
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: headerBlock, EndHeaders: true, EndStream: true,
+	}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 1 {
+			t.Fatal("a header block with a late dynamic table size update was accepted")
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeCompression, goAway.ErrCode)
+			break
+		}
+	}
+	select {
+	case <-called:
+		t.Fatal("a header block with a late dynamic table size update reached the handler")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func openRFC9113Connection(t *testing.T, address string) (*tls.Conn, *http2.Framer) {
 	connection, framer, _ := openRFC9113ConnectionWithSettings(t, address)
 	return connection, framer
