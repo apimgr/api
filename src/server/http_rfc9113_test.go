@@ -2615,6 +2615,59 @@ func TestRFC7541Sections43And61And63HTTP2DynamicTableRoundTrip(t *testing.T) {
 	require.Equal(t, "reused-value", <-values)
 }
 
+func TestRFC7541Section44OversizedEntryEmptiesDynamicTable(t *testing.T) {
+	largeValue := string(bytes.Repeat([]byte("x"), 5000))
+	observedLength := make(chan int, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observedLength <- len(r.Header.Get("x-large"))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+		{Name: "x-before-large", Value: "must-be-evicted"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	block.Write([]byte{0x40, 0x07})
+	block.WriteString("x-large")
+	block.Write([]byte{0x7f, 0x89, 0x26})
+	block.WriteString(largeValue)
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	select {
+	case length := <-observedLength:
+		require.Equal(t, len(largeValue), length)
+	case <-time.After(5 * time.Second):
+		t.Fatal("an oversized incrementally indexed field should not prevent the request from being processed")
+	}
+
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 3, BlockFragment: []byte{0xbe}, EndHeaders: true, EndStream: true,
+	}))
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.Equal(t, http2.ErrCodeCompression, goAway.ErrCode)
+			return
+		}
+	}
+	t.Fatal("an index into the emptied dynamic table must cause COMPRESSION_ERROR")
+}
+
 func TestRFC7541Section232DuplicateDynamicTableEntriesAreAccepted(t *testing.T) {
 	values := make(chan []string, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
