@@ -562,6 +562,19 @@ func TestRFC9113Section65DuplicateSettingsAreProcessedInOrder(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section653EachSettingsFrameIsAcknowledged(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	readRFC9113SettingsAck(t, framer)
+
+	require.NoError(t, framer.WriteSettings(http2.Setting{ID: http2.SettingHeaderTableSize, Val: 0}))
+	require.NoError(t, framer.WriteSettings(http2.Setting{ID: http2.SettingMaxConcurrentStreams, Val: 1}))
+	readRFC9113SettingsAck(t, framer)
+	readRFC9113SettingsAck(t, framer)
+}
+
 func TestRFC9113Section652MaximumHeaderTableSizeIsAccepted(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
