@@ -11,7 +11,6 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/go-chi/chi/v5/middleware"
 )
-
 func responseCompressionMiddleware(level int, contentTypes ...string) func(http.Handler) http.Handler {
 	compressor := middleware.NewCompressor(level, contentTypes...)
 	compressor.SetEncoder("br", func(writer io.Writer, compressionLevel int) io.Writer {
@@ -22,6 +21,7 @@ func responseCompressionMiddleware(level int, contentTypes ...string) func(http.
 	return func(next http.Handler) http.Handler {
 		compressedHandler := compress(next)
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			compressionWriter := &sensitiveContentCompressionResponseWriter{ResponseWriter: writer}
 			encoding, identityAllowed := preferredResponseContentEncoding(request.Header.Values("Accept-Encoding"))
 			forwardedRequest := request.Clone(request.Context())
 			forwardedRequest.Header = request.Header.Clone()
@@ -36,11 +36,85 @@ func responseCompressionMiddleware(level int, contentTypes ...string) func(http.
 				forwardedRequest.Header.Set("Accept-Encoding", encoding)
 			}
 			if !identityAllowed {
-				compressedHandler.ServeHTTP(&identityForbiddenResponseWriter{ResponseWriter: writer}, forwardedRequest)
+				compressedHandler.ServeHTTP(&identityForbiddenResponseWriter{ResponseWriter: compressionWriter}, forwardedRequest)
 				return
 			}
-			compressedHandler.ServeHTTP(writer, forwardedRequest)
+			compressedHandler.ServeHTTP(compressionWriter, forwardedRequest)
 		})
+	}
+}
+
+type sensitiveContentCompressionResponseWriter struct {
+	http.ResponseWriter
+	originalContentType string
+	maskedContentType   bool
+	sensitive           bool
+	wroteHeader         bool
+}
+
+func (w *sensitiveContentCompressionResponseWriter) Header() http.Header {
+	header := w.ResponseWriter.Header()
+	if w.wroteHeader || w.maskedContentType || !w.sensitive {
+		return header
+	}
+	contentType := header.Get("Content-Type")
+	if contentType == "" {
+		return header
+	}
+	w.originalContentType = contentType
+	header.Set("Content-Type", "application/x-no-response-compression")
+	w.maskedContentType = true
+	return header
+}
+
+func (w *sensitiveContentCompressionResponseWriter) WriteHeader(status int) {
+	if w.maskedContentType {
+		w.ResponseWriter.Header().Set("Content-Type", w.originalContentType)
+		w.maskedContentType = false
+	}
+	w.wroteHeader = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *sensitiveContentCompressionResponseWriter) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func (w *sensitiveContentCompressionResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if hijacker, ok := w.ResponseWriter.(http.Hijacker); ok {
+		return hijacker.Hijack()
+	}
+	return nil, nil, errors.New("http response writer does not support hijacking")
+}
+
+func (w *sensitiveContentCompressionResponseWriter) Push(target string, options *http.PushOptions) error {
+	if pusher, ok := w.ResponseWriter.(http.Pusher); ok {
+		return pusher.Push(target, options)
+	}
+	return http.ErrNotSupported
+}
+
+func (w *sensitiveContentCompressionResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *sensitiveContentCompressionResponseWriter) markSensitive() {
+	w.sensitive = true
+}
+
+func markResponseSensitiveForCompression(writer http.ResponseWriter) {
+	for writer != nil {
+		if marker, ok := writer.(interface{ markSensitive() }); ok {
+			marker.markSensitive()
+			return
+		}
+		unwrapper, ok := writer.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return
+		}
+		writer = unwrapper.Unwrap()
 	}
 }
 

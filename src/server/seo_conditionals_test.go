@@ -219,6 +219,7 @@ func TestRFC9110Section1311IfMatchUsesStrongComparisonAndTagLists(t *testing.T) 
 		{name: "match across repeated fields", values: []string{`"stale"`, etag}, status: http.StatusOK},
 		{name: "weak tag does not match strongly", values: []string{"W/" + etag}, status: http.StatusPreconditionFailed},
 		{name: "wildcard matches an existing representation", values: []string{"*"}, status: http.StatusOK},
+		{name: "wildcard cannot be combined with an entity-tag list", values: []string{"*, " + etag}, status: http.StatusPreconditionFailed},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -1382,21 +1382,29 @@ func TestRFC9113Section610ContinuationOnStreamZeroCausesConnectionError(t *testi
 	}
 }
 
-func TestRFC9113Section67PingOnNonzeroStreamCausesConnectionError(t *testing.T) {
+func TestRFC9113Sections541And67PingOnNonzeroStreamCausesConnectionError(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	configureRFC9113TestServer(t, server)
 	t.Cleanup(server.Close)
 	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
 	require.NoError(t, framer.WriteRawFrame(http2.FramePing, 0, 1, make([]byte, 8)))
 
+	goAwayReceived := false
 	for {
 		frame, err := framer.ReadFrame()
-		require.NoError(t, err)
+		if err != nil {
+			if networkErr, ok := err.(net.Error); ok {
+				require.False(t, networkErr.Timeout(), "a reported connection error must close before the deadline")
+			}
+			require.True(t, errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed), "a reported connection error must close the connection")
+			break
+		}
 		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
 			require.Equal(t, http2.ErrCodeProtocol, goAway.ErrCode)
-			return
+			goAwayReceived = true
 		}
 	}
+	require.True(t, goAwayReceived, "invalid PING stream identifier must cause GOAWAY before closure")
 }
 
 func TestRFC9113Section67PingMustBeEightBytes(t *testing.T) {
@@ -1833,7 +1841,7 @@ func TestRFC9113Section692PaddedDataCountsTowardStreamWindow(t *testing.T) {
 	}
 }
 
-func TestRFC9113Section692ClientWindowReductionPausesServerData(t *testing.T) {
+func TestRFC9113Sections521And522And692ClientWindowReductionPausesServerData(t *testing.T) {
 	const responseBody = "flow-ok"
 	handlerStarted := make(chan struct{})
 	releaseResponse := make(chan struct{})
@@ -2120,6 +2128,50 @@ func TestRFC9113Sections512And64LateResetKeepsConnectionUsable(t *testing.T) {
 				writeRFC9113RequestHeaders(t, framer, 3, true, nil)
 				readRFC9113Response(t, framer, 3)
 				return
+			}
+		}
+	}
+}
+
+func TestRFC9113Section542ServerDoesNotRespondToReset(t *testing.T) {
+	requestStarted := make(chan struct{}, 1)
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("x-cancel") == "yes" {
+			requestStarted <- struct{}{}
+			<-r.Context().Done()
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}), nil)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, []hpack.HeaderField{{Name: "x-cancel", Value: "yes"}})
+	select {
+	case <-requestStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request on stream 1 did not reach the handler")
+	}
+	require.NoError(t, framer.WriteRSTStream(1, http2.ErrCodeCancel))
+	writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		switch frame := frame.(type) {
+		case *http2.GoAwayFrame:
+			t.Fatalf("client reset closed the connection with %v", frame.ErrCode)
+		case *http2.RSTStreamFrame:
+			if frame.StreamID == 1 {
+				t.Fatalf("server responded to client RST_STREAM with RST_STREAM %v", frame.ErrCode)
+			}
+		case *http2.MetaHeadersFrame:
+			if frame.StreamID == 3 {
+				for _, field := range frame.Fields {
+					if field.Name == ":status" {
+						require.Equal(t, "204", field.Value)
+						return
+					}
+				}
+				t.Fatal("stream 3 response omitted :status")
 			}
 		}
 	}
@@ -2478,12 +2530,23 @@ func TestRFC9113Section512ConcurrentStreamLimitIsEnforced(t *testing.T) {
 	require.Empty(t, started, "stream over the advertised limit must not reach the handler")
 }
 
-func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
+func TestRFC9113Sections32And92ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
 	tlsConfig, err := manager.GetTLSConfig([]string{"localhost"})
 	require.NoError(t, err)
 	require.NotNil(t, tlsConfig)
+	require.GreaterOrEqual(t, tlsConfig.MinVersion, uint16(tls.VersionTLS12))
+	require.Equal(t, tls.RenegotiateNever, tlsConfig.Renegotiation)
+	require.Nil(t, tlsConfig.CipherSuites, "production TLS must use Go's supported cipher-suite defaults")
+	supportsRequiredSuite := false
+	for _, suite := range tls.CipherSuites() {
+		if suite.ID == tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 {
+			supportsRequiredSuite = true
+			break
+		}
+	}
+	require.True(t, supportsRequiredSuite, "RFC 9113 requires TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 support")
 
 	server := &http.Server{Handler: handler, TLSConfig: tlsConfig}
 	require.NoError(t, ConfigureHTTP2Server(server))
@@ -2497,6 +2560,7 @@ func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: true,
 			MinVersion:         tls.VersionTLS12,
+			MaxVersion:         tls.VersionTLS12,
 		},
 	}}
 	response, err := client.Get("https://" + listener.Addr().String() + "/api/v1/server/healthz")
@@ -2506,6 +2570,7 @@ func TestRFC9113Section32ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	require.Equal(t, 2, response.ProtoMajor)
 	require.NotNil(t, response.TLS)
 	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
+	require.Equal(t, uint16(tls.VersionTLS12), response.TLS.Version)
 }
 
 func TestAITLSPostQuantumReadinessNegotiatesHybridAndClassicalGroups(t *testing.T) {
@@ -2791,7 +2856,7 @@ func TestRFC9113Section831PseudoFieldsMustPrecedeRegularFields(t *testing.T) {
 	require.False(t, called, "invalid pseudo-field order must not reach the handler")
 }
 
-func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
+func TestRFC9113Section831PseudoFieldsAreRequiredUniqueAndKnown(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		fields []hpack.HeaderField
@@ -2847,6 +2912,16 @@ func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
 				{Name: ":scheme", Value: "https"},
 				{Name: ":authority", Value: "example.test"},
 				{Name: ":path", Value: ""},
+			},
+		},
+		{
+			name: "unknown pseudo-field",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodGet},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":authority", Value: "example.test"},
+				{Name: ":path", Value: "/"},
+				{Name: ":unknown", Value: "value"},
 			},
 		},
 		{
@@ -3168,7 +3243,200 @@ func TestRFC7541Section232DuplicateDynamicTableEntriesAreAccepted(t *testing.T) 
 	require.Equal(t, []string{"same", "same"}, <-values)
 }
 
-func TestRFC7541Section21DecodedHeaderFieldOrderIsPreserved(t *testing.T) {
+func TestRFC7541Section623NeverIndexedFieldsAreDecoded(t *testing.T) {
+	values := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Get("x-sensitive")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+		{Name: "x-sensitive", Value: "private-value", Sensitive: true},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	require.Equal(t, "private-value", <-values)
+
+	block.Reset()
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, block.WriteByte(0xbe))
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 3, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	requireRFC7541Index62Absent(t, framer, values, "never-indexed")
+}
+
+func TestRFC7541Section621IncrementalIndexingAddsDynamicEntry(t *testing.T) {
+	values := make(chan string, 2)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Get("x-indexed")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+		{Name: "x-indexed", Value: "incremented"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	require.Equal(t, "incremented", <-values)
+
+	block.Reset()
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, block.WriteByte(0xbe))
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 3, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 3)
+	require.Equal(t, "incremented", <-values)
+}
+
+func TestRFC7541Section622WithoutIndexingDoesNotAddDynamicEntry(t *testing.T) {
+	values := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Get("x-noindex")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	_, err := block.Write([]byte{
+		0x00, 0x09, 'x', '-', 'n', 'o', 'i', 'n', 'd', 'e', 'x',
+		0x09, 'n', 'o', 't', 's', 't', 'o', 'r', 'e', 'd',
+	})
+	require.NoError(t, err)
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	require.Equal(t, "notstored", <-values)
+
+	block.Reset()
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, block.WriteByte(0xbe))
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 3, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	requireRFC7541Index62Absent(t, framer, values, "without-indexing")
+}
+
+func requireRFC7541Index62Absent(t *testing.T, framer *http2.Framer, values <-chan string, representation string) {
+	t.Helper()
+	compressionError := false
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			break
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			compressionError = goAway.ErrCode == http2.ErrCodeCompression
+			break
+		}
+		switch headers := frame.(type) {
+		case *http2.HeadersFrame:
+			if headers.StreamID == 3 {
+				t.Fatalf("the %s field was incorrectly inserted into the dynamic table", representation)
+			}
+		case *http2.MetaHeadersFrame:
+			if headers.StreamID == 3 {
+				t.Fatalf("the %s field was incorrectly inserted into the dynamic table", representation)
+			}
+		}
+	}
+	require.True(t, compressionError, "index 62 must be absent after a %s field", representation)
+	select {
+	case value := <-values:
+		t.Fatalf("invalid dynamic-table reference reached the handler with value %q", value)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestRFC7541Section21EncodedResponseHeaderFieldOrderIsPreserved(t *testing.T) {
+	server := newConfiguredRFC9113Server(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Add("x-sequence", "first")
+		w.Header().Add("x-sequence", "second")
+		w.WriteHeader(http.StatusNoContent)
+	}), nil)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		response, ok := frame.(*http2.MetaHeadersFrame)
+		if !ok || response.StreamID != 1 {
+			continue
+		}
+		var values []string
+		for _, field := range response.Fields {
+			if field.Name == "x-sequence" {
+				values = append(values, field.Value)
+			}
+		}
+		require.Equal(t, []string{"first", "second"}, values)
+		return
+	}
+}
+
+func TestRFC7541Sections21And32DecodedHeaderFieldOrderIsPreserved(t *testing.T) {
 	values := make(chan []string, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		values <- r.Header.Values("x-sequence")
@@ -3197,7 +3465,7 @@ func TestRFC7541Section21DecodedHeaderFieldOrderIsPreserved(t *testing.T) {
 	require.Equal(t, []string{"first", "second"}, <-values)
 }
 
-func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
+func TestRFC7541Sections233And61IndexZeroCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called <- struct{}{}
@@ -3229,7 +3497,7 @@ func TestRFC7541Section61IndexZeroCausesCompressionError(t *testing.T) {
 	}
 }
 
-func TestRFC7541Section61OutOfRangeIndexCausesCompressionError(t *testing.T) {
+func TestRFC7541Sections233And61OutOfRangeIndexCausesCompressionError(t *testing.T) {
 	called := make(chan struct{}, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called <- struct{}{}
@@ -3337,6 +3605,107 @@ func TestRFC7541Section52InvalidHuffmanCodeCausesCompressionError(t *testing.T) 
 	case <-called:
 		t.Fatal("an invalid HPACK field block must not reach the handler")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestRFC7541Section52ValidHuffmanStringsAreDecoded(t *testing.T) {
+	values := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Get("x-huffman")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, block.WriteByte(0x00))
+	for _, value := range []string{"x-huffman", "decoded-value"} {
+		encoded := hpack.AppendHuffmanString(nil, value)
+		require.LessOrEqual(t, len(encoded), 127)
+		require.NoError(t, block.WriteByte(0x80|byte(len(encoded))))
+		_, err := block.Write(encoded)
+		require.NoError(t, err)
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+	readRFC9113Response(t, framer, 1)
+	require.Equal(t, "decoded-value", <-values)
+}
+
+func TestRFC9113Section1051OversizedFieldBlockPreservesHPACKState(t *testing.T) {
+	values := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values <- r.Header.Get("x-preserved")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	server.Config.MaxHeaderBytes = 256
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+		{Name: "x-preserved", Value: "dynamic-value"},
+		{Name: "x-oversized", Value: strings.Repeat("x", 512), Sensitive: true},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	block.Reset()
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test", Sensitive: true},
+		{Name: ":path", Value: "/"},
+		{Name: "x-preserved", Value: "dynamic-value"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 3, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		if err != nil {
+			if networkErr, ok := err.(net.Error); ok {
+				require.False(t, networkErr.Timeout(), "oversized field block must be processed or close the connection")
+			}
+			require.True(t, errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrUnexpectedEOF), "oversized field block may close the connection")
+			return
+		}
+		if _, ok := frame.(*http2.GoAwayFrame); ok {
+			continue
+		}
+		if response, ok := frame.(*http2.MetaHeadersFrame); ok && response.StreamID == 3 {
+			for _, field := range response.Fields {
+				if field.Name == ":status" {
+					require.Equal(t, "204", field.Value)
+					require.Equal(t, "dynamic-value", <-values)
+					return
+				}
+			}
+			t.Fatal("stream 3 response omitted :status")
+		}
 	}
 }
 

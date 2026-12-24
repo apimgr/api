@@ -95,7 +95,7 @@ func TestToolFormFallbackCSRFAndRouteDispatch(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, response.Code)
 }
 
-func TestToolFormFallbackDispatchesThroughRootRouterAfterCSRF(t *testing.T) {
+func TestRFC9113Section106ToolFormResponseAvoidsMixedContentCompression(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Server.CSRF.Enabled = true
 	require.NoError(t, initTemplates())
@@ -104,6 +104,7 @@ func TestToolFormFallbackDispatchesThroughRootRouterAfterCSRF(t *testing.T) {
 	var router chi.Router
 	mux := chi.NewRouter()
 	router = mux
+	mux.Use(responseCompressionMiddleware(5, "text/html"))
 	mux.Use(csrfMiddleware(cfg))
 	page := toolPage{category: "text", tool: "uuid", title: "UUID", description: "UUID generator"}
 	mux.Post("/text/uuid", toolFormFallbackHandler(cfg, page, router))
@@ -112,13 +113,16 @@ func TestToolFormFallbackDispatchesThroughRootRouterAfterCSRF(t *testing.T) {
 		_, _ = w.Write([]byte(chi.URLParam(r, "version")))
 	})
 
-	request := httptest.NewRequest(http.MethodPost, "/text/uuid", strings.NewReader("version=4&count=1&csrf_token="+url.QueryEscape(token)))
+	request := httptest.NewRequest(http.MethodPost, "/text/uuid", strings.NewReader("version=attacker-controlled&count=1&csrf_token="+url.QueryEscape(token)))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Accept-Encoding", "gzip")
 	request.AddCookie(&http.Cookie{Name: cfg.Server.CSRF.Normalized().CookieName, Value: token})
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
-	assert.Contains(t, response.Body.String(), `<pre class="tool-result">4</pre>`)
+	assert.Empty(t, response.Header().Get("Content-Encoding"))
+	assert.Contains(t, response.Body.String(), `<pre class="tool-result">attacker-controlled</pre>`)
+	assert.Contains(t, response.Body.String(), token)
 }
 
 func TestSafeToolImageTypeAllowsOnlyRasterImages(t *testing.T) {

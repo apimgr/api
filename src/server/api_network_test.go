@@ -330,6 +330,7 @@ func TestRFC3986Section3APINetworkURIHostPortAndQueryCases(t *testing.T) {
 		{name: "empty path and encoded query delimiters", input: "https://example.com?x=a%26b%3Dc", status: http.StatusOK, host: "example.com", hostname: "example.com", rawQuery: "x=a%26b%3Dc", queryValue: "a&b=c"},
 		{name: "Unicode path and query value", input: "https://example.com/caf%C3%A9?q=%E2%98%83", status: http.StatusOK, host: "example.com", hostname: "example.com", path: "/café", escapedPath: "/caf%C3%A9", rawQuery: "q=%E2%98%83", queryValue: "☃"},
 		{name: "invalid IPv6 literal", input: "https://[::1", status: http.StatusBadRequest},
+		{name: "empty authority host", input: "https:///path", status: http.StatusBadRequest},
 		{name: "nonnumeric port", input: "https://example.com:abc/", status: http.StatusBadRequest},
 		{name: "out of range port", input: "https://example.com:65536/", status: http.StatusOK, host: "example.com:65536", hostname: "example.com", port: "65536", path: "/", escapedPath: "/"},
 	}

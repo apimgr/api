@@ -110,6 +110,7 @@ func toolFormFallbackHandler(cfg *config.ServerConfig, page toolPage, apiRouter 
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "private, no-store")
+		markResponseSensitiveForCompression(w)
 		w.WriteHeader(http.StatusOK)
 		renderPage(w, page.category+"/"+page.tool, data)
 	}
@@ -338,6 +339,7 @@ func renderToolFormFailure(w http.ResponseWriter, cfg *config.ServerConfig, page
 	data.ToolError = message
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
+	markResponseSensitiveForCompression(w)
 	w.WriteHeader(status)
 	renderPage(w, page.category+"/"+page.tool, data)
 }
