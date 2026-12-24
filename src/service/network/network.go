@@ -440,10 +440,16 @@ type URLInfo struct {
 func (s *Service) ParseURL(raw string) (*URLInfo, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("invalid URL: %w", err)
+		u, err = parseURLWithIPvFutureHost(raw, err)
+		if err != nil {
+			return nil, fmt.Errorf("invalid URL: %w", err)
+		}
 	}
 	if u.Scheme == "" || u.Host == "" {
 		return nil, fmt.Errorf("URL must include a scheme and host")
+	}
+	if _, err := url.PathUnescape(u.RawQuery); err != nil {
+		return nil, fmt.Errorf("invalid URL query: %w", err)
 	}
 
 	username := ""
@@ -463,6 +469,69 @@ func (s *Service) ParseURL(raw string) (*URLInfo, error) {
 		Query:       map[string][]string(u.Query()),
 		Fragment:    u.Fragment,
 	}, nil
+}
+
+func parseURLWithIPvFutureHost(raw string, parseErr error) (*url.URL, error) {
+	schemeSeparator := strings.Index(raw, "://")
+	if schemeSeparator <= 0 {
+		return nil, parseErr
+	}
+	authorityStart := schemeSeparator + len("://")
+	authorityEnd := len(raw)
+	if offset := strings.IndexAny(raw[authorityStart:], "/?#"); offset >= 0 {
+		authorityEnd = authorityStart + offset
+	}
+	authority := raw[authorityStart:authorityEnd]
+	userinfoEnd := strings.LastIndexByte(authority, '@') + 1
+	hostPort := authority[userinfoEnd:]
+	if len(hostPort) < 4 || hostPort[0] != '[' {
+		return nil, parseErr
+	}
+	closingBracket := strings.IndexByte(hostPort, ']')
+	if closingBracket < 0 || !validIPvFutureHost(hostPort[1:closingBracket]) {
+		return nil, parseErr
+	}
+	portSuffix := hostPort[closingBracket+1:]
+	if portSuffix != "" && portSuffix[0] != ':' {
+		return nil, parseErr
+	}
+	placeholderHost := "[2001:db8::1]" + portSuffix
+	placeholder := raw[:authorityStart+userinfoEnd] + placeholderHost + raw[authorityEnd:]
+	parsed, err := url.Parse(placeholder)
+	if err != nil {
+		return nil, err
+	}
+	parsed.Host = hostPort
+	return parsed, nil
+}
+
+func validIPvFutureHost(host string) bool {
+	if len(host) < 4 || host[0] != 'v' && host[0] != 'V' {
+		return false
+	}
+	dot := strings.IndexByte(host, '.')
+	if dot < 2 || dot == len(host)-1 {
+		return false
+	}
+	for _, character := range host[1:dot] {
+		if !isURIHex(character) {
+			return false
+		}
+	}
+	for _, character := range host[dot+1:] {
+		if !isURIUnreservedOrSubDelimiter(character) && character != ':' {
+			return false
+		}
+	}
+	return true
+}
+
+func isURIHex(character rune) bool {
+	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
+}
+
+func isURIUnreservedOrSubDelimiter(character rune) bool {
+	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.ContainsRune("-._~!$&'()*+,;=", character)
 }
 
 func normalizeEscapedPath(path string) string {

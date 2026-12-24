@@ -55,6 +55,84 @@ func NewManager(cfg SSLConfig) *Manager {
 	}
 }
 
+// RequireCertificateNameMatch rejects TLS handshakes when the selected
+// certificate does not identify the requested or configured default host.
+func RequireCertificateNameMatch(config *tls.Config, defaultHost string) *tls.Config {
+	if config == nil {
+		return nil
+	}
+	result := config.Clone()
+	getCertificate := result.GetCertificate
+	staticCertificates := append([]tls.Certificate(nil), result.Certificates...)
+	result.Certificates = nil
+	result.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		if hello == nil {
+			return nil, fmt.Errorf("TLS client hello is required")
+		}
+		serverName := hello.ServerName
+		if serverName == "" {
+			serverName = defaultHost
+		}
+		if serverName == "" {
+			return nil, fmt.Errorf("TLS server name or configured default host is required")
+		}
+		certificateHello := *hello
+		certificateHello.ServerName = serverName
+
+		var selected *tls.Certificate
+		if getCertificate != nil {
+			certificate, err := getCertificate(&certificateHello)
+			if err != nil {
+				return nil, err
+			}
+			selected = certificate
+		}
+		if selected == nil {
+			for index := range staticCertificates {
+				certificate := &staticCertificates[index]
+				leaf, err := certificateLeaf(certificate)
+				if err == nil && certificateMatchesHostname(leaf, serverName) {
+					selected = certificate
+					break
+				}
+			}
+		}
+		if selected == nil {
+			return nil, fmt.Errorf("no TLS certificate is available for server name %q", serverName)
+		}
+		leaf, err := certificateLeaf(selected)
+		if err != nil {
+			return nil, err
+		}
+		if !certificateMatchesHostname(leaf, serverName) {
+			return nil, fmt.Errorf("TLS certificate does not identify server name %q", serverName)
+		}
+		return selected, nil
+	}
+	return result
+}
+
+func certificateLeaf(certificate *tls.Certificate) (*x509.Certificate, error) {
+	if certificate == nil {
+		return nil, fmt.Errorf("TLS certificate is empty")
+	}
+	if certificate.Leaf != nil {
+		return certificate.Leaf, nil
+	}
+	if len(certificate.Certificate) == 0 {
+		return nil, fmt.Errorf("TLS certificate contains no leaf certificate")
+	}
+	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse TLS leaf certificate: %w", err)
+	}
+	return leaf, nil
+}
+
+func certificateMatchesHostname(certificate *x509.Certificate, hostname string) bool {
+	return certificate.VerifyHostname(hostname) == nil || certificateCommonNameMatches(certificate, hostname)
+}
+
 // GetTLSConfig returns TLS configuration for the server
 func (m *Manager) GetTLSConfig(domains []string) (*tls.Config, error) {
 	m.mu.Lock()

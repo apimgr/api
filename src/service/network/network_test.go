@@ -197,6 +197,13 @@ func TestParseURL(t *testing.T) {
 		assert.Equal(t, "/a%2Fb", info.EscapedPath)
 	})
 
+	t.Run("IPvFuture host literal is accepted", func(t *testing.T) {
+		info, err := s.ParseURL("https://[v1.fe80::a]/a")
+		require.NoError(t, err)
+		assert.Equal(t, "[v1.fe80::a]", info.Host)
+		assert.Equal(t, "v1.fe80::a", info.Hostname)
+	})
+
 	t.Run("minimal", func(t *testing.T) {
 		info, err := s.ParseURL("http://example.com")
 		require.NoError(t, err)

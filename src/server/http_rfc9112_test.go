@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRFC9112Section31MalformedRequestLinesRejected(t *testing.T) {
+func TestRFC9112Sections22And31MalformedRequestLinesRejected(t *testing.T) {
 	tests := []struct {
 		name    string
 		request string
@@ -30,6 +30,10 @@ func TestRFC9112Section31MalformedRequestLinesRejected(t *testing.T) {
 		{
 			name:    "invalid HTTP version",
 			request: "GET / HTTP/1.x\r\nHost: example.test\r\n\r\n",
+		},
+		{
+			name:    "bare CR in request target",
+			request: "GET /bad\rX HTTP/1.1\r\nHost: example.test\r\n\r\n",
 		},
 	}
 	for _, test := range tests {

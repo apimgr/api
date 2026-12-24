@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -189,6 +190,47 @@ func TestRFC9113Section34FirstFrameAfterPrefaceMustBeSettings(t *testing.T) {
 			return
 		}
 	}
+}
+
+func TestRFC9113Section87GoAwayIncludesProcessedRequestStream(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not reach the application")
+	}
+
+	shutdownDone := make(chan error, 1)
+	shutdownContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() { shutdownDone <- server.Config.Shutdown(shutdownContext) }()
+
+	goAwayReceived := false
+	for !goAwayReceived {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.NotEqual(t, http2.ErrCodeRefusedStream, reset.ErrCode, "a processed stream cannot be marked unprocessed")
+		}
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			require.GreaterOrEqual(t, goAway.LastStreamID, uint32(1), "GOAWAY must include the processed stream")
+			goAwayReceived = true
+		}
+	}
+
+	close(release)
+	readRFC9113Response(t, framer, 1)
+	require.NoError(t, <-shutdownDone)
 }
 
 func TestRFC9113Section42FrameExceedingMaximumCausesFrameSizeError(t *testing.T) {
@@ -2530,7 +2572,7 @@ func TestRFC9113Section512ConcurrentStreamLimitIsEnforced(t *testing.T) {
 	require.Empty(t, started, "stream over the advertised limit must not reach the handler")
 }
 
-func TestRFC9113Sections32And92ConfiguredTLSListenerServesHTTP2(t *testing.T) {
+func TestRFC9113Sections32And921ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	handler := newRFCProtocolTestHandler(t)
 	manager := ssl.NewManager(ssl.SSLConfig{Enabled: true, CertPath: t.TempDir()})
 	tlsConfig, err := manager.GetTLSConfig([]string{"localhost"})
@@ -2547,6 +2589,14 @@ func TestRFC9113Sections32And92ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 		}
 	}
 	require.True(t, supportsRequiredSuite, "RFC 9113 requires TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 support")
+	finiteFieldDHESupported := false
+	for _, suite := range tls.CipherSuites() {
+		if strings.Contains(suite.Name, "DHE") && !strings.Contains(suite.Name, "ECDHE") {
+			finiteFieldDHESupported = true
+			break
+		}
+	}
+	require.False(t, finiteFieldDHESupported, "Go's secure default suites must not enable finite-field DHE without RFC-sized groups")
 
 	server := &http.Server{Handler: handler, TLSConfig: tlsConfig}
 	require.NoError(t, ConfigureHTTP2Server(server))
@@ -2555,15 +2605,20 @@ func TestRFC9113Sections32And92ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	go func() { _ = server.ServeTLS(listener, "", "") }()
 	t.Cleanup(func() { require.NoError(t, server.Close()) })
 
+	port := listener.Addr().(*net.TCPAddr).Port
 	client := &http.Client{Transport: &http.Transport{
 		ForceAttemptHTTP2: true,
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, listener.Addr().String())
+		},
 		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: true,
 			MinVersion:         tls.VersionTLS12,
 			MaxVersion:         tls.VersionTLS12,
+			CurvePreferences:   []tls.CurveID{tls.CurveP256},
 		},
 	}}
-	response, err := client.Get("https://" + listener.Addr().String() + "/api/v1/server/healthz")
+	response, err := client.Get("https://localhost:" + strconv.Itoa(port) + "/api/v1/server/healthz")
 	require.NoError(t, err)
 	defer func() { require.NoError(t, response.Body.Close()) }()
 	require.Equal(t, http.StatusOK, response.StatusCode)
@@ -2571,6 +2626,47 @@ func TestRFC9113Sections32And92ConfiguredTLSListenerServesHTTP2(t *testing.T) {
 	require.NotNil(t, response.TLS)
 	require.Equal(t, "h2", response.TLS.NegotiatedProtocol)
 	require.Equal(t, uint16(tls.VersionTLS12), response.TLS.Version)
+	require.Contains(t, []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256}, response.TLS.CipherSuite)
+	require.Equal(t, tls.CurveP256, response.TLS.CurveID, "the negotiated ECDHE group must meet RFC 9113's 224-bit minimum")
+}
+
+func TestRFC9113Section923ServerDoesNotRequestPostHandshakeClientCertificate(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	require.Equal(t, tls.NoClientCert, server.Config.TLSConfig.ClientAuth)
+
+	var certificateRequests atomic.Uint64
+	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS13,
+		ServerName:         "example.test",
+		NextProtos:         []string{"h2"},
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			certificateRequests.Add(1)
+			return &tls.Certificate{}, nil
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.Equal(t, "h2", connection.ConnectionState().NegotiatedProtocol)
+	_, err = io.WriteString(connection, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+	require.NoError(t, err)
+	framer := http2.NewFramer(connection, connection)
+	framer.ReadMetaHeaders = hpack.NewDecoder(4096, nil)
+	require.NoError(t, framer.WriteSettings())
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if _, ok := frame.(*http2.SettingsFrame); ok {
+			break
+		}
+	}
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+	readRFC9113Response(t, framer, 1)
+	require.Zero(t, certificateRequests.Load(), "the HTTP/2 server must not request post-handshake client certificates")
 }
 
 func TestAITLSPostQuantumReadinessNegotiatesHybridAndClassicalGroups(t *testing.T) {
@@ -2826,6 +2922,39 @@ func TestRFC9113Section822ConnectionNominatedContentLengthDoesNotConstrainRespon
 			}
 		})
 	}
+}
+
+func TestRFC9113Section832EveryResponseHasOneStatusPseudoHeader(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusEarlyHints)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+	writeRFC9113RequestHeaders(t, framer, 1, true, nil)
+
+	statuses := make([]string, 0, 2)
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		response, ok := frame.(*http2.MetaHeadersFrame)
+		if !ok || response.StreamID != 1 {
+			continue
+		}
+		statusFields := make([]string, 0, 1)
+		for _, field := range response.Fields {
+			if field.Name == ":status" {
+				statusFields = append(statusFields, field.Value)
+			}
+		}
+		require.Len(t, statusFields, 1, "every HTTP/2 response, including interim responses, must contain exactly one :status")
+		statuses = append(statuses, statusFields[0])
+		if response.StreamEnded() {
+			break
+		}
+	}
+	require.Equal(t, []string{"103", "204"}, statuses)
 }
 
 func TestRFC9113Section831PseudoFieldsMustPrecedeRegularFields(t *testing.T) {
@@ -3999,9 +4128,27 @@ func configureRFC9113TestServer(t *testing.T, server *httptest.Server, configs .
 	if len(configs) > 0 {
 		server.Config.HTTP2 = configs[0]
 	}
+	certificatePath, keyPath, err := ssl.GenerateSelfSigned(t.TempDir(), "example.test")
+	require.NoError(t, err)
+	certificate, err := tls.LoadX509KeyPair(certificatePath, keyPath)
+	require.NoError(t, err)
+	server.Config.TLSConfig = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
 	require.NoError(t, ConfigureHTTP2Server(server.Config))
 	server.TLS = server.Config.TLSConfig
 	server.StartTLS()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	require.NoError(t, err)
+	server.URL = "https://example.test:" + port
+	client := server.Client()
+	transport, ok := client.Transport.(*http.Transport)
+	require.True(t, ok)
+	transport = transport.Clone()
+	dialer := &net.Dialer{}
+	listenerAddress := server.Listener.Addr().String()
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, listenerAddress)
+	}
+	client.Transport = transport
 }
 
 func writeRFC9113RequestHeaders(t *testing.T, framer *http2.Framer, streamID uint32, endStream bool, additional []hpack.HeaderField) {
@@ -4027,6 +4174,7 @@ func openRFC9113ConnectionWithSettings(t *testing.T, address string) (*tls.Conn,
 	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address, &tls.Config{
 		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS12,
+		ServerName:         "example.test",
 		NextProtos:         []string{"h2"},
 	})
 	require.NoError(t, err)

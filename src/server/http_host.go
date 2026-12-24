@@ -7,13 +7,56 @@ import (
 )
 
 func requestHostValidationMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !validRequestAuthority(r.Host) || r.ProtoMajor == 2 && conflictingHTTP2Host(r) {
-			http.Error(w, "invalid Host header", http.StatusBadRequest)
-			return
+	return requestHostValidationMiddlewareWithDefaultTLSHost("")(next)
+}
+
+func requestHostValidationMiddlewareWithDefaultTLSHost(defaultTLSHost string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !validRequestAuthority(r.Host) || r.ProtoMajor == 2 && conflictingHTTP2Host(r) {
+				http.Error(w, "invalid Host header", http.StatusBadRequest)
+				return
+			}
+			if requestAuthorityMismatchesTLS(r, defaultTLSHost) {
+				http.Error(w, http.StatusText(http.StatusMisdirectedRequest), http.StatusMisdirectedRequest)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func requestAuthorityMismatchesTLS(r *http.Request, defaultTLSHost string) bool {
+	if r.TLS == nil || r.URL.Scheme != "" && !strings.EqualFold(r.URL.Scheme, "https") {
+		return false
+	}
+	authority := r.Host
+	if r.URL.IsAbs() {
+		authority = r.URL.Host
+	}
+	targetHost := requestAuthorityHostname(authority)
+	if targetHost == "" {
+		return true
+	}
+	serverName := r.TLS.ServerName
+	if serverName == "" {
+		serverName = defaultTLSHost
+	}
+	return serverName == "" || !strings.EqualFold(strings.TrimSuffix(targetHost, "."), strings.TrimSuffix(serverName, "."))
+}
+
+func requestAuthorityHostname(authority string) string {
+	if strings.HasPrefix(authority, "[") {
+		end := strings.IndexByte(authority, ']')
+		if end <= 1 {
+			return ""
 		}
-		next.ServeHTTP(w, r)
-	})
+		return authority[1:end]
+	}
+	if separator := strings.LastIndexByte(authority, ':'); separator >= 0 {
+		return authority[:separator]
+	}
+	return authority
 }
 
 func conflictingHTTP2Host(r *http.Request) bool {

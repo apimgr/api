@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/database"
@@ -109,7 +110,11 @@ func cliBinaryDownloadHandler(cfg *config.ServerConfig) http.HandlerFunc {
 				r.Header.Set(field, strings.Join(values, ", "))
 			}
 		}
-		http.ServeContent(w, r, filename, info.ModTime(), file)
+		modifiedAt := info.ModTime()
+		if modifiedAt.After(time.Now()) {
+			modifiedAt = time.Now()
+		}
+		http.ServeContent(w, r, filename, modifiedAt, file)
 	}
 }
 

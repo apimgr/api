@@ -40,6 +40,26 @@ func TestCLIBinaryDownloadServesOnlyChecksumVerifiedArtifact(t *testing.T) {
 	require.Equal(t, string(artifact), rec.Body.String())
 }
 
+func TestRFC9110Section8821LastModifiedDoesNotExceedDate(t *testing.T) {
+	dir, filename := writeCLIDownloadFixture(t)
+	artifactPath := filepath.Join(dir, filename)
+	future := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+	require.NoError(t, os.Chtimes(artifactPath, future, future))
+	httpServer := newCLIDownloadHTTPServer(t, dir, false)
+	response, err := httpServer.Client().Get(httpServer.URL + "/api/v9/cli/binaries/" + filename)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, response.Body)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, http.StatusOK, response.StatusCode)
+
+	date, err := http.ParseTime(response.Header.Get("Date"))
+	require.NoError(t, err)
+	lastModified, err := http.ParseTime(response.Header.Get("Last-Modified"))
+	require.NoError(t, err)
+	require.False(t, lastModified.After(date), "Last-Modified must not be later than Date")
+}
+
 func TestCLIBinaryDownloadRequiresBearerWhenConfigured(t *testing.T) {
 	cfg := &config.ServerConfig{}
 	cfg.CLI.BinaryDownload.RequireAuth = true
@@ -56,6 +76,13 @@ func TestRFC9110Sections932And141And142And1537CLIBinaryRangeRequests(t *testing.
 	httpServer := newCLIDownloadHTTPServer(t, dir, false)
 	url := httpServer.URL + "/api/v9/cli/binaries/" + filename
 	client := httpServer.Client()
+	databaseConn := database.GetServerDB()
+	countUpdateEvents := func() int {
+		var count int
+		require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM audit_log WHERE event = ?", "cli.update_started").Scan(&count))
+		return count
+	}
+	initialUpdateEvents := countUpdateEvents()
 
 	getResponse, err := client.Get(url)
 	require.NoError(t, err)
@@ -65,6 +92,8 @@ func TestRFC9110Sections932And141And142And1537CLIBinaryRangeRequests(t *testing.
 	require.Equal(t, http.StatusOK, getResponse.StatusCode)
 	require.Equal(t, "cli release", string(getBody))
 
+	require.Equal(t, initialUpdateEvents+1, countUpdateEvents(), "GET must record one binary download event")
+	headUpdateEvents := countUpdateEvents()
 	headRequest, err := http.NewRequest(http.MethodHead, url, nil)
 	require.NoError(t, err)
 	headResponse, err := client.Do(headRequest)
@@ -76,11 +105,7 @@ func TestRFC9110Sections932And141And142And1537CLIBinaryRangeRequests(t *testing.
 	require.Equal(t, getResponse.Header.Get("Content-Length"), headResponse.Header.Get("Content-Length"))
 	require.Equal(t, getResponse.Header.Get("Content-Disposition"), headResponse.Header.Get("Content-Disposition"))
 	require.Empty(t, headResponse.Header.Get("Set-Cookie"))
-
-	var updateEvents int
-	databaseConn := database.GetServerDB()
-	require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM audit_log WHERE event = ?", "cli.update_started").Scan(&updateEvents))
-	require.Equal(t, 1, updateEvents, "HEAD must not record a binary download event")
+	require.Equal(t, headUpdateEvents, countUpdateEvents(), "HEAD must not record a binary download event")
 
 	rangedRequest, err := http.NewRequest(http.MethodGet, url, nil)
 	require.NoError(t, err)
@@ -106,9 +131,7 @@ func TestRFC9110Sections932And141And142And1537CLIBinaryRangeRequests(t *testing.
 	require.Empty(t, headRangeResponse.Header.Get("Content-Range"))
 	require.Equal(t, getResponse.Header.Get("Content-Length"), headRangeResponse.Header.Get("Content-Length"))
 
-	var updateEventsAfterRange int
-	require.NoError(t, databaseConn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM audit_log WHERE event = ?", "cli.update_started").Scan(&updateEventsAfterRange))
-	require.Equal(t, 2, updateEventsAfterRange, "only GET requests may record binary download events")
+	require.Equal(t, initialUpdateEvents+2, countUpdateEvents(), "only GET requests may record binary download events")
 }
 
 func TestRFC9110Section141RFC2046Section51CLIBinaryRangeVariants(t *testing.T) {

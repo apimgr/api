@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -82,4 +83,36 @@ func TestRFC9112Section96ServerStopsAfterInboundConnectionClose(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "/first", string(body))
 	require.EqualValues(t, 1, handledRequests.Load())
+}
+
+func TestRFC9112Section98ServerSendsTLSCloseNotify(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "complete response")
+	}))
+	server.EnableHTTP2 = false
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", server.Listener.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true,
+		NextProtos:         []string{"http/1.1"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	require.NoError(t, connection.SetDeadline(time.Now().Add(5*time.Second)))
+	_, err = io.WriteString(connection, "GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n")
+	require.NoError(t, err)
+
+	reader := bufio.NewReader(connection)
+	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodGet})
+	require.NoError(t, err)
+	require.True(t, response.Close)
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	require.Equal(t, "complete response", string(body))
+	require.NoError(t, response.Body.Close())
+
+	var trailing [1]byte
+	_, err = connection.Read(trailing[:])
+	require.ErrorIs(t, err, io.EOF, "a clean TLS close_notify must precede server connection closure")
 }

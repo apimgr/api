@@ -67,7 +67,7 @@ func NewHTTPServer(cfg *config.ServerConfig) *http.Server {
 	r.Use(http11TransferEncodingCloseMiddleware)
 	// Reject malformed authorities before request accounting. Request counters
 	// then include path validation and maintenance rejections.
-	r.Use(requestHostValidationMiddleware)
+	r.Use(requestHostValidationMiddlewareWithDefaultTLSHost(GetFQDN(paths.ProjectName)))
 	r.Use(healthStatsMiddleware)
 	r.Use(urlNormalizationMiddleware)
 	r.Use(requestIDMiddleware)

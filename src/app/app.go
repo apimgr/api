@@ -822,6 +822,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			log.Printf("Failed to configure TLS: %v", err)
 			return &ExitError{Code: exConfig, Err: err}
 		}
+		tlsConfig = ssl.RequireCertificateNameMatch(tlsConfig, domain)
 		httpsSrv = &http.Server{
 			Addr:      fmt.Sprintf("%s:%s", cfg.Server.Address, httpsPort),
 			Handler:   srv.Handler,
