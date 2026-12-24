@@ -97,6 +97,7 @@ func TestServerPageConformance(t *testing.T) {
 			}
 			assert.Equal(t, 1, countLinkHrefInFooter(body, registry.HelpHubPath), "footer must link to the registered help hub: %s", pagePath)
 			assert.Equal(t, 1, countLinkHrefInFooter(body, registry.PreferencesHubPath), "footer must link to the registered preferences hub: %s", pagePath)
+			assert.Equal(t, 1, countLinkHrefInFooter(body, config.DocumentationURL), "footer must link to the canonical documentation URL: %s", pagePath)
 			if pagePath == "/server/about" {
 				aboutHTML = body
 			}

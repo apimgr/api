@@ -63,7 +63,7 @@ jobs:
           echo "COMMIT_ID=$(git rev-parse --short=7 HEAD)" >> $GITEA_ENV
           # OFFICIAL_SITE (optional): site.txt wins; otherwise use repository secrets or leave empty
           if [ -f site.txt ]; then
-            echo "OFFICIAL_SITE=$(cat site.txt)" >> $GITEA_ENV
+            echo "OFFICIAL_SITE=$(head -n 1 site.txt)" >> $GITEA_ENV
           else
             echo "OFFICIAL_SITE=${{ secrets.OFFICIAL_SITE }}" >> $GITEA_ENV
           fi
@@ -128,7 +128,7 @@ jobs:
             org.opencontainers.image.schema-version=${{ env.VERSION }}
             org.opencontainers.image.url=${{ gitea.server_url }}/${{ gitea.repository }}
             org.opencontainers.image.source=${{ gitea.server_url }}/${{ gitea.repository }}
-            org.opencontainers.image.documentation=${{ gitea.server_url }}/${{ gitea.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', gitea.server_url, gitea.repository) }}
             org.opencontainers.image.vcs-type=Git
             org.opencontainers.image.licenses=MIT
             com.github.containers.toolbox=false
@@ -144,7 +144,7 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.url=${{ gitea.server_url }}/${{ gitea.repository }}
             manifest:org.opencontainers.image.source=${{ gitea.server_url }}/${{ gitea.repository }}
-            manifest:org.opencontainers.image.documentation=${{ gitea.server_url }}/${{ gitea.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', gitea.server_url, gitea.repository) }}
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:org.opencontainers.image.licenses=MIT
             manifest:com.github.containers.toolbox=false
@@ -192,7 +192,7 @@ jobs:
           echo "VERSION=devel" >> $GITEA_ENV
           # OFFICIAL_SITE (optional): site.txt wins; otherwise use repository secrets or leave empty
           if [ -f site.txt ]; then
-            echo "OFFICIAL_SITE=$(cat site.txt)" >> $GITEA_ENV
+            echo "OFFICIAL_SITE=$(head -n 1 site.txt)" >> $GITEA_ENV
           else
             echo "OFFICIAL_SITE=${{ secrets.OFFICIAL_SITE }}" >> $GITEA_ENV
           fi
@@ -227,7 +227,7 @@ jobs:
             org.opencontainers.image.schema-version=${{ env.VERSION }}
             org.opencontainers.image.url=${{ gitea.server_url }}/${{ gitea.repository }}
             org.opencontainers.image.source=${{ gitea.server_url }}/${{ gitea.repository }}
-            org.opencontainers.image.documentation=${{ gitea.server_url }}/${{ gitea.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', gitea.server_url, gitea.repository) }}
             org.opencontainers.image.vcs-type=Git
             org.opencontainers.image.licenses=MIT
             com.github.containers.toolbox=false
@@ -243,7 +243,7 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.url=${{ gitea.server_url }}/${{ gitea.repository }}
             manifest:org.opencontainers.image.source=${{ gitea.server_url }}/${{ gitea.repository }}
-            manifest:org.opencontainers.image.documentation=${{ gitea.server_url }}/${{ gitea.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', gitea.server_url, gitea.repository) }}
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:org.opencontainers.image.licenses=MIT
             manifest:com.github.containers.toolbox=false

@@ -35,6 +35,7 @@ import (
 	"github.com/apimgr/api/src/email"
 	"github.com/apimgr/api/src/geoip"
 	"github.com/apimgr/api/src/i2p"
+	"github.com/apimgr/api/src/logging"
 	"github.com/apimgr/api/src/metrics"
 	appmode "github.com/apimgr/api/src/mode"
 	"github.com/apimgr/api/src/paths"
@@ -161,6 +162,9 @@ func Run(ctx context.Context, cfg *config.ServerConfig) error {
 }
 
 func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listener, ready chan<- struct{}) error {
+	logging.ConfigureConsole()
+	handler.SetShuttingDown(false)
+	defer handler.SetShuttingDown(false)
 	Version = cfg.Build.Version
 	CommitID = cfg.Build.CommitID
 	BuildEpoch = cfg.Build.BuildEpoch
@@ -843,7 +847,12 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	// returns immediately while the SAM router builds tunnels.
 	i2pManager := i2p.NewManager(cfg.Server.I2P, i2pBackendHandler)
 	i2p.Set(i2pManager)
-	i2pManager.Start(context.Background())
+	startupBannerDone := make(chan struct{})
+	var torAddressLogOnce, i2pAddressLogOnce sync.Once
+	i2pManager.SetAddressLogger(func(address string) {
+		<-startupBannerDone
+		i2pAddressLogOnce.Do(func() { log.Printf("I2P: %s", address) })
+	})
 	var torMgr *tor.Manager
 
 	// The built-in scheduler is mandatory and always runs (AI.md PART 18).
@@ -945,9 +954,6 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		}()
 	}
 
-	if err := printStartup(cfg, binaryName); err != nil {
-		log.Printf("Startup banner write failed: %v", err)
-	}
 	torBackendServer := srv
 	if torBackendServer == nil {
 		torBackendServer = httpsSrv
@@ -955,6 +961,54 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 	if torBackendServer != nil {
 		torBackendServer.ConnContext = server.TorConnContext(torBackendServer.ConnContext)
 	}
+	i2pManager.Start(context.Background())
+	// Start Tor hidden service, per AI.md PART 31. Tor is always optional -
+	// a missing binary or any startup failure logs a warning and the server
+	// continues running without it; nothing here may block or fail
+	// server startup.
+	if testListener == nil && (httpPort != "" || httpsPort != "") {
+		torCfg := mapTorConfig(cfg.Server.Tor)
+		torMgr = tor.NewManager(torCfg, paths.ConfigDir(), paths.DataDir())
+		tor.Set(torMgr)
+		if torBackendServer != nil {
+			torMgr.SetBackendListenerHandler(func(backend net.Listener) {
+				proxyListener := &proxyproto.Listener{
+					Listener:          backend,
+					ReadHeaderTimeout: 2 * time.Second,
+					ConnPolicy: func(options proxyproto.ConnPolicyOptions) (proxyproto.Policy, error) {
+						upstream, ok := options.Upstream.(*net.TCPAddr)
+						if !ok || !upstream.IP.IsLoopback() {
+							return proxyproto.REJECT, fmt.Errorf("tor backend accepts loopback connections only")
+						}
+						return proxyproto.REQUIRE, nil
+					},
+				}
+				go func() {
+					if serveErr := torBackendServer.Serve(proxyListener); serveErr != nil && !errors.Is(serveErr, net.ErrClosed) && serveErr != http.ErrServerClosed {
+						errChan <- serveErr
+					}
+				}()
+			})
+		}
+
+		go func() {
+			if err := torMgr.Start(context.Background()); err != nil {
+				if errors.Is(err, tor.ErrBinaryNotFound) {
+					log.Println("Tor binary not found, hidden service disabled")
+				} else {
+					log.Printf("Warning: Tor disabled - %v", err)
+				}
+				return
+			}
+			<-startupBannerDone
+			torAddressLogOnce.Do(func() {
+				if address := torMgr.OnionAddress(); address != "" {
+					log.Printf("Tor: %s", address)
+				}
+			})
+		}()
+	}
+
 	// Start server(s) in goroutine(s) after listeners and privilege drop are ready.
 	if srv != nil && httpLn != nil {
 		go func() {
@@ -963,9 +1017,6 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			}
 		}()
 	}
-	if ready != nil {
-		close(ready)
-	}
 	if httpsSrv != nil && httpsLn != nil {
 		go func() {
 			if err := httpsSrv.ServeTLS(server.TimeoutListener(httpsLn), "", ""); err != nil && err != http.ErrServerClosed {
@@ -973,78 +1024,54 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			}
 		}()
 	}
+	// Signal handling is ready before the startup banner is written.
+	runtimeSignals, stopRuntimeSignals := watchRuntimeSignals()
+	defer stopRuntimeSignals()
+	if server.GetFQDN(paths.ProjectName) == "" {
+		log.Print("Warning: public hostname is unresolved; set DOMAIN to configure a public host")
+	}
+	logging.ConsoleMu.Lock()
+	bannerErr := printStartup(cfg, binaryName)
+	if bannerErr != nil {
+		logging.LogfLocked("Startup banner write failed: %v", bannerErr)
+	}
+	if ready != nil {
+		close(ready)
+	}
+	if srv != nil {
+		address := srv.Addr
+		if httpLn != nil {
+			address = httpLn.Addr().String()
+		}
+		logging.LogfLocked("Listening on %s", address)
+	}
+	if httpsSrv != nil {
+		address := httpsSrv.Addr
+		if httpsLn != nil {
+			address = httpsLn.Addr().String()
+		}
+		logging.LogfLocked("Listening on %s", address)
+	}
+	logging.LogfLocked("Mode: %s", cfg.Server.Mode)
+	if torMgr != nil {
+		if address := torMgr.OnionAddress(); address != "" {
+			torAddressLogOnce.Do(func() { logging.LogfLocked("Tor: %s", address) })
+		}
+	}
+	if address := i2pManager.Address(); address != "" {
+		i2pAddressLogOnce.Do(func() { logging.LogfLocked("I2P: %s", address) })
+	}
+	if cfg.FirstRun {
+		logging.LogfLocked("First-run configuration: %s", config.GetConfigPath())
+	}
+	logging.ConsoleMu.Unlock()
+	close(startupBannerDone)
 	if notifier := email.DefaultNotifier(); notifier != nil {
 		hostname, _ := os.Hostname()
-		log.Printf("Server started version=%s mode=%s", Version, cfg.Server.Mode)
 		if err := notifier.NotifyStartup(notifier.Recipients(), hostname, Version, cfg.Server.Mode); err != nil {
 			log.Printf("Email: failed to send startup notification: %v", err)
 		}
 	}
-
-	// Start Tor hidden service, per AI.md PART 31. Tor is always optional -
-	// a missing binary or any startup failure logs a warning and the server
-	// continues running without it; nothing here may block or fail
-	// server startup.
-	if listenPort := httpPort; testListener == nil && (listenPort != "" || httpsPort != "") {
-		if listenPort == "" {
-			listenPort = httpsPort
-		}
-		if serverPort, err := strconv.Atoi(listenPort); err == nil {
-			torCfg := mapTorConfig(cfg.Server.Tor)
-			torMgr = tor.NewManager(torCfg, paths.ConfigDir(), paths.DataDir())
-			tor.Set(torMgr)
-			if torBackendServer != nil {
-				torMgr.SetBackendListenerHandler(func(backend net.Listener) {
-					proxyListener := &proxyproto.Listener{
-						Listener:          backend,
-						ReadHeaderTimeout: 2 * time.Second,
-						ConnPolicy: func(options proxyproto.ConnPolicyOptions) (proxyproto.Policy, error) {
-							upstream, ok := options.Upstream.(*net.TCPAddr)
-							if !ok || !upstream.IP.IsLoopback() {
-								return proxyproto.REJECT, fmt.Errorf("tor backend accepts loopback connections only")
-							}
-							return proxyproto.REQUIRE, nil
-						},
-					}
-					go func() {
-						if serveErr := torBackendServer.Serve(proxyListener); serveErr != nil && !errors.Is(serveErr, net.ErrClosed) && serveErr != http.ErrServerClosed {
-							errChan <- serveErr
-						}
-					}()
-				})
-			}
-
-			go func() {
-				// Confirm the HTTP(S) listener is actually accepting
-				// connections before starting Tor, since the hidden
-				// service forwards to it - bounded retry, never blocks
-				// server startup.
-				deadline := time.Now().Add(10 * time.Second)
-				for time.Now().Before(deadline) {
-					conn, dialErr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", serverPort), 500*time.Millisecond)
-					if dialErr == nil {
-						_ = conn.Close()
-						break
-					}
-					time.Sleep(250 * time.Millisecond)
-				}
-
-				if err := torMgr.Start(context.Background()); err != nil {
-					if errors.Is(err, tor.ErrBinaryNotFound) {
-						log.Println("Tor binary not found, hidden service disabled")
-					} else {
-						log.Printf("Warning: Tor disabled - %v", err)
-					}
-					return
-				}
-			}()
-		}
-	}
-
-	// SIGHUP is ignored because the configuration watcher applies file changes.
-	// Unix-specific controls reopen logs, dump status, and handle SIGQUIT.
-	runtimeSignals, stopRuntimeSignals := watchRuntimeSignals()
-	defer stopRuntimeSignals()
 
 	for {
 		select {
@@ -1073,17 +1100,7 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 		break
 	}
 
-	// Stop Tor first - server owns the Tor process lifecycle.
-	if torMgr != nil {
-		if err := torMgr.Close(); err != nil {
-			log.Printf("Tor: error during shutdown: %v", err)
-		}
-	}
-	i2pCtx, i2pCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	if err := i2pManager.Close(i2pCtx); err != nil {
-		log.Printf("I2P: error during shutdown: %v", err)
-	}
-	i2pCancel()
+	handler.SetShuttingDown(true)
 
 	// Graceful shutdown with 30 second timeout
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -1099,6 +1116,17 @@ func run(ctx context.Context, cfg *config.ServerConfig, testListener net.Listene
 			log.Printf("HTTPS server forced to shutdown: %v", err)
 		}
 	}
+	// Stop overlay children only after HTTP requests have drained.
+	if torMgr != nil {
+		if err := torMgr.Close(); err != nil {
+			log.Printf("Tor: error during shutdown: %v", err)
+		}
+	}
+	i2pCtx, i2pCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	if err := i2pManager.Close(i2pCtx); err != nil {
+		log.Printf("I2P: error during shutdown: %v", err)
+	}
+	i2pCancel()
 	shutdownReason := "signal"
 	if update.RestartPending() {
 		shutdownReason = "update restart"
@@ -1438,8 +1466,14 @@ func resolvePorts(cfg *config.ServerConfig) (httpPort, httpsPort string) {
 }
 
 func printStartup(cfg *config.ServerConfig, binaryName string) error {
-	if server.GetFQDN(paths.ProjectName) == "" {
-		log.Print("Warning: public hostname is unresolved; set DOMAIN to configure a public host")
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		location = time.Local
+	}
+	if timezone := os.Getenv("TZ"); timezone != "" {
+		if configuredLocation, locationErr := time.LoadLocation(timezone); locationErr == nil {
+			location = configuredLocation
+		}
 	}
 	urls := []string{}
 	if baseURL, ok := server.BuildStartupURL(""); ok {
@@ -1458,7 +1492,7 @@ func printStartup(cfg *config.ServerConfig, binaryName string) error {
 		Debug: appmode.IsDebugEnabled(), URLs: urls, AdminToken: adminToken, Writer: os.Stdout, Lang: lang,
 		Emojis: emojiEnabled, Colors: colorEnabled,
 		Terminal:    display.DetectDisplayEnv(),
-		StartupTime: time.Now().Format("January 02, 2006 at 15:04:05 MST"),
+		StartupTime: time.Now().In(location).Format("January 02, 2006 at 15:04:05 MST"),
 	})
 }
 

@@ -176,7 +176,6 @@ func start(ctx context.Context, cfg TorConfig, configDir, dataDir string) (*Serv
 		}
 	}
 
-	log.Printf("Tor: %s", svc.OnionAddress())
 	return svc, nil
 }
 

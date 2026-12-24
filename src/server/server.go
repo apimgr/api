@@ -934,6 +934,7 @@ type PageData struct {
 	PreferencePages        []helpPageInfo
 	HelpHubPath            string
 	PreferencesHubPath     string
+	DocumentationURL       string
 	OwnerTokensPath        string
 	MCPHelp                *mcpHelpPageData
 	TotalTools             int
@@ -1043,6 +1044,7 @@ func newPageData(cfg *config.ServerConfig, r *http.Request, activePage string) P
 		PreferencePages:        pageRegistry.Preferences,
 		HelpHubPath:            pageRegistry.HelpHubPath,
 		PreferencesHubPath:     pageRegistry.PreferencesHubPath,
+		DocumentationURL:       config.DocumentationURL,
 		OwnerTokensPath:        pageRegistry.OwnerTokensPath,
 		TotalTools:             len(toolPages()),
 		TotalCategories:        len(categories),

@@ -60,7 +60,7 @@ jobs:
           # OFFICIAL_SITE (optional): site.txt wins; otherwise use repository secrets or leave empty
           # Never guess or assume - must be explicitly defined by user
           if [ -f site.txt ]; then
-            echo "OFFICIAL_SITE=$(cat site.txt)" >> $FORGEJO_ENV
+            echo "OFFICIAL_SITE=$(head -n 1 site.txt)" >> $FORGEJO_ENV
           else
             echo "OFFICIAL_SITE=${{ secrets.OFFICIAL_SITE }}" >> $FORGEJO_ENV
           fi

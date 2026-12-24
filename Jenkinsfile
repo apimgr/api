@@ -29,6 +29,7 @@ pipeline {
         // Jenkins credentials ID
         GIT_TOKEN = credentials('github-token')
         REGISTRY = "ghcr.io/${PROJECT_ORG}/${INTERNAL_NAME}"
+        DOCS_URL = "https://apimgr.github.io/api/"
 
         // ----- GITEA / FORGEJO (self-hosted) -----
         // GIT_FQDN = 'git.example.com'  // Your Gitea/Forgejo domain
@@ -40,10 +41,13 @@ pipeline {
         // GIT_TOKEN = credentials('gitlab-token')  // Jenkins credentials ID
         // REGISTRY = "registry.${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}"
 
-        // ----- DOCKER HUB -----
-        // GIT_FQDN = 'github.com'  // Git provider (separate from registry)
-        // GIT_TOKEN = credentials('github-token')
-        // REGISTRY = "docker.io/${PROJECT_ORG}/${INTERNAL_NAME}"
+        // ----- DOCKER HUB OR ANOTHER THIRD-PARTY REGISTRY -----
+        // Keep the provider block above; optionally set these values to copy
+        // the same published tags to another registry.
+        // DOCKER_USERNAME = 'registry-user'
+        // DOCKER_REGISTRY = 'docker.io'  // Optional; defaults to docker.io
+        // DOCKER_ORG = 'registry-namespace'  // Optional; defaults to username
+        // Add a Secret text credential with ID DOCKER_TOKEN.
 
         // =========================================================================
     }
@@ -78,7 +82,17 @@ pipeline {
                     env.BUILD_DATE = sh(script: "date -u -d @${env.BUILD_EPOCH} +\"%Y-%m-%dT%H:%M:%SZ\"", returnStdout: true).trim()
                     // OFFICIAL_SITE (optional): site.txt wins; otherwise use Jenkins credentials or leave empty
                     // Never guess or assume - must be explicitly defined by user
-                    env.OFFICIAL_SITE = sh(script: '[ -f site.txt ] && cat site.txt || echo "${OFFICIAL_SITE:-}"', returnStdout: true).trim()
+                    env.OFFICIAL_SITE = sh(script: '[ -f site.txt ] && head -n 1 site.txt || echo "${OFFICIAL_SITE:-}"', returnStdout: true).trim()
+                    if (env.OFFICIAL_SITE) {
+                        try {
+                            def siteUri = new java.net.URI(env.OFFICIAL_SITE)
+                            if (!siteUri.isAbsolute() || !(siteUri.scheme in ['http', 'https']) || !siteUri.host) {
+                                error('OFFICIAL_SITE must be a valid http:// or https:// URL')
+                            }
+                        } catch (java.net.URISyntaxException ignored) {
+                            error('OFFICIAL_SITE must be a valid http:// or https:// URL')
+                        }
+                    }
                     env.LDFLAGS = "-s -w -X 'main.Version=${env.VERSION}' -X 'main.CommitID=${env.COMMIT_ID}' -X 'main.BuildEpoch=${env.BUILD_EPOCH}' -X 'main.OfficialSite=${env.OFFICIAL_SITE}'"
                     env.HAS_CLI = sh(script: '[ -d src/client ] && echo true || echo false', returnStdout: true).trim()
                     env.PROJECT_RUN_DIR = sh(script: 'mkdir -p "${PROJECT_TMP_DIR}/runs" && mktemp -d "${PROJECT_TMP_DIR}/runs/${INTERNAL_NAME}-XXXXXX"', returnStdout: true).trim()
@@ -750,7 +764,7 @@ pipeline {
                             --label "org.opencontainers.image.schema-version=${VERSION}" \
                             --label "org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --label "org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --label "org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --label "org.opencontainers.image.documentation=${DOCS_URL}" \
                             --label "org.opencontainers.image.vcs-type=Git" \
                             --label "com.github.containers.toolbox=false" \
                             --annotation "manifest:org.opencontainers.image.vendor=${PROJECT_ORG}" \
@@ -765,7 +779,7 @@ pipeline {
                             --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
                             --annotation "manifest:org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --annotation "manifest:org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --annotation "manifest:org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL}" \
                             --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
                             --annotation "manifest:com.github.containers.toolbox=false" \
                             ${tags} \
@@ -773,6 +787,15 @@ pipeline {
                             .
                     """
                     sh "docker pull ${REGISTRY}:${COMMIT_ID} && ./tests/check_image.sh ${REGISTRY}:${COMMIT_ID}"
+                    if (env.DOCKER_USERNAME) {
+                        withCredentials([string(credentialsId: 'DOCKER_TOKEN', variable: 'DOCKER_TOKEN')]) {
+                            sh """
+                                printf '%s' "\$DOCKER_TOKEN" | docker login "\${DOCKER_REGISTRY:-docker.io}" -u "\$DOCKER_USERNAME" --password-stdin
+                                DEST="\$(printf '%s' "\${DOCKER_REGISTRY:-docker.io}/\${DOCKER_ORG:-\$DOCKER_USERNAME}/${INTERNAL_NAME}" | tr '[:upper:]' '[:lower:]')"
+                                for ref in ${tags}; do [ "\$ref" = -t ] || docker buildx imagetools create -t "\$DEST:\${ref##*:}" "\$ref"; done
+                            """
+                        }
+                    }
                 }
             }
         }
@@ -815,7 +838,7 @@ pipeline {
                             --label "org.opencontainers.image.schema-version=devel" \
                             --label "org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --label "org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --label "org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --label "org.opencontainers.image.documentation=${DOCS_URL}" \
                             --label "org.opencontainers.image.vcs-type=Git" \
                             --label "com.github.containers.toolbox=false" \
                             --annotation "manifest:org.opencontainers.image.vendor=${PROJECT_ORG}" \
@@ -830,7 +853,7 @@ pipeline {
                             --annotation "manifest:org.opencontainers.image.schema-version=devel" \
                             --annotation "manifest:org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --annotation "manifest:org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --annotation "manifest:org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL}" \
                             --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
                             --annotation "manifest:com.github.containers.toolbox=false" \
                             -t ${REGISTRY}:devel \
@@ -838,6 +861,15 @@ pipeline {
                             .
                     """
                     sh "docker pull ${REGISTRY}:devel && ./tests/check_image.sh ${REGISTRY}:devel"
+                    if (env.DOCKER_USERNAME) {
+                        withCredentials([string(credentialsId: 'DOCKER_TOKEN', variable: 'DOCKER_TOKEN')]) {
+                            sh """
+                                printf '%s' "\$DOCKER_TOKEN" | docker login "\${DOCKER_REGISTRY:-docker.io}" -u "\$DOCKER_USERNAME" --password-stdin
+                                DEST="\$(printf '%s' "\${DOCKER_REGISTRY:-docker.io}/\${DOCKER_ORG:-\$DOCKER_USERNAME}/${INTERNAL_NAME}" | tr '[:upper:]' '[:lower:]')"
+                                docker buildx imagetools create -t "\$DEST:devel" "${REGISTRY}:devel"
+                            """
+                        }
+                    }
                 }
             }
         }

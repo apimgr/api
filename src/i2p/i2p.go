@@ -68,6 +68,7 @@ type Manager struct {
 	listener      net.Listener
 	server        *http.Server
 	backend       http.Handler
+	addressLogger func(string)
 	cancel        context.CancelFunc
 	attemptCancel context.CancelFunc
 	wake          chan struct{}
@@ -128,6 +129,24 @@ func (m *Manager) Start(parent context.Context) {
 	done := m.runDone
 	m.mu.Unlock()
 	go func() { defer close(done); m.run(ctx) }()
+}
+
+// SetAddressLogger installs the callback used once a public destination exists.
+func (m *Manager) SetAddressLogger(logger func(string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.addressLogger = logger
+}
+
+func (m *Manager) logAddress(address string) {
+	m.mu.RLock()
+	logger := m.addressLogger
+	m.mu.RUnlock()
+	if logger != nil {
+		logger(address)
+		return
+	}
+	log.Printf("I2P: %s", address)
 }
 
 func (m *Manager) run(ctx context.Context) {
@@ -222,7 +241,7 @@ func (m *Manager) run(ctx context.Context) {
 		m.service, m.address, m.state, m.provider = svc, svc.address, StateRunning, provider
 		m.mu.Unlock()
 		watchService(svc, func() { m.setState(StateError, provider, "") })
-		log.Printf("I2P eepsite running (%s): %s", provider, svc.address)
+		m.logAddress(svc.address)
 		if m.monitor(ctx, svc, provider) {
 			closeService(svc)
 			return

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/paths"
 )
 
@@ -49,6 +50,7 @@ func installSystemd() error {
 
 	serviceContent := fmt.Sprintf(`[Unit]
 Description=%s service
+Documentation=%s
 After=network-online.target
 Wants=network-online.target
 
@@ -71,7 +73,7 @@ ExecStartPre=+/usr/bin/install -d -m 0755 %s
 
 [Install]
 WantedBy=multi-user.target
-`, appName, binaryPath, installDirs, strings.Join(readWritePaths, "\n"))
+`, appName, config.DocumentationURL, binaryPath, installDirs, strings.Join(readWritePaths, "\n"))
 
 	servicePath := fmt.Sprintf("/etc/systemd/system/%s.service", appName)
 

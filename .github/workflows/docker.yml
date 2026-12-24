@@ -107,7 +107,7 @@ jobs:
             org.opencontainers.image.schema-version=${{ env.VERSION }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.vcs-type=Git
             org.opencontainers.image.licenses=MIT
             com.github.containers.toolbox=false
@@ -123,7 +123,7 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
@@ -192,7 +192,7 @@ jobs:
             org.opencontainers.image.schema-version=${{ env.VERSION }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.vcs-type=Git
             org.opencontainers.image.licenses=MIT
             com.github.containers.toolbox=false
@@ -208,7 +208,7 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false

@@ -39,6 +39,8 @@
       <span aria-hidden="true">•</span>
       <a href="{{path .BaseURL "/server/docs/swagger"}}">{{t .Lang "nav.api_docs"}}</a>
       <span aria-hidden="true">•</span>
+      <a href="{{.DocumentationURL}}">{{t .Lang "nav.docs"}}</a>
+      <span aria-hidden="true">•</span>
       {{range .Languages}}{{if eq $.Lang .Code}}<a href="{{path $.BaseURL "/server/preferences#language"}}" lang="{{.Code}}">{{.NativeName}}</a>{{end}}{{end}}
     </p>
     <p class="footer-branding">

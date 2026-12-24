@@ -48,7 +48,7 @@ build:
       COMMIT_ID="$(git rev-parse --short=7 HEAD)"
       BUILD_EPOCH="$(date -u +%s)"
       OFFICIAL_SITE="${OFFICIAL_SITE:-}"
-      if [ -f site.txt ]; then OFFICIAL_SITE="$(cat site.txt)"; fi
+      if [ -f site.txt ]; then OFFICIAL_SITE="$(head -n 1 site.txt)"; fi
       LDFLAGS="-s -w -X main.Version=${COMMIT_ID} -X main.CommitID=${COMMIT_ID} -X main.BuildEpoch=${BUILD_EPOCH} -X main.OfficialSite=${OFFICIAL_SITE}"
       mkdir -p "$PROJECT_TMP_DIR/runs" "$GO_CACHE" "$GO_BUILD"
       BUILD_DIR="$(mktemp -d "$PROJECT_TMP_DIR/runs/${INTERNAL_NAME}-XXXXXX")"
@@ -288,7 +288,7 @@ docker:build:
         TAGS="-t $CI_REGISTRY_IMAGE:${CI_COMMIT_SHA:0:7}"
       fi
       BUILD_EPOCH="$(date -u +%s)"
-      if [ -f site.txt ]; then OFFICIAL_SITE="$(cat site.txt)"; else OFFICIAL_SITE="${OFFICIAL_SITE:-}"; fi
+      if [ -f site.txt ]; then OFFICIAL_SITE="$(head -n 1 site.txt)"; else OFFICIAL_SITE="${OFFICIAL_SITE:-}"; fi
       BUILD_DATE="$(date -u -d "@${BUILD_EPOCH}" +'%Y-%m-%dT%H:%M:%SZ')"
       docker buildx build \
         -f docker/Dockerfile \
@@ -310,7 +310,7 @@ docker:build:
         --label "org.opencontainers.image.schema-version=$VERSION" \
         --label "org.opencontainers.image.url=$CI_PROJECT_URL" \
         --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
-        --label "org.opencontainers.image.documentation=$CI_PROJECT_URL" \
+        --label "org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --label "org.opencontainers.image.vcs-type=Git" \
         --label "com.github.containers.toolbox=false" \
         --annotation "manifest:org.opencontainers.image.vendor=$PROJECT_ORG" \
@@ -325,7 +325,7 @@ docker:build:
         --annotation "manifest:org.opencontainers.image.schema-version=$VERSION" \
         --annotation "manifest:org.opencontainers.image.url=$CI_PROJECT_URL" \
         --annotation "manifest:org.opencontainers.image.source=$CI_PROJECT_URL" \
-        --annotation "manifest:org.opencontainers.image.documentation=$CI_PROJECT_URL" \
+        --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
         --annotation "manifest:com.github.containers.toolbox=false" \
         $TAGS --push .
@@ -356,7 +356,7 @@ docker:devel:
       docker buildx create --name multiarch-builder --use 2>/dev/null || docker buildx use multiarch-builder
       VERSION=devel
       BUILD_EPOCH="$(date -u +%s)"
-      if [ -f site.txt ]; then OFFICIAL_SITE="$(cat site.txt)"; else OFFICIAL_SITE="${OFFICIAL_SITE:-}"; fi
+      if [ -f site.txt ]; then OFFICIAL_SITE="$(head -n 1 site.txt)"; else OFFICIAL_SITE="${OFFICIAL_SITE:-}"; fi
       BUILD_DATE="$(date -u -d "@${BUILD_EPOCH}" +'%Y-%m-%dT%H:%M:%SZ')"
       docker buildx build \
         -f docker/Dockerfile.dev \
@@ -378,7 +378,7 @@ docker:devel:
         --label "org.opencontainers.image.schema-version=$VERSION" \
         --label "org.opencontainers.image.url=$CI_PROJECT_URL" \
         --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
-        --label "org.opencontainers.image.documentation=$CI_PROJECT_URL" \
+        --label "org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --label "org.opencontainers.image.vcs-type=Git" \
         --label "com.github.containers.toolbox=false" \
         --annotation "manifest:org.opencontainers.image.vendor=$PROJECT_ORG" \
@@ -393,7 +393,7 @@ docker:devel:
         --annotation "manifest:org.opencontainers.image.schema-version=$VERSION" \
         --annotation "manifest:org.opencontainers.image.url=$CI_PROJECT_URL" \
         --annotation "manifest:org.opencontainers.image.source=$CI_PROJECT_URL" \
-        --annotation "manifest:org.opencontainers.image.documentation=$CI_PROJECT_URL" \
+        --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
         --annotation "manifest:com.github.containers.toolbox=false" \
         -t "$CI_REGISTRY_IMAGE:devel" --push .
@@ -414,7 +414,7 @@ release-build:
       COMMIT_ID="$(git rev-parse --short=7 HEAD)"
       BUILD_EPOCH="$(date -u +%s)"
       OFFICIAL_SITE="${OFFICIAL_SITE:-}"
-      if [ -f site.txt ]; then OFFICIAL_SITE="$(cat site.txt)"; fi
+      if [ -f site.txt ]; then OFFICIAL_SITE="$(head -n 1 site.txt)"; fi
       LDFLAGS="-s -w -X main.Version=${VERSION} -X main.CommitID=${COMMIT_ID} -X main.BuildEpoch=${BUILD_EPOCH} -X main.OfficialSite=${OFFICIAL_SITE}"
       mkdir -p binaries
       for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64; do

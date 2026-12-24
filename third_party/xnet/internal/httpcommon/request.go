@@ -472,12 +472,17 @@ func NewServerRequest(rp ServerRequestParam) ServerRequestResult {
 	var url_ *url.URL
 	var requestURI string
 	if rp.Method == "CONNECT" && rp.Protocol == "" {
+		if rp.Authority == "" || rp.Scheme != "" || rp.Path != "" {
+			return ServerRequestResult{
+				InvalidReason: "invalid_connect_pseudo_fields",
+			}
+		}
 		url_ = &url.URL{Host: authority}
 		requestURI = authority // mimic HTTP/1 server behavior
 	} else {
 		// "[The :path] pseudo-header field MUST NOT be empty [...]"
 		// https://www.rfc-editor.org/rfc/rfc9113.html#section-8.3.1-2.4.2
-		if rp.Path == "" || (rp.Path[0] != '/' && rp.Path != "*") {
+		if rp.Path == "" || strings.Contains(rp.Path, "#") || (rp.Path[0] != '/' && rp.Path != "*") {
 			return ServerRequestResult{
 				InvalidReason: "bad_path",
 			}

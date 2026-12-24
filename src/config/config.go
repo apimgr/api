@@ -23,6 +23,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// DocumentationURL is the canonical public documentation site for this project.
+const DocumentationURL = "https://apimgr.github.io/api/"
+
 // ServerConfig represents the complete server process configuration.
 type ServerConfig struct {
 	Server           ServerSettings         `yaml:"server"`
@@ -33,6 +36,7 @@ type ServerConfig struct {
 	Data             map[string]interface{} `yaml:"data,omitempty"`
 	CLI              CLIConfig              `yaml:"cli"`
 	GeneratedSecrets []string               `yaml:"-"`
+	FirstRun         bool                   `yaml:"-"`
 	Runtime          RuntimeOptions         `yaml:"-"`
 	Build            BuildInfo              `yaml:"-"`
 	FullLoaded       bool                   `yaml:"-"`
@@ -1883,6 +1887,7 @@ func LoadFull(early *ServerConfig) (*ServerConfig, error) {
 	}
 	_, serverFileErr := os.Stat(filepath.Join(paths.ConfigDir(), "server.yml"))
 	firstRun := os.IsNotExist(serverFileErr)
+	cfg.FirstRun = firstRun
 	data, err := loadMergedConfig(cfg)
 	if err != nil {
 		return cfg, err

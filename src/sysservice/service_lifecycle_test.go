@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apimgr/api/src/config"
 	"github.com/apimgr/api/src/paths"
 )
 
@@ -521,6 +522,7 @@ func TestSystemdUnitHardening(t *testing.T) {
 
 	for _, want := range []string{
 		"Description=api service",
+		"Documentation=" + config.DocumentationURL,
 		"After=network-online.target",
 		"Wants=network-online.target",
 		"Type=simple",
@@ -545,9 +547,6 @@ func TestSystemdUnitHardening(t *testing.T) {
 		if !strings.Contains(unit, want) {
 			t.Errorf("systemd unit is missing %q", want)
 		}
-	}
-	if strings.Contains(unit, "Documentation=") {
-		t.Error("systemd unit contains a documentation URL, but no docs host is configured")
 	}
 	for _, unwanted := range []string{"\nUser=", "\nGroup="} {
 		if strings.Contains(unit, unwanted) {

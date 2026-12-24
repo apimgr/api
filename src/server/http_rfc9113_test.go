@@ -2884,6 +2884,118 @@ func TestRFC9113Section831PseudoFieldsAreRequiredAndUnique(t *testing.T) {
 	}
 }
 
+func TestRFC9113Section831ConnectPseudoFieldsAreValidated(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		fields []hpack.HeaderField
+	}{
+		{
+			name: "missing authority",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodConnect},
+			},
+		},
+		{
+			name: "scheme is forbidden",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodConnect},
+				{Name: ":scheme", Value: "https"},
+				{Name: ":authority", Value: "example.test:443"},
+			},
+		},
+		{
+			name: "path is forbidden",
+			fields: []hpack.HeaderField{
+				{Name: ":method", Value: http.MethodConnect},
+				{Name: ":authority", Value: "example.test:443"},
+				{Name: ":path", Value: "/"},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			called := make(chan struct{}, 1)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called <- struct{}{}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			configureRFC9113TestServer(t, server)
+			t.Cleanup(server.Close)
+
+			_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+			var block bytes.Buffer
+			encoder := hpack.NewEncoder(&block)
+			for _, field := range test.fields {
+				require.NoError(t, encoder.WriteField(field))
+			}
+			require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+				StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+			}))
+			require.True(t, readRFC9113MalformedRequest(t, framer), "invalid CONNECT pseudo-fields must be rejected")
+			select {
+			case <-called:
+				t.Fatal("invalid CONNECT request reached the handler")
+			default:
+			}
+
+			writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+			readRFC9113Response(t, framer, 3)
+			select {
+			case <-called:
+			case <-time.After(5 * time.Second):
+				t.Fatal("valid request after CONNECT rejection did not reach the handler")
+			}
+		})
+	}
+}
+
+func TestRFC9113Section831PathMustNotContainFragment(t *testing.T) {
+	called := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	configureRFC9113TestServer(t, server)
+	t.Cleanup(server.Close)
+	_, framer := openRFC9113Connection(t, server.Listener.Addr().String())
+
+	var block bytes.Buffer
+	encoder := hpack.NewEncoder(&block)
+	for _, field := range []hpack.HeaderField{
+		{Name: ":method", Value: http.MethodGet},
+		{Name: ":scheme", Value: "https"},
+		{Name: ":authority", Value: "example.test"},
+		{Name: ":path", Value: "/resource#fragment"},
+	} {
+		require.NoError(t, encoder.WriteField(field))
+	}
+	require.NoError(t, framer.WriteHeaders(http2.HeadersFrameParam{
+		StreamID: 1, BlockFragment: block.Bytes(), EndHeaders: true, EndStream: true,
+	}))
+
+	for {
+		frame, err := framer.ReadFrame()
+		require.NoError(t, err)
+		if goAway, ok := frame.(*http2.GoAwayFrame); ok {
+			t.Fatalf("fragment in :path closed the HTTP/2 connection with %v", goAway.ErrCode)
+		}
+		if headers, ok := frame.(*http2.MetaHeadersFrame); ok && headers.StreamID == 1 {
+			t.Fatal("request with a URI fragment in :path reached the handler")
+		}
+		if reset, ok := frame.(*http2.RSTStreamFrame); ok && reset.StreamID == 1 {
+			require.Equal(t, http2.ErrCodeProtocol, reset.ErrCode)
+			break
+		}
+	}
+
+	writeRFC9113RequestHeaders(t, framer, 3, true, nil)
+	readRFC9113Response(t, framer, 3)
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid request after fragment rejection did not reach the handler")
+	}
+}
+
 func TestRFC9113Section831ConflictingHostAndAuthorityIsMalformed(t *testing.T) {
 	called := false
 	server := httptest.NewUnstartedServer(requestHostValidationMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

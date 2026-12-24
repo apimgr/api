@@ -180,11 +180,11 @@ func TestUIAccentNormalization(t *testing.T) {
 
 func TestInvalidRuntimeConfigLayerFallsThrough(t *testing.T) {
 	base := map[string]interface{}{
-		"web": map[string]interface{}{"ui": map[string]interface{}{"accent": "#abcdef"}},
+		"web":    map[string]interface{}{"ui": map[string]interface{}{"accent": "#abcdef"}},
 		"notify": map[string]interface{}{"webui": map[string]interface{}{"warning_duration": 8}},
 	}
 	values := map[string]interface{}{
-		"web": map[string]interface{}{"ui": map[string]interface{}{"accent": "bad"}},
+		"web":    map[string]interface{}{"ui": map[string]interface{}{"accent": "bad"}},
 		"notify": map[string]interface{}{"webui": map[string]interface{}{"warning_duration": -1}},
 	}
 	got := discardInvalidRuntimeConfig(canonicalConfigMap(values), "server.d/20-test.yml")
@@ -405,6 +405,7 @@ func TestLoadCreatesDefaultWhenMissing(t *testing.T) {
 	cfg, err := Load(nil)
 	require.NoError(t, err)
 	require.NotNil(t, cfg)
+	assert.True(t, cfg.FirstRun)
 
 	configFile := filepath.Join(configDir, "server.yml")
 	assert.FileExists(t, configFile)
@@ -429,6 +430,7 @@ func TestLoadReadsExistingFile(t *testing.T) {
 
 	loaded, err := Load(nil)
 	require.NoError(t, err)
+	assert.False(t, loaded.FirstRun)
 	assert.Equal(t, "roundtrip.example.com", loaded.Server.FQDN)
 	assert.Equal(t, "Custom Title", loaded.Server.Branding.Title)
 }
