@@ -28,7 +28,6 @@ volumes/
 
 # Legacy spec files (only AI.md should exist)
 TEMPLATE.md
-SPEC.md
 
 # AI assistant personal overrides and runtime state (team config stays committed)
 .claude/settings.local.json
